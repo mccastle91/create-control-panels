@@ -192,4 +192,42 @@ class DisplaysAndPlatesTest {
         assertTrue(PanelEditOps.applyToLayout(layout, op, registries, CostPayer.FREE));
         assertTrue(placard.item().isEmpty(), "an empty slot clears it");
     }
+
+    @Test
+    void aFloorGaugePointsByHeightAndMarksEveryFloor() {
+        var gauge = PanelElements.FLOOR_GAUGE.create();
+        int full = dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.POSITIONS;
+        assertTrue(gauge.type().height() <= CabinetKind.CLEARANCE);
+        assertFalse(ComponentCosts.costOf(gauge.type()).isEmpty());
+        assertFalse(gauge.isReceiver() || gauge.invertible());
+        assertEquals(0, dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.positionFor(64, 64, 80));
+        assertEquals(full / 4, dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.positionFor(68, 64, 80));
+        assertEquals(full, dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.positionFor(99, 64, 80), "never past the top");
+        assertEquals(0, dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.positionFor(70, 64, 64), "one floor: no range");
+
+        var floors = List.of(new dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.Mark("G", 0),
+                new dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.Mark("1", full / 4),
+                new dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.Mark("2", full));
+        assertTrue(gauge.show(full / 4, floors));
+        assertFalse(gauge.show(full / 4, floors), "nothing new, nothing to sync");
+
+        // a client learns of it through the runtime strength and text
+        var client = PanelElements.FLOOR_GAUGE.create();
+        client.applyDisplayStrength(gauge.displayStrength());
+        client.applyDisplayText(gauge.displayText());
+        assertEquals(full / 4, client.position());
+        assertEquals(floors, client.marks());
+
+        assertTrue(gauge.show(0, List.of()), "off the elevator the dial is bare");
+        assertTrue(gauge.marks().isEmpty());
+        assertEquals("", gauge.displayText());
+
+        var tall = new java.util.ArrayList<dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.Mark>();
+        for (int i = 0; i <= 40; i++)
+            tall.add(new dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.Mark(Integer.toString(i), i * 4));
+        gauge.show(0, tall);
+        assertEquals(dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.MAX_MARKS, gauge.marks().size());
+        assertEquals("0", gauge.marks().get(0).name());
+        assertEquals("40", gauge.marks().get(gauge.marks().size() - 1).name(), "the top floor is always marked");
+    }
 }

@@ -207,6 +207,8 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
             segments(p, w, d, readout.cells(panelLine(readout.line(0))), color(readout));
         else if (element instanceof dev.mccastle91.createcontrolling.panel.element.PlacardElement placard)
             placard(p, w, d, placard);
+        else if (element instanceof dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement gauge)
+            floorGauge(p, font, gauge, w, d);
         else if (element instanceof dev.mccastle91.createcontrolling.panel.element.StartStopElement pair)
             startStop(p, w, d, h, pair.isOn(), color(pair));
         else if (element instanceof dev.mccastle91.createcontrolling.panel.element.EmergencyStopElement stop)
@@ -280,6 +282,49 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
                         on ? ComponentPainter.FULL_BRIGHT : light);
             }
         }
+    }
+
+    /**
+     * A lift's floor dial: a wide half-circle with a mark at each floor's
+     * height and the needle on the cabin's. Floors are named inside their
+     * marks, as many as have room: the lowest and highest always, the rest
+     * where they don't crowd the one before.
+     */
+    private void floorGauge(ComponentPainter p, Font font, dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement gauge, float w, float d) {
+        float top = 0.5f;
+        p.box(0, 0, 0, w, d, top, brass, WHITE, light);
+        p.plate(0.5f, 0.5f, w - 0.5f, d - 0.5f, top + LIFT, component, StyleColor.DIAL_FACE.argb(), light);
+        float px = w / 2, py = d - 1, reach = Math.min(px - 0.7f, py - 0.6f);
+        java.util.List<dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.Mark> marks = gauge.marks();
+        float lineHeight = 0.9f, lastAngle = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < marks.size(); i++) {
+            dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.Mark mark = marks.get(i);
+            float angle = dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.angleFor(mark.position());
+            p.push();
+            p.translate(px, py, 0);
+            p.rotateZ(angle);
+            p.plate(-0.1f, -reach, 0.1f, -reach + 0.5f, top + 2 * LIFT, component, StyleColor.MARKING.argb(), light);
+            p.pop();
+            // names keep 20 degrees apart; the top floor's wins over the one before it
+            boolean last = i == marks.size() - 1;
+            float topAngle = dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.angleFor(marks.get(marks.size() - 1).position());
+            if (mark.name().isEmpty() || !last && (angle - lastAngle < 20 || topAngle - angle < 20))
+                continue;
+            lastAngle = angle;
+            double radians = Math.toRadians(angle);
+            float r = reach - 1.05f;
+            float cx = px + (float) Math.sin(radians) * r, cy = py - (float) Math.cos(radians) * r;
+            float textWidth = font.width(mark.name()) * lineHeight / font.lineHeight;
+            p.faceText(font, mark.name(), gauge.x() + cx - textWidth / 2,
+                    gauge.y() + cy - lineHeight * ComponentPainter.GLYPH_HEIGHT / 2, top + 2 * LIFT, lineHeight,
+                    StyleColor.MARKING.argb(), light);
+        }
+        p.push();
+        p.translate(px, py, 0);
+        p.rotateZ(dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.angleFor(gauge.position()));
+        p.box(-0.12f, -reach - 0.1f, top + 3 * LIFT, 0.12f, 0.3f, 0.75f, component, StyleColor.NEEDLE.argb(), light);
+        p.pop();
+        p.box(px - 0.4f, py - 0.4f, top, px + 0.4f, py + 0.4f, 0.85f, brass, WHITE, light);
     }
 
     /** The text of one of the console's display lines. */

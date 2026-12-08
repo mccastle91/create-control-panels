@@ -282,7 +282,19 @@ public class ContraptionGameTests {
         ActorSwitchElement selector = PanelElements.ACTOR_SWITCH.create();
         selector.setPos(2, 6);
         selector.setOn(false);
-        build(helper, ground, upper, readout, selector);
+        dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement gauge = PanelElements.FLOOR_GAUGE.create();
+        gauge.setPos(10, 6);
+        build(helper, ground, upper, readout, selector, gauge);
+        // a second console, standing outside the shaft, whose gauge follows it as a Display Link on a contact would have it
+        BlockPos outside = new BlockPos(6, 1, 1);
+        helper.setBlock(outside.below(), Blocks.STONE.defaultBlockState());
+        helper.setBlock(outside, CCContent.CONTROL_PANEL.getDefaultState());
+        dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement wallGauge = PanelElements.FLOOR_GAUGE.create();
+        wallGauge.setLine(0, 1);
+        PanelBlockEntity standing = (PanelBlockEntity) helper.getBlockEntity(outside);
+        standing.getLayout().addElement(wallGauge);
+        standing.markLayoutChanged();
+        standing.setFloorSource(1, helper.absolutePos(FLOOR_CONTACT));
         helper.setBlock(FLOOR_CONTACT.above(), AllBlocks.ELEVATOR_CONTACT.getDefaultState()
                 .setValue(ElevatorContactBlock.FACING, Direction.SOUTH));
         BlockPos local = CONSOLE.subtract(CABIN);
@@ -309,6 +321,13 @@ public class ContraptionGameTests {
                     if (!riding(helper, local, ground).isLit() || riding(helper, local, upper).isLit())
                         throw new GameTestAssertException("Only the lower floor's button should glow at the start");
                     assertSelector(helper, local, selector, name, true);
+                    var dial = riding(helper, local, gauge);
+                    if (dial.position() != 0 || dial.marks().size() != 2 || !dial.marks().get(0).name().equals(name))
+                        throw new GameTestAssertException("The gauge should rest on the lower of two floors, shows "
+                                + dial.position() + " with " + dial.marks());
+                    if (wallGauge.position() != 0 || wallGauge.marks().size() != 2)
+                        throw new GameTestAssertException("The gauge outside the shaft should show two floors and rest on the lower, shows "
+                                + wallGauge.position() + " with " + wallGauge.marks());
                     if (cabin.isActorTypeDisabled(ItemStack.EMPTY))
                         throw new GameTestAssertException("A floor selector stops no actors, even switched off");
                     startY[0] = entity.getY();
@@ -334,6 +353,12 @@ public class ContraptionGameTests {
                                 + riding(helper, local, readout).displayText() + "'");
                     if (riding(helper, local, ground).isLit() || !riding(helper, local, upper).isLit())
                         throw new GameTestAssertException("Only the upper floor's button should glow now");
+                    int needle = riding(helper, local, gauge).position();
+                    if (needle != dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.POSITIONS)
+                        throw new GameTestAssertException("The gauge's needle should be at the top floor, is at " + needle);
+                    if (wallGauge.position() != needle)
+                        throw new GameTestAssertException("The gauge outside the shaft should follow the cabin to the top, is at "
+                                + wallGauge.position());
                     assertSelector(helper, local, selector, name, true);
                 })
                 // back down with the lower floor's button; the selector follows the call

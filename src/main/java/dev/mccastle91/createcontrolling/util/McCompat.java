@@ -38,6 +38,15 @@ public final class McCompat {
         *///?}
     }
 
+    /** Whether a player has named the stack (on an anvil). */
+    public static boolean hasCustomName(ItemStack stack) {
+        //? if >=1.21 {
+        return stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME);
+        //?} else {
+        /*return stack.hasCustomHoverName();
+        *///?}
+    }
+
     /** As {@link #saveStack}, but an empty stack saves too (as an empty tag) instead of failing on 1.21. */
     public static Tag saveStackOptional(ItemStack stack, @Nullable HolderLookup.Provider registries) {
         //? if >=1.21 {

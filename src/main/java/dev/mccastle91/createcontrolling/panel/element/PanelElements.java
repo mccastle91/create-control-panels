@@ -126,6 +126,8 @@ public final class PanelElements {
     public static final PanelElementType<SegmentReadoutElement> SEGMENT_READOUT =
             PanelElementType.register("segment_readout", SegmentReadoutElement::new,
                     SevenSegment.rowWidth(SegmentReadoutElement.DEFAULT_DIGITS), 4, 0.75f);
+    public static final PanelElementType<FloorGaugeElement> FLOOR_GAUGE =
+            PanelElementType.register("floor_gauge", FloorGaugeElement::new, 8, 5, 0.5f);
     public static final PanelElementType<PlacardElement> PLACARD =
             PanelElementType.register("placard", PlacardElement::new, 3, 3, 0.75f);
 

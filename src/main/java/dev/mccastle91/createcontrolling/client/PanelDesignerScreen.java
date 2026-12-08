@@ -1369,7 +1369,8 @@ public class PanelDesignerScreen extends Screen {
             return (active ? StyleColor.PART_GAUGE_ACTIVE : StyleColor.PART_GAUGE).argb(); // brass-housed gauges
         if (element instanceof DisplayBoardElement)
             return StyleColor.PART_BOARD.argb();
-        if (element instanceof NixieStripElement || element instanceof dev.mccastle91.createcontrolling.panel.element.FloorReadoutElement)
+        if (element instanceof NixieStripElement || element instanceof dev.mccastle91.createcontrolling.panel.element.FloorReadoutElement
+                || element instanceof dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement)
             return StyleColor.PART_GAUGE.argb();
         return StyleColor.PART_PLAIN.argb();
     }
@@ -1818,6 +1819,13 @@ public class PanelDesignerScreen extends Screen {
             frame(graphics, x0 + 2, y0 + 2, x1 - 2, y1 - 2, StyleColor.PART_MARK_LIGHT.argb());
             if (!placard.item().isEmpty())
                 graphics.renderItem(placard.item(), cx - 8, cy - 8);
+        } else if (e instanceof dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement) {
+            // the dial's arc as three marks, and the needle resting at the bottom floor
+            int py = y1 - 8;
+            graphics.fill(x0 + 6, py - 4, x0 + 8, py - 2, StyleColor.PART_MARK_DARK.argb());
+            graphics.fill(cx - 1, y0 + 6, cx + 1, y0 + 9, StyleColor.PART_MARK_DARK.argb());
+            graphics.fill(x1 - 8, py - 4, x1 - 6, py - 2, StyleColor.PART_MARK_DARK.argb());
+            graphics.fill(x0 + 10, py - 1, cx, py + 1, StyleColor.NEEDLE.argb());
         } else if (e instanceof dev.mccastle91.createcontrolling.panel.element.FloorButtonElement floor) {
             graphics.drawCenteredString(font, Integer.toString(floor.floor()), cx, cy - 4, StyleColor.TEXT.argb());
         } else if (e instanceof SwitchElement toggle) {

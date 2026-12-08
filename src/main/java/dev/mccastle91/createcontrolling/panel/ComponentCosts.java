@@ -98,6 +98,7 @@ public final class ComponentCosts {
         cost(PanelElements.SEGMENT_DISPLAY, "create:electron_tube", 1, "minecraft:redstone_lamp", 1);
         cost(PanelElements.SEGMENT_READOUT, "create:electron_tube", 2, "minecraft:redstone_lamp", 1);
         cost(PanelElements.PLACARD, "create:placard", 1);
+        cost(PanelElements.FLOOR_GAUGE, "create:speedometer", 1);
         cost(PanelElements.ACTOR_SWITCH, "create:contraption_controls", 1);
         cost(PanelElements.FLOOR_BUTTON, "#minecraft:wooden_buttons", 1, "minecraft:glowstone_dust", 1);
         cost(PanelElements.FLOOR_READOUT, "create:nixie_tube", 2);

@@ -240,6 +240,8 @@
   "gui.create_controlling.element.segment_readout": "Segmented Readout",
   "gui.create_controlling.add.placard": "Placard",
   "gui.create_controlling.element.placard": "Placard",
+  "gui.create_controlling.add.floor_gauge": "Floor Dial",
+  "gui.create_controlling.element.floor_gauge": "Floor Gauge",
   "gui.create_controlling.add.emergency_stop": "E-Stop",
   "gui.create_controlling.element.emergency_stop": "Emergency Stop",
   "gui.create_controlling.add.momentary_toggle": "Spring Sw.",
