@@ -3,12 +3,14 @@ package dev.mccastle91.createcontrolling.api;
 import dev.mccastle91.createcontrolling.config.CCConfig;
 import dev.mccastle91.createcontrolling.panel.ComponentCosts;
 import dev.mccastle91.createcontrolling.panel.CostPayer;
+import dev.mccastle91.createcontrolling.panel.FrequencyPair;
 import dev.mccastle91.createcontrolling.panel.PanelEditOps;
 import dev.mccastle91.createcontrolling.panel.PanelLayout;
 import dev.mccastle91.createcontrolling.panel.element.PanelElement;
 import dev.mccastle91.createcontrolling.panel.element.PanelElementType;
 import dev.mccastle91.createcontrolling.panel.element.PanelElements;
 import dev.mccastle91.createcontrolling.panel.element.PartSound;
+import dev.mccastle91.createcontrolling.util.McCompat;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.data.registries.VanillaRegistries;
@@ -16,6 +18,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.util.Mth;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -95,6 +99,7 @@ class ConsoleApiTest {
         String caption = "";
         String picture = "";
         int size = 2;
+        int heard;
 
         Sign(PanelElementType<Sign> type) {
             super(type);
@@ -144,6 +149,33 @@ class ConsoleApiTest {
         @Override
         public PartSize footprintFor(String key, int value) {
             return key.equals("size") ? new PartSize(Mth.clamp(value, 2, 6), depth()) : null;
+        }
+
+        final FrequencyPair[] links = {FrequencyPair.EMPTY, FrequencyPair.EMPTY};
+
+        @Override
+        public int inputCount() {
+            return 2;
+        }
+
+        @Override
+        public FrequencyPair inputFrequency(int index) {
+            return links[index];
+        }
+
+        @Override
+        public void setInputFrequency(int index, FrequencyPair frequency) {
+            links[index] = frequency;
+        }
+
+        @Override
+        public void receiveInput(int index, int strength) {
+            heard = strength;
+        }
+
+        @Override
+        public boolean extraLinkSends(int index) {
+            return index == 1;
         }
 
         @Override
@@ -359,6 +391,32 @@ class ConsoleApiTest {
         set.putInt("Value", 6);
         assertTrue(PanelEditOps.applyToLayout(layout, set, registries, CostPayer.FREE));
         assertEquals(PanelElement.AREA_MAX - 6, neighbour.x(), 1e-4);
+    }
+
+    @Test
+    void extraLinksTakeTheSlotsAfterTheOwnPair() {
+        PanelLayout layout = new PanelLayout();
+        Sign part = addSign(layout, 2, 2);
+        CompoundTag set = op(PanelEditOps.OP_SET_FREQUENCY);
+        set.putUUID("Id", part.id());
+        set.putInt("Slot", 3);
+        set.put("Item", McCompat.saveStack(new ItemStack(Items.FEATHER), registries));
+        PanelEditOps.applyToLayout(layout, set, registries, CostPayer.FREE);
+        set.putInt("Slot", 4);
+        set.put("Item", McCompat.saveStack(new ItemStack(Items.INK_SAC), registries));
+        PanelEditOps.applyToLayout(layout, set, registries, CostPayer.FREE);
+        set.putInt("Slot", 0);
+        set.put("Item", McCompat.saveStack(new ItemStack(Items.STICK), registries));
+        PanelEditOps.applyToLayout(layout, set, registries, CostPayer.FREE);
+        set.putInt("Slot", 6);
+        PanelEditOps.applyToLayout(layout, set, registries, CostPayer.FREE);
+
+        assertTrue(part.links[0].first().isEmpty());
+        assertTrue(part.links[0].second().is(Items.FEATHER), "slot 3: second item of extra link 0");
+        assertTrue(part.links[1].first().is(Items.INK_SAC), "slot 4: first item of extra link 1");
+        assertTrue(part.frequency().first().is(Items.STICK), "slots 0 and 1 stay the part's own");
+        assertEquals("gui.create_controlling.link.own", part.linkName(0));
+        assertEquals("gui.create_controlling.link.extra", part.linkName(1));
     }
 
     @Test

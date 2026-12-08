@@ -326,6 +326,54 @@ public abstract class PanelElement {
         return false;
     }
 
+    /**
+     * How many frequencies the part has besides its own, at most
+     * {@link #MAX_EXTRA_LINKS}. Each gets a link and a pair of slots in the
+     * designer; the part saves them itself in {@link #saveOptions}. (API 3)
+     */
+    public int inputCount() {
+        return 0;
+    }
+
+    /** The most extra links a part can have. */
+    public static final int MAX_EXTRA_LINKS = 2;
+
+    /** Extra link {@code index}'s frequency, or {@link FrequencyPair#EMPTY}. */
+    public FrequencyPair inputFrequency(int index) {
+        return FrequencyPair.EMPTY;
+    }
+
+    /** Sets extra link {@code index}'s frequency, from the designer. */
+    public void setInputFrequency(int index, FrequencyPair frequency) {
+    }
+
+    /**
+     * A listening extra link's signal changed. Note it and act on it in
+     * {@link #tick}, which runs on the server every tick.
+     */
+    public void receiveInput(int index, int strength) {
+    }
+
+    /** Whether extra link {@code index} sends rather than listens. */
+    public boolean extraLinkSends(int index) {
+        return false;
+    }
+
+    /** What a sending extra link sends, 0-15. */
+    public int extraLinkStrength(int index) {
+        return 0;
+    }
+
+    /** Lang key of the caption over a pair of frequency slots: 0 is the part's own, 1 and up its extra links. */
+    public String linkName(int pair) {
+        return pair == 0 ? "gui.create_controlling.link.own" : "gui.create_controlling.link.extra";
+    }
+
+    /** Lang key of the tooltip on a pair of frequency slots, numbered as for {@link #linkName}. */
+    public String linkHint(int pair) {
+        return "gui.create_controlling.frequency_slot_hint";
+    }
+
     // --- Signal --------------------------------------------------------------
 
     /**

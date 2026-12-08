@@ -153,6 +153,16 @@ public final class PanelEditOps {
                 ItemStack stack = op.contains("Item")
                         ? McCompat.loadStack(op.getCompound("Item"), registries)
                         : ItemStack.EMPTY;
+                int slot = op.getInt("Slot");
+                if (element.inputCount() > 0 && slot >= 2) {
+                    int link = (slot - 2) / 2;
+                    if (link >= Math.min(element.inputCount(), PanelElement.MAX_EXTRA_LINKS))
+                        return;
+                    FrequencyPair was = element.inputFrequency(link);
+                    element.setInputFrequency(link, slot % 2 == 0
+                            ? FrequencyPair.of(stack, was.second()) : FrequencyPair.of(was.first(), stack));
+                    return;
+                }
                 // an actor switch's third slot is its filter: one of the kinds Create's own controls can name
                 if (op.getInt("Slot") == dev.mccastle91.createcontrolling.panel.element.ActorSwitchElement.FILTER_SLOT) {
                     // and a placard's only slot: the item it shows

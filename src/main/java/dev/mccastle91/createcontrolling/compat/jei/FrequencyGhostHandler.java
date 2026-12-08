@@ -22,8 +22,8 @@ class FrequencyGhostHandler implements IGhostIngredientHandler<PanelDesignerScre
         Optional<ItemStack> item = ingredient.getItemStack();
         if (item.isEmpty())
             return targets;
-        // the two frequency slots, and an actor switch's filter slot
-        for (int slot = 0; slot < 3; slot++) {
+        // the two frequency slots, an actor switch's filter slot, and the slots of extra links
+        for (int slot = 0; slot < 6; slot++) {
             Rect2i area = screen.frequencyDropArea(slot);
             if (area != null)
                 targets.add(new SlotTarget<>(screen, slot, area, item.get()));

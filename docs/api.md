@@ -145,6 +145,12 @@ Three more kinds (version 3) arrive as text, in `setTextOption(key, value)`. The
 
 For an option that resizes the part, return the new size from `footprintFor(key, value)` and let `width()`/`depth()` follow. The console checks for room before it calls `setOption`.
 
+## Extra links (version 3)
+
+Up to two frequencies besides the part's own: `inputCount()`, `inputFrequency`/`setInputFrequency` (save them in `saveOptions`), `extraLinkSends`/`extraLinkStrength` for one that sends, `receiveInput` for one that listens (note the value, act on it in `tick()`). The designer shows a pair of slots for each, named by `linkName`/`linkHint`.
+
+Only the designer knows them. Computers (`getComponents`, `getValue`/`setValue`, `setFrequency`), `ConsoleApi.signal`/`setSignal`, the clipboard, Drive-By-Sable cables and Drive-By-Wire wires see the part's own frequency and signal only.
+
 ## Sounds and left clicks (version 3)
 
 - `PartSound.of(event, volume, pitch)`: any sound event.

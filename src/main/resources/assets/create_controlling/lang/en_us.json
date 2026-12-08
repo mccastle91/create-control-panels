@@ -110,6 +110,8 @@
   "gui.create_controlling.row_bottom": "Bottom: %s",
   "gui.create_controlling.pick_frequency": "Set frequency",
   "gui.create_controlling.frequency_slot_hint": "Drag an item here from your inventory or JEI; right-click clears",
+  "gui.create_controlling.link.own": "Own",
+  "gui.create_controlling.link.extra": "Extra",
   "gui.create_controlling.done": "Done",
   "gui.create_controlling.color": "Color",
   "gui.create_controlling.apply": "Set Text",
