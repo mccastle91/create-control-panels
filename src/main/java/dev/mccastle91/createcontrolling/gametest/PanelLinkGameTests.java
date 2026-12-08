@@ -400,6 +400,69 @@ public class PanelLinkGameTests {
         helper.succeed();
     }
 
+    /**
+     * A Display Link that reads an Elevator Contact names that contact's shaft
+     * for the line it writes, so a Floor Gauge on the line can follow it; a
+     * link reading anything else, or a name tag, takes the line back.
+     */
+    @GameTest(template = EMPTY)
+    public void aLinkOnAnElevatorContactNamesItsShaft(GameTestHelper helper) {
+        var gauge = PanelElements.FLOOR_GAUGE.create();
+        gauge.setLine(0, 1);
+        PanelBlockEntity panel = placePanelWith(helper, gauge);
+        DisplayLinkContext onContact = displayLinkContext(helper, LINK_POS);
+        BlockPos contact = onContact.blockEntity().getSourcePosition();
+        helper.getLevel().setBlockAndUpdate(contact, AllBlocks.ELEVATOR_CONTACT.getDefaultState());
+        DisplayLinkContext elsewhere = displayLinkContext(helper, LINK_POS.south(2));
+        DisplayTarget display = DisplayTarget.get(helper.getLevel(), helper.absolutePos(PANEL_POS));
+
+        if (display.provideStats(onContact).maxRows() != 1)
+            throw new GameTestAssertException("A gauge's line should be offered to links");
+        display.acceptText(0, text("2"), onContact);
+        if (!contact.equals(panel.floorSource(1)))
+            throw new GameTestAssertException("Line 1 should follow the contact's shaft, follows " + panel.floorSource(1));
+        display.acceptText(0, text("230 V"), elsewhere);
+        if (panel.floorSource(1) != null)
+            throw new GameTestAssertException("A link reading something else should take the line back");
+        helper.succeed();
+    }
+
+    /** A renamed name tag used on a readout writes its name on that readout's line and is kept. */
+    @GameTest(template = EMPTY)
+    public void aNameTagWritesOnAReadout(GameTestHelper helper) {
+        var strip = PanelElements.NIXIE_STRIP.create();
+        strip.setPos(6, 6);
+        strip.setLine(0, 3);
+        PanelBlockEntity panel = placePanelWith(helper, strip);
+        BlockPos abs = helper.absolutePos(PANEL_POS);
+        Vec3 origin = Vec3.atLowerCornerOf(abs);
+        PanelFaceGeometry face = PanelFaceGeometry.of(panel.getBlockState(), panel.shape());
+        Vec3 target = origin.add(face.point(strip.x() + strip.width() / 2, strip.y() + strip.depth() / 2, 0.5));
+        var hitResult = new net.minecraft.world.phys.BlockHitResult(target, Direction.UP, abs, false);
+        ItemStack tag = new ItemStack(Items.NAME_TAG);
+        //? if >=1.21 {
+        tag.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.literal("LIFT"));
+        var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        player.setPos(origin.x + 0.5, origin.y + 0.3, origin.z + 2.0);
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, tag);
+        boolean taken = helper.getLevel().getBlockState(abs).useItemOn(tag, helper.getLevel(), player,
+                net.minecraft.world.InteractionHand.MAIN_HAND, hitResult).consumesAction();
+        //?} else {
+        /*tag.setHoverName(Component.literal("LIFT"));
+        var player = helper.makeMockPlayer();
+        player.setPos(origin.x + 0.5, origin.y + 0.3, origin.z + 2.0);
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, tag);
+        boolean taken = helper.getLevel().getBlockState(abs).use(helper.getLevel(), player,
+                net.minecraft.world.InteractionHand.MAIN_HAND, hitResult).consumesAction();
+        *///?}
+        if (!taken)
+            throw new GameTestAssertException("The name tag's click should be the readout's");
+        assertDisplayLine(panel, 3, "LIFT");
+        if (tag.isEmpty())
+            throw new GameTestAssertException("The name tag should be kept");
+        helper.succeed();
+    }
+
     private static DisplayLinkContext displayLinkContext(GameTestHelper helper, BlockPos pos) {
         helper.setBlock(pos, AllBlocks.DISPLAY_LINK.getDefaultState());
         if (!(helper.getBlockEntity(pos) instanceof DisplayLinkBlockEntity link))

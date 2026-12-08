@@ -34,6 +34,10 @@ public class ConsoleDisplayTarget extends DisplayTarget {
             else if (isReserved(line + i, panel, context))
                 break;
             changed |= panel.setDisplayLine(line + i + 1, i < text.size() ? text.get(i) : Component.empty());
+            // a link reading an Elevator Contact names a shaft: a Floor Gauge on its line follows that shaft
+            panel.setFloorSource(line + i + 1, i == 0 && context.getSourceBlockEntity()
+                    instanceof com.simibubi.create.content.contraptions.elevator.ElevatorContactBlockEntity contact
+                    ? contact.getBlockPos() : null);
         }
         if (changed)
             panel.syncDisplayLines();

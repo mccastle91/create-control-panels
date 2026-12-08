@@ -514,6 +514,33 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     }
     *///?}
 
+    /**
+     * A renamed name tag used on a readout writes its name on the line that
+     * readout (or that row of a display board) shows, as on Create's nixie
+     * tubes and display boards. The tag is kept. The text stays until a
+     * Display Link writes the line. True if the click was the tag's.
+     */
+    private boolean nameReadout(ItemStack stack, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (!stack.is(net.minecraft.world.item.Items.NAME_TAG) || !dev.mccastle91.createcontrolling.util.McCompat.hasCustomName(stack)
+                || !(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+            return false;
+        Optional<ConsolePicker.Pick> aimed = pick(level.getBlockState(pos), level, pos, player, hit,
+                part -> part instanceof dev.mccastle91.createcontrolling.panel.element.ReadoutElement
+                        && !(part instanceof dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement));
+        if (aimed.isEmpty())
+            return false;
+        dev.mccastle91.createcontrolling.panel.element.ReadoutElement readout =
+                (dev.mccastle91.createcontrolling.panel.element.ReadoutElement) aimed.get().element();
+        int row = Math.max(0, Math.min(readout.rows() - 1, (int) (aimed.get().localY() / (readout.depth() / readout.rows()))));
+        int line = readout.line(row);
+        if (line != dev.mccastle91.createcontrolling.panel.element.ReadoutElement.NO_LINE && !level.isClientSide) {
+            panel.setFloorSource(line, null);
+            if (panel.setDisplayLine(line, net.minecraft.network.chat.Component.literal(stack.getHoverName().getString())))
+                panel.syncDisplayLines();
+        }
+        return true;
+    }
+
     /** Items that act on the console itself rather than on a component. */
     private boolean useSpecialItem(ItemStack stack, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         boolean shut = doorsClosed(level.getBlockState(pos));
@@ -522,6 +549,8 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
                 .map(aimed -> aimed.element() instanceof dev.mccastle91.createcontrolling.panel.element.KeySwitchElement keyed
                         && keyed.wants(stack, level.registryAccess())).orElse(false))
             return false;
+        if (!shut && nameReadout(stack, level, pos, player, hit))
+            return true;
         if (useKey(stack, level, pos, player))
             return true;
         // a locked cabinet is not dressed, glazed or parted from its neighbours
@@ -796,13 +825,19 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
 
     /** The part under the player's crosshair, if any. */
     public static Optional<ConsolePicker.Pick> pick(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
+        return pick(state, level, pos, player, hitResult, dev.mccastle91.createcontrolling.panel.element.PanelElement::takesClicks);
+    }
+
+    /** As above, among the parts {@code pickable} accepts. */
+    public static Optional<ConsolePicker.Pick> pick(BlockState state, Level level, BlockPos pos, Player player,
+                                                     BlockHitResult hitResult, java.util.function.Predicate<dev.mccastle91.createcontrolling.panel.element.PanelElement> pickable) {
         if (!(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
             return Optional.empty();
         Vec3 origin = Vec3.atLowerCornerOf(pos);
         // on a physics vehicle the console is in a space of its own; the eye and the hit have to be in it
         Vec3 eye = dev.mccastle91.createcontrolling.util.BlockSpace.eye(level, pos, player).subtract(origin);
         Vec3 direction = dev.mccastle91.createcontrolling.util.BlockSpace.point(level, pos, hitResult.getLocation()).subtract(origin).subtract(eye);
-        return ConsolePicker.pick(state, panel.shape(), panel.getLayout(), eye, direction);
+        return ConsolePicker.pick(state, panel.shape(), panel.getLayout(), eye, direction, pickable);
     }
 
     private InteractionResult interact(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {

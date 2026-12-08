@@ -66,7 +66,7 @@ final class RidingParts {
                 if (actors.showFloor("", false, 0))
                     console.syncRuntime();
             } else if (element instanceof ActorSwitchElement || element instanceof FloorButtonElement
-                    || element instanceof FloorReadoutElement) {
+                    || element instanceof FloorReadoutElement || element instanceof dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement) {
                 floors = true;
             }
         }
@@ -202,6 +202,8 @@ final class RidingParts {
         int target = -1;
         int travel = 0;
         String here = "";
+        int needle = 0;
+        List<dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.Mark> marks = new java.util.ArrayList<>();
         List<IntAttached<Couple<String>>> floors = List.of();
         if (context.contraption instanceof ElevatorContraption elevator) {
             floors = elevator.namesList;
@@ -220,6 +222,18 @@ final class RidingParts {
             }
             if (targetY != null && targetY != cabinY)
                 travel = targetY > cabinY ? 1 : -1;
+            // the gauge's dial runs from the lowest floor to the highest, by height; the needle follows the cabin between them
+            int lowest = Integer.MAX_VALUE, highest = Integer.MIN_VALUE;
+            for (IntAttached<Couple<String>> floor : floors) {
+                lowest = Math.min(lowest, floor.getFirst());
+                highest = Math.max(highest, floor.getFirst());
+            }
+            for (IntAttached<Couple<String>> floor : floors)
+                marks.add(new dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.Mark(floor.getSecond().getFirst(),
+                        dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.positionFor(floor.getFirst(), lowest, highest)));
+            marks.sort(java.util.Comparator.comparingInt(dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.Mark::position));
+            if (!floors.isEmpty())
+                needle = dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement.positionFor(entity.getY() + elevator.getContactYOffset(), lowest, highest);
         }
         // a new call brings every selector to the called floor
         boolean called = target >= 0 && target != lastTarget;
@@ -230,6 +244,8 @@ final class RidingParts {
                 changed |= button.setLit(target >= 0 && button.calls(floors.get(target).getSecond().getFirst()));
             } else if (element instanceof FloorReadoutElement readout) {
                 changed |= readout.setText(here);
+            } else if (element instanceof dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement gauge) {
+                changed |= gauge.show(needle, marks);
             } else if (element instanceof ActorSwitchElement selector && selectsFloors(context, selector)) {
                 if (floors.isEmpty()) {
                     // Create's block shows the same in a shaft with no floors yet

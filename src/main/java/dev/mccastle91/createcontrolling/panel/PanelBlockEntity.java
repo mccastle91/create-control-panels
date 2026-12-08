@@ -99,6 +99,9 @@ public class PanelBlockEntity extends BlockEntity {
 
     /** Text Display Links last sent, by line number. Saved with the console, but not on its item. */
     private final Map<Integer, Component> displayLines = new HashMap<>();
+    /** Lines a Display Link fills from an Elevator Contact, and the shaft each names; saved as the contact's place. */
+    private final Map<Integer, dev.mccastle91.createcontrolling.compat.create.ElevatorFloors> floorSources = new HashMap<>();
+    public static final String TAG_FLOOR_SOURCES = "FloorSources";
 
     public PanelBlockEntity(BlockEntityType<? extends PanelBlockEntity> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
@@ -417,6 +420,47 @@ public class PanelBlockEntity extends BlockEntity {
         if (text.getString().isEmpty())
             return displayLines.remove(line) != null;
         return !text.equals(displayLines.put(line, text));
+    }
+
+    /**
+     * Names the Elevator Contact a line's Display Link reads, or with null
+     * says the line is no shaft's. Floor Gauges showing that line follow the
+     * shaft from the next tick.
+     */
+    public void setFloorSource(int line, @org.jetbrains.annotations.Nullable BlockPos contact) {
+        dev.mccastle91.createcontrolling.compat.create.ElevatorFloors had = floorSources.get(line);
+        if (contact == null ? had == null : had != null && had.contact().equals(contact))
+            return;
+        if (contact == null)
+            floorSources.remove(line);
+        else
+            floorSources.put(line, new dev.mccastle91.createcontrolling.compat.create.ElevatorFloors(contact));
+        setChanged();
+    }
+
+    /** The Elevator Contact whose shaft a line follows, or null. */
+    @org.jetbrains.annotations.Nullable
+    public BlockPos floorSource(int line) {
+        dev.mccastle91.createcontrolling.compat.create.ElevatorFloors source = floorSources.get(line);
+        return source == null ? null : source.contact();
+    }
+
+    /**
+     * A placed console's Floor Gauges: each shows the shaft its line names,
+     * or a bare dial. One that rides an elevator is fed by what carries it.
+     */
+    private void feedFloorGauges() {
+        boolean changed = false;
+        for (PanelElement element : layout.elements()) {
+            if (!(element instanceof dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement gauge))
+                continue;
+            dev.mccastle91.createcontrolling.compat.create.ElevatorFloors source = floorSources.get(gauge.line(0));
+            dev.mccastle91.createcontrolling.compat.create.ElevatorFloors.Reading reading =
+                    source == null || level == null ? null : source.read(level);
+            changed |= reading == null ? gauge.show(0, java.util.List.of()) : gauge.show(reading.position(), reading.marks());
+        }
+        if (changed)
+            syncRuntime();
     }
 
     public void syncDisplayLines() {
@@ -885,6 +929,8 @@ public class PanelBlockEntity extends BlockEntity {
         }
         if (anyChanged)
             syncToClients();
+        if (host == null)
+            feedFloorGauges();
     }
 
     // --- Persistence & sync ------------------------------------------------
@@ -996,6 +1042,15 @@ public class PanelBlockEntity extends BlockEntity {
         });
         if (!lines.isEmpty())
             tag.put(TAG_DISPLAY_LINES, lines);
+        ListTag shafts = new ListTag();
+        floorSources.forEach((line, source) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putInt(TAG_DISPLAY_LINE, line);
+            entry.putLong("P", source.contact().asLong());
+            shafts.add(entry);
+        });
+        if (!shafts.isEmpty())
+            tag.put(TAG_FLOOR_SOURCES, shafts);
         CompoundTag integrations = new CompoundTag();
         for (String key : savedIntegrationData.getAllKeys())
             if (!savedIntegrationData.getCompound(key).isEmpty())
@@ -1015,6 +1070,14 @@ public class PanelBlockEntity extends BlockEntity {
         // every full save and update tag of a cabinet carries its doors
         // every full save and update tag carries the parted edges when there are any
         sealedEdges = tag.getInt(TAG_SEALED);
+        // kept as they are when the data is the same: a source holds what it last read of its shaft
+        ListTag shafts = tag.getList(TAG_FLOOR_SOURCES, Tag.TAG_COMPOUND);
+        Map<Integer, BlockPos> named = new HashMap<>();
+        for (int i = 0; i < shafts.size(); i++)
+            named.put(shafts.getCompound(i).getInt(TAG_DISPLAY_LINE), BlockPos.of(shafts.getCompound(i).getLong("P")));
+        floorSources.keySet().removeIf(line -> !floorSources.get(line).contact().equals(named.get(line)));
+        named.forEach((line, contact) -> floorSources.computeIfAbsent(line,
+                l -> new dev.mccastle91.createcontrolling.compat.create.ElevatorFloors(contact)));
         boolean previousWindow = windowed;
         windowed = tag.getBoolean(TAG_WINDOW) && cabinet() != null;
         // every full save and update tag carries the lock when there is one

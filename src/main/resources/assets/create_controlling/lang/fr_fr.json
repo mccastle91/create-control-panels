@@ -238,6 +238,8 @@
   "gui.create_controlling.element.segment_readout": "Afficheur de ligne à segments",
   "gui.create_controlling.add.placard": "Pancarte",
   "gui.create_controlling.element.placard": "Pancarte",
+  "gui.create_controlling.add.floor_gauge": "Cadran d'étage",
+  "gui.create_controlling.element.floor_gauge": "Cadran d'étage",
   "gui.create_controlling.add.emergency_stop": "Arrêt urg.",
   "gui.create_controlling.element.emergency_stop": "Arrêt d'urgence",
   "gui.create_controlling.add.momentary_toggle": "À ressort",
