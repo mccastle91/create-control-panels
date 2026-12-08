@@ -4,7 +4,11 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.DyeColor;
 
-/** Toggle switch: a lever rod that flips between 0 and 15. The state persists. */
+/**
+ * Toggle switch: a lever rod that flips between 0 and 15. The state persists.
+ * The selector, rocker, knife switch and pull handle are this part in another
+ * body (see {@link PanelElements}): the renderer tells them apart by type.
+ */
 public class SwitchElement extends PanelElement implements ColorableElement {
 
     public static final String TAG_ON = "On";
@@ -12,10 +16,23 @@ public class SwitchElement extends PanelElement implements ColorableElement {
     public static final DyeColor DEFAULT_COLOR = DyeColor.RED;
 
     private boolean on;
-    private DyeColor color = DEFAULT_COLOR;
+    private final DyeColor defaultColor;
+    private DyeColor color;
 
     public SwitchElement(PanelElementType<? extends SwitchElement> type) {
+        this(type, DEFAULT_COLOR);
+    }
+
+    /** A switch whose handle starts out in another colour. */
+    public SwitchElement(PanelElementType<? extends SwitchElement> type, DyeColor defaultColor) {
         super(type);
+        this.defaultColor = defaultColor;
+        this.color = defaultColor;
+    }
+
+    /** The sound of being switched: a lever's click, unless the part is something else. */
+    protected PartSound switchSound(boolean on) {
+        return PartSound.lever(on);
     }
 
     @Override
@@ -36,7 +53,7 @@ public class SwitchElement extends PanelElement implements ColorableElement {
     @Override
     public boolean click(float localX, float localY, boolean sneaking) {
         on = !on;
-        sound(PartSound.lever(on));
+        sound(switchSound(on));
         return true;
     }
 
@@ -45,7 +62,7 @@ public class SwitchElement extends PanelElement implements ColorableElement {
         boolean changed = on != strength > 0;
         on = strength > 0;
         if (changed)
-            sound(PartSound.lever(on));
+            sound(switchSound(on));
         return changed;
     }
 
@@ -74,7 +91,7 @@ public class SwitchElement extends PanelElement implements ColorableElement {
 
     @Override
     public void setColor(DyeColor color) {
-        this.color = color == null ? DEFAULT_COLOR : color;
+        this.color = color == null ? defaultColor : color;
     }
 
     @Override
@@ -86,6 +103,6 @@ public class SwitchElement extends PanelElement implements ColorableElement {
     @Override
     protected void loadOptions(CompoundTag tag, HolderLookup.Provider registries) {
         on = tag.getBoolean(TAG_ON);
-        setColor(DyeColor.byName(tag.getString(TAG_COLOR), DEFAULT_COLOR));
+        setColor(DyeColor.byName(tag.getString(TAG_COLOR), defaultColor));
     }
 }

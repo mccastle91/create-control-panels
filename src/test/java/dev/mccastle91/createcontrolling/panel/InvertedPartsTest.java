@@ -43,7 +43,8 @@ class InvertedPartsTest {
     @Test
     void onlyControlsLampsAndMetersCanBeInverted() {
         Set<PanelElementType<?>> not = Set.of(PanelElements.NIXIE, PanelElements.NIXIE_STRIP, PanelElements.DISPLAY_BOARD,
-                PanelElements.LABEL, PanelElements.ACTOR_SWITCH, PanelElements.FLOOR_BUTTON, PanelElements.FLOOR_READOUT);
+                PanelElements.LABEL, PanelElements.ACTOR_SWITCH, PanelElements.FLOOR_BUTTON, PanelElements.FLOOR_READOUT,
+                PanelElements.SEGMENT_DISPLAY, PanelElements.SEGMENT_READOUT, PanelElements.PLACARD);
         for (PanelElementType<?> type : PanelElementType.all()) {
             if (type.id().indexOf(':') >= 0)
                 continue; // another test's add-on part

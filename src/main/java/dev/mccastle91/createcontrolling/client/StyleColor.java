@@ -67,12 +67,20 @@ public enum StyleColor {
     FLOOR_NUMBER_DARK("floor_number_dark", 0xFF1C1C1F),
     /** A floor selector's floor while it is not the one the cabin is called to: Create's orange. */
     FLOOR_PICKED("floor_picked", 0xFFEE9246),
+    /** The plate under an emergency stop. */
+    ESTOP_PLATE("estop_plate", 0xFFE3C21C),
+    /** The stop button of a start-stop pair. */
+    STOP_BUTTON("stop_button", 0xFFC0261E),
     /** A guarded switch's lever tip. */
     GUARDED_LEVER("guarded_lever", 0xFFDDDDDD),
     /** Nixie tube glass; its alpha is how see-through it is. */
     NIXIE_GLASS("nixie_glass", 0x40F2C9A0),
     NIXIE_GLOW("nixie_glow", 0xFFFF9A2E),
     BOARD_TEXT("board_text", 0xFFEDEDED),
+    /** The dark window of a segmented display. */
+    SEGMENT_WINDOW("segment_window", 0xFF141416),
+    /** The plate inside a placard's frame. */
+    PLACARD_PLATE("placard_plate", 0xFFD9CFB4),
     /** The outline of the console or part under the crosshair. */
     HIGHLIGHT("highlight", 0x66000000);
 

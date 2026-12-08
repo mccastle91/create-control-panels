@@ -42,30 +42,41 @@ public final class AnalogDial {
         graphics.pose().translate(x, y, 0);
         graphics.pose().scale(scale / UNITS, scale / UNITS, 1f);
         int color = McCompat.dyeRgb(element.color());
-        if (element instanceof KnobElement)
-            knob(graphics, trim, element.width(), element.depth(), value, color, element.stops());
+        if (element instanceof KnobElement knob)
+            knob(graphics, trim, knob, value, color);
         else if (element instanceof SliderElement slider)
             slider(graphics, slider, value, color);
         else if (element instanceof AnalogLeverElement)
             lever(graphics, trim, element.width(), element.depth(), value, color);
+        else
+            plain(graphics, element.width(), element.depth(), value, color);
         graphics.pose().popPose();
     }
 
-    private static void knob(GuiGraphics graphics, ResourceLocation trim, float w, float d, int value, int color,
-                             int[] stops) {
+    /** A part with no picture of its own here (a thumbwheel): its plate, filling from the bottom with its value. */
+    private static void plain(GuiGraphics graphics, float w, float d, int value, int color) {
+        rect(graphics, IRON, 0, 0, w, d, WHITE);
+        float fill = (d - 0.6f) * value / AnalogElement.MAX_VALUE;
+        rect(graphics, COMPONENT, 0.3f, d - 0.3f - fill, w - 0.3f, d - 0.3f, color);
+    }
+
+    /** A knob, or a part that turns like one (a rotary selector, a handwheel), by its own angles and ticks. */
+    private static void knob(GuiGraphics graphics, ResourceLocation trim, KnobElement knob, int value, int color) {
+        float w = knob.width(), d = knob.depth();
+        int[] stops = knob.stops();
         rect(graphics, trim, 0, 0, w, d, WHITE);
         float r = w / 2;
-        for (int tick : new int[] { 0, AnalogElement.MAX_VALUE / 2, AnalogElement.MAX_VALUE }) {
-            turned(graphics, r, d / 2, KnobElement.angleFor(tick));
+        for (int tick : knob.ticks()) {
+            turned(graphics, r, d / 2, knob.angle(tick));
             rect(graphics, COMPONENT, -0.15f, -r + 0.05f, 0.15f, -r + 0.45f, StyleColor.MARKING.argb());
             graphics.pose().popPose();
         }
         for (int stop : stops) {
-            turned(graphics, r, d / 2, KnobElement.angleFor(stop));
+            turned(graphics, r, d / 2, knob.angle(stop));
             rect(graphics, COMPONENT, -0.15f, -r + 0.05f, 0.15f, -r + 0.45f, StyleColor.NEEDLE.argb());
             graphics.pose().popPose();
         }
-        turned(graphics, r, d / 2, KnobElement.angleFor(value));
+        turned(graphics, r, d / 2, knob.angle(value));
         float body = r - 0.5f, cap = body - 0.4f;
         // the body's shoulder sits lower than its cap: a shade darker reads as that step
         rect(graphics, COMPONENT, -body, -body, body, body, shade(color, 0.8f));

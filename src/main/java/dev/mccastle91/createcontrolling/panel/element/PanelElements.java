@@ -1,5 +1,7 @@
 package dev.mccastle91.createcontrolling.panel.element;
 
+import net.minecraft.world.item.DyeColor;
+
 /**
  * The component set. Sizes are footprint width × depth on the 16×16 px face,
  * plus how far the part stands off it. Class-loading this registers all types;
@@ -76,6 +78,56 @@ public final class PanelElements {
     // A latching button on the large button's footprint. Registered last, so the palette keeps its order
     public static final PanelElementType<LatchingButtonElement> LARGE_LATCHING_BUTTON =
             PanelElementType.register("large_latching_button", LatchingButtonElement::new, 5, 5, 1.5f);
+
+    // More controls, for variety (2026-12). Registered last, so the palette keeps its order.
+    // The first four are the toggle switch in another body; the renderer tells them apart by type.
+    public static final PanelElementType<SwitchElement> SELECTOR_SWITCH =
+            PanelElementType.register("selector_switch", type -> new SwitchElement(type, DyeColor.BLACK), 3, 3, 2f);
+    public static final PanelElementType<SwitchElement> ROCKER_SWITCH =
+            PanelElementType.register("rocker_switch", SwitchElement::new, 2, 3, 1f);
+    public static final PanelElementType<KnifeSwitchElement> KNIFE_SWITCH =
+            PanelElementType.register("knife_switch", KnifeSwitchElement::new, 3, 6, 3.5f);
+    public static final PanelElementType<SwitchElement> PULL_HANDLE =
+            PanelElementType.register("pull_handle", SwitchElement::new, 3, 3, 3.2f);
+    public static final PanelElementType<EmergencyStopElement> EMERGENCY_STOP =
+            PanelElementType.register("emergency_stop", EmergencyStopElement::new, 4, 4, 2.5f);
+    public static final PanelElementType<StartStopElement> START_STOP =
+            PanelElementType.register("start_stop", StartStopElement::new, 3, 5, 1.5f);
+    // a toggle that springs back: a button's pulse, a toggle switch's look
+    public static final PanelElementType<ButtonElement> MOMENTARY_TOGGLE =
+            PanelElementType.register("momentary_toggle", ButtonElement::new, 2, 3, 2.25f);
+    // knobs in another body: a selector's pointer handle, a valve wheel
+    public static final PanelElementType<KnobElement> ROTARY_SELECTOR =
+            PanelElementType.register("rotary_selector", KnobElement::new, 4, 4, 2f);
+    public static final PanelElementType<KnobElement> HANDWHEEL =
+            PanelElementType.register("handwheel", KnobElement::new, 5, 5, 1.75f);
+    public static final PanelElementType<ThumbwheelElement> THUMBWHEEL =
+            PanelElementType.register("thumbwheel", ThumbwheelElement::new, 2, 3, 1f);
+    // analog levers and vertical sliders with other handles
+    public static final PanelElementType<AnalogLeverElement> T_LEVER =
+            PanelElementType.register("t_lever", AnalogLeverElement::new, 4, 4, 3.5f);
+    public static final PanelElementType<AnalogLeverElement> BAR_LEVER =
+            PanelElementType.register("bar_lever", AnalogLeverElement::new, 4, 4, 3.5f);
+    public static final PanelElementType<SliderElement> T_SLIDER =
+            PanelElementType.register("t_slider", type -> new SliderElement(type, true), 4, 8, 2.5f);
+    public static final PanelElementType<SliderElement> BAR_SLIDER =
+            PanelElementType.register("bar_slider", type -> new SliderElement(type, true), 4, 8, 2.5f);
+    // the same two handles as an on/off lever: thrown forward is on
+    public static final PanelElementType<SwitchElement> T_SWITCH =
+            PanelElementType.register("t_switch", SwitchElement::new, 4, 4, 3.5f);
+    public static final PanelElementType<SwitchElement> BAR_SWITCH =
+            PanelElementType.register("bar_switch", SwitchElement::new, 4, 4, 3.5f);
+    public static final PanelElementType<BeaconElement> BEACON =
+            PanelElementType.register("beacon", BeaconElement::new, 3, 3, 3.5f);
+    // displays and plates
+    public static final PanelElementType<SegmentDisplayElement> SEGMENT_DISPLAY =
+            PanelElementType.register("segment_display", SegmentDisplayElement::new,
+                    SevenSegment.rowWidth(SegmentDisplayElement.DIGITS), 4, 0.75f);
+    public static final PanelElementType<SegmentReadoutElement> SEGMENT_READOUT =
+            PanelElementType.register("segment_readout", SegmentReadoutElement::new,
+                    SevenSegment.rowWidth(SegmentReadoutElement.DEFAULT_DIGITS), 4, 0.75f);
+    public static final PanelElementType<PlacardElement> PLACARD =
+            PanelElementType.register("placard", PlacardElement::new, 3, 3, 0.75f);
 
     private PanelElements() {
     }
