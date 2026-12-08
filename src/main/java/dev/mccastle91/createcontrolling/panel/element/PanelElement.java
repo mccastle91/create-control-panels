@@ -321,6 +321,26 @@ public abstract class PanelElement {
         return false;
     }
 
+    /**
+     * Server tick for parts whose type was registered with
+     * {@code ConsoleApi.setTicksInWorld}, after {@link #tick}: {@code world}
+     * tells where the console is and how its face lies. Spread costly work over
+     * ticks. Returns true if the part changed: its signal is sent again and
+     * clients are told. (API 3)
+     */
+    public boolean tickInWorld(dev.mccastle91.createcontrolling.api.PartWorld world) {
+        return false;
+    }
+
+    /**
+     * Whether a tick changed state that {@link #saveOptions} writes; asking
+     * clears it. The console then marks itself changed so the state survives a
+     * restart. (API 3)
+     */
+    public boolean takeUnsavedTick() {
+        return false;
+    }
+
     /** Whether a state change should be written to disk (latching parts) or is transient. */
     public boolean hasPersistentState() {
         return false;

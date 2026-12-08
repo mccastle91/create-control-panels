@@ -482,8 +482,10 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
 
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        if (level.isClientSide || type != blockEntityType())
+        if (type != blockEntityType())
             return null;
+        if (level.isClientSide)
+            return (lvl, pos, st, be) -> ((PanelBlockEntity) be).clientTick();
         return (lvl, pos, st, be) -> ((PanelBlockEntity) be).serverTick();
     }
 

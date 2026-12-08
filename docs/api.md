@@ -151,8 +151,11 @@ Up to two frequencies besides the part's own: `inputCount()`, `inputFrequency`/`
 
 Only the designer knows them. Computers (`getComponents`, `getValue`/`setValue`, `setFrequency`), `ConsoleApi.signal`/`setSignal`, the clipboard, Drive-By-Sable cables and Drive-By-Wire wires see the part's own frequency and signal only.
 
-## Sounds and left clicks (version 3)
+## Ticks, sounds and left clicks (version 3)
 
+- `tickInWorld(PartWorld world)` runs on the server after `tick()`, for parts whose type was registered with `ConsoleApi.setTicksInWorld(type)`; consoles without such a part do no work for it. `PartWorld` gives the console's position in the world (also on contraptions, Sable sub-levels and Valkyrien Skies ships) and its face axes. `otherVehicles` reports Sable sub-levels and Valkyrien Skies ships nearby; `aboard` knows Create contraptions and their passengers, whoever a Sable sub-level carries, and whoever is mounted to or stands on a Valkyrien Skies ship. A Create contraption's rotation is not applied to `toConsole`. Return true when the part changed.
+- `takeUnsavedTick()`: true once after a tick changed saved state.
+- `ConsoleClientApi.registerTicker(type, ticker)`: a client tick per part of that type.
 - `PartSound.of(event, volume, pitch)`: any sound event.
 - `stepsBackOnLeftClick()`: true makes a left click (the client's Operate Part key or left-click option) a sneaking click on this part, as on knobs and sliders, where it steps the value down.
 

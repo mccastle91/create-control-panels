@@ -37,7 +37,7 @@ public final class ConsoleApi {
     /**
      * 1: first release (mod 0.2.8). 2: cabinets, their doors and locks (mod 0.3.0).
      * 3: text, picture and sound options, resizing options, any sound, left clicks that step back,
-     * extra links.
+     * extra links, world and client ticks.
      */
     public static final int VERSION = 3;
 
@@ -82,6 +82,15 @@ public final class ConsoleApi {
         for (int i = 0; i < keyCountPairs.length; i += 2)
             lines.add(new ComponentCosts.Cost((String) keyCountPairs[i], (Integer) keyCountPairs[i + 1]));
         ComponentCosts.setCost(type, lines);
+    }
+
+    /**
+     * Lets parts of a type look at the world: the console calls their
+     * {@code tickInWorld} every server tick. Consoles with no such part do no
+     * work for it. (Since version 3.)
+     */
+    public static void setTicksInWorld(PanelElementType<?> type) {
+        type.setTicksInWorld();
     }
 
     // --- Consoles in the world ---------------------------------------------------

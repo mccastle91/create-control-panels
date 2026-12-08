@@ -35,6 +35,8 @@ public final class CCClientHooks {
     /** Whether Shift is held, for tooltips with more to show. */
     public static BooleanSupplier SHIFT_DOWN;
 
+    public static Consumer<dev.mccastle91.createcontrolling.panel.PanelBlockEntity> CLIENT_TICK;
+
     private CCClientHooks() {
     }
 }

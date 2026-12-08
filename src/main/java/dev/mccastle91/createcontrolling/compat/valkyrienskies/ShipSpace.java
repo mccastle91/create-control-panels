@@ -2,16 +2,23 @@ package dev.mccastle91.createcontrolling.compat.valkyrienskies;
 
 import dev.mccastle91.createcontrolling.util.BlockSpace;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.valkyrienskies.core.api.ships.ClientShip;
 import org.valkyrienskies.core.api.ships.Ship;
 import org.valkyrienskies.mod.common.VSGameUtilsKt;
+import org.valkyrienskies.mod.common.util.EntityDraggingInformation;
+import org.valkyrienskies.mod.common.util.IEntityDraggingInformationProvider;
+
+import java.util.function.Consumer;
 
 /**
  * Optional Valkyrien Skies integration: tells {@link BlockSpace} where the
@@ -64,6 +71,65 @@ public final class ShipSpace implements BlockSpace.Mapper {
     }
 
     @Override
+    public Vec3 worldPoint(Level level, BlockPos pos, Vec3 blockPoint) {
+        Matrix4dc shipToWorld = transform(level, pos, true);
+        if (shipToWorld == null)
+            return blockPoint;
+        Vector3d mapped = shipToWorld.transformPosition(new Vector3d(blockPoint.x, blockPoint.y, blockPoint.z));
+        return new Vec3(mapped.x, mapped.y, mapped.z);
+    }
+
+    /** Every other ship whose box meets {@code worldBox}, at its position in the world. */
+    @Override
+    public void vehiclesNear(Level level, BlockPos pos, AABB worldBox, Consumer<Vec3> out) {
+        if (broken || level == null)
+            return;
+        try {
+            Ship own = VSGameUtilsKt.getShipManagingPos(level, pos);
+            for (Ship ship : VSGameUtilsKt.getShipsIntersecting(level, worldBox)) {
+                if (own != null && own.getId() == ship.getId())
+                    continue;
+                Vector3dc at = ship.getTransform().getPositionInWorld();
+                out.accept(new Vec3(at.x(), at.y(), at.z()));
+            }
+        } catch (LinkageError e) {
+            switchOff(e);
+        }
+    }
+
+    /**
+     * Whether an entity is on the ship the block is on: mounted to it, in its
+     * shipyard, or standing on it (Valkyrien Skies' own record of the ship an
+     * entity last stood on, while it still carries the entity along).
+     */
+    @Override
+    public boolean aboard(Level level, BlockPos pos, Entity entity) {
+        if (broken || level == null)
+            return false;
+        try {
+            Ship own = VSGameUtilsKt.getShipManagingPos(level, pos);
+            if (own == null)
+                return false;
+            if (same(own, VSGameUtilsKt.getShipMountedTo(entity)) || same(own, VSGameUtilsKt.getShipManaging(entity)))
+                return true;
+            if (entity instanceof IEntityDraggingInformationProvider provider) {
+                EntityDraggingInformation dragging = provider.getDraggingInformation();
+                Long stoodOn = dragging.getLastShipStoodOn();
+                return stoodOn != null && stoodOn == own.getId()
+                        && dragging.getTicksSinceStoodOnShip() < EntityDraggingInformation.TICKS_TO_DRAG_ENTITIES;
+            }
+            return false;
+        } catch (LinkageError e) {
+            switchOff(e);
+            return false;
+        }
+    }
+
+    private static boolean same(Ship own, @Nullable Ship other) {
+        return other != null && other.getId() == own.getId();
+    }
+
+    @Override
     @Nullable
     public Matrix4dc toWorld(Level level, BlockPos pos) {
         return transform(level, pos, true);
@@ -82,12 +148,20 @@ public final class ShipSpace implements BlockSpace.Mapper {
                 return toWorld ? drawn.getRenderTransform().getShipToWorld() : drawn.getRenderTransform().getWorldToShip();
             return toWorld ? ship.getShipToWorld() : ship.getWorldToShip();
         } catch (LinkageError e) {
-            // another Valkyrien Skies than the one this was built against: consoles on ships
-            // go back to aiming as they did without this, and the game goes on
-            broken = true;
-            LOGGER.error("Valkyrien Skies integration switched off: this version of it is not the one expected", e);
+            switchOff(e);
             return null;
         }
+    }
+
+    /**
+     * Another Valkyrien Skies than the one this was built against: consoles on
+     * ships go back to aiming as they did without this, and the game goes on.
+     */
+    private static void switchOff(LinkageError e) {
+        if (broken)
+            return;
+        broken = true;
+        LOGGER.error("Valkyrien Skies integration switched off: this version of it is not the one expected", e);
     }
 
     private static boolean inShipyard(Level level, Vec3 point) {

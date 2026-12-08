@@ -53,6 +53,7 @@ public class ShipGameTests {
      * shipyard, far from where it stands, and a click on it comes with the
      * hit in the shipyard's coordinates while the player is in the world's:
      * the eye has to follow, or the ray comes from nowhere near the player.
+     * Parts that look at the world see the ship from outside it, not from on it.
      */
     @GameTest(template = EMPTY)
     public void aClickOnAShipLandsOnThePartAimedAt(GameTestHelper helper) {
@@ -131,6 +132,20 @@ public class ShipGameTests {
             *///?}
             player.setPos(eyeInWorld.x, eyeInWorld.y - player.getEyeHeight(), eyeInWorld.z);
             near("the eye", BlockSpace.eye(level, shipPos, player), eyeOnShip);
+
+            // what a part's PartWorld reports: the ship is seen from the world, never from its own
+            // console, and a player floating over it is not aboard
+            net.minecraft.world.phys.AABB around = new net.minecraft.world.phys.AABB(eyeInWorld, eyeInWorld).inflate(6);
+            java.util.List<Vec3> seen = new java.util.ArrayList<>();
+            BlockSpace.vehiclesNear(level, worldPos.below(5), around, seen::add);
+            if (seen.size() != 1 || seen.get(0).distanceTo(eyeInWorld) > 8)
+                throw new GameTestAssertException("From the world the ship should be seen once, near it: " + seen);
+            seen.clear();
+            BlockSpace.vehiclesNear(level, shipPos, around, seen::add);
+            if (!seen.isEmpty())
+                throw new GameTestAssertException("A console should not see the ship it is on: " + seen);
+            if (BlockSpace.aboard(level, shipPos, player))
+                throw new GameTestAssertException("A player in the air over the ship is not aboard");
 
             var hitResult = new BlockHitResult(hitOnShip, Direction.UP, shipPos, false);
             //? if >=1.21 {

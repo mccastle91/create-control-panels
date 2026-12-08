@@ -25,6 +25,7 @@ public final class PanelElementType<T extends PanelElement> {
     private final float width;
     private final float depth;
     private final float height;
+    private volatile boolean ticksInWorld;
 
     private PanelElementType(String id, Function<PanelElementType<T>, T> factory, float width, float depth, float height) {
         this.id = id;
@@ -80,6 +81,16 @@ public final class PanelElementType<T extends PanelElement> {
     /** How far the part stands off the face, in px. */
     public float height() {
         return height;
+    }
+
+    /** Whether parts of this type get {@code PanelElement.tickInWorld}; no other part does. */
+    public boolean ticksInWorld() {
+        return ticksInWorld;
+    }
+
+    /** Lets parts of this type look at the world each tick (see {@code ConsoleApi.setTicksInWorld}). */
+    public void setTicksInWorld() {
+        ticksInWorld = true;
     }
 
     @Override

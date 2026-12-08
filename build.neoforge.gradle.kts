@@ -91,6 +91,8 @@ dependencies {
     // publishes no API jar of its own, and against the API of its core
     compileOnly("org.valkyrienskies:valkyrienskies-1-21-1-forge:${property("deps.valkyrienskies")}") { isTransitive = false }
     compileOnly("org.valkyrienskies.core:api:${property("deps.vscore")}") { isTransitive = false }
+    // the core API's box type, for finding the ships near a console
+    compileOnly("org.joml:joml-primitives:1.10.0")
     // Curios is optional (the Key Ring's slot, see compat/curios): compiled against its API;
     // add -Pcurios to runClient or runGametest to have it in the dev runtime
     compileOnly("top.theillusivec4.curios:curios-neoforge:${property("deps.curios")}:api") { isTransitive = false }

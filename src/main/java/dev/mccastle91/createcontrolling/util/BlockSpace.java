@@ -1,12 +1,15 @@
 package dev.mccastle91.createcontrolling.util;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4dc;
 
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -38,6 +41,17 @@ public final class BlockSpace {
         Vec3 point(Level level, BlockPos pos, Vec3 worldPoint);
 
         Vec3 direction(Level level, BlockPos pos, Vec3 worldDirection);
+
+        default Vec3 worldPoint(Level level, BlockPos pos, Vec3 blockPoint) {
+            return blockPoint;
+        }
+
+        default void vehiclesNear(Level level, BlockPos pos, AABB worldBox, Consumer<Vec3> out) {
+        }
+
+        default boolean aboard(Level level, BlockPos pos, Entity entity) {
+            return false;
+        }
 
         /**
          * Client only: where the block's space stands in the world as this
@@ -81,6 +95,22 @@ public final class BlockSpace {
             }
 
             @Override
+            public Vec3 worldPoint(Level level, BlockPos pos, Vec3 blockPoint) {
+                return first.worldPoint(level, pos, mapper.worldPoint(level, pos, blockPoint));
+            }
+
+            @Override
+            public void vehiclesNear(Level level, BlockPos pos, AABB worldBox, Consumer<Vec3> out) {
+                first.vehiclesNear(level, pos, worldBox, out);
+                mapper.vehiclesNear(level, pos, worldBox, out);
+            }
+
+            @Override
+            public boolean aboard(Level level, BlockPos pos, Entity entity) {
+                return first.aboard(level, pos, entity) || mapper.aboard(level, pos, entity);
+            }
+
+            @Override
             public Matrix4dc toWorld(Level level, BlockPos pos) {
                 Matrix4dc placed = first.toWorld(level, pos);
                 return placed != null ? placed : mapper.toWorld(level, pos);
@@ -117,6 +147,18 @@ public final class BlockSpace {
     @Nullable
     public static Matrix4dc toWorld(Level level, BlockPos pos) {
         return MAPPER.toWorld(level, pos);
+    }
+
+    public static Vec3 worldPoint(Level level, BlockPos pos, Vec3 blockPoint) {
+        return MAPPER.worldPoint(level, pos, blockPoint);
+    }
+
+    public static void vehiclesNear(Level level, BlockPos pos, AABB worldBox, Consumer<Vec3> out) {
+        MAPPER.vehiclesNear(level, pos, worldBox, out);
+    }
+
+    public static boolean aboard(Level level, BlockPos pos, Entity entity) {
+        return MAPPER.aboard(level, pos, entity);
     }
 
     /** A direction of the world (where the player looks), in the space of the block at {@code pos}. */

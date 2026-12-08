@@ -368,6 +368,14 @@ class ConsoleApiTest {
     }
 
     @Test
+    void worldTicksAreForTypesThatAskForThem() {
+        assertFalse(dimmer.ticksInWorld());
+        ConsoleApi.setTicksInWorld(sign);
+        assertTrue(sign.ticksInWorld());
+        assertFalse(PanelElements.KNOB.ticksInWorld(), "the mod's own parts never look at the world");
+    }
+
+    @Test
     void aResizingOptionNeedsRoom() {
         PanelLayout layout = new PanelLayout();
         Sign part = addSign(layout, 2, 2);

@@ -60,6 +60,7 @@ public final class CreateControllingClient {
         CCClientHooks.SEND_BLUEPRINT_EDIT = CCNetwork::sendBlueprintEditToServer;
         CCClientHooks.CLIENT_PLAYER = () -> Minecraft.getInstance().player;
         CCClientHooks.SHIFT_DOWN = net.minecraft.client.gui.screens.Screen::hasShiftDown;
+        CCClientHooks.CLIENT_TICK = dev.mccastle91.createcontrolling.api.client.ConsoleClientApi::tickConsole;
         // the crosshair's ray starts at the eye as this frame is drawn
         dev.mccastle91.createcontrolling.util.BlockSpace.FRAME_EYE = player -> player.getEyePosition(
                 net.createmod.catnip.animation.AnimationTickHolder.getPartialTicks());

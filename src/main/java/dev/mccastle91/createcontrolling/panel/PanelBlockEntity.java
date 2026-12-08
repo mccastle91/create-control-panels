@@ -846,6 +846,13 @@ public class PanelBlockEntity extends BlockEntity {
         void serverTick();
     }
 
+    /** Client tick: runs the add-on part tickers (see {@code ConsoleClientApi.registerTicker}). */
+    public void clientTick() {
+        java.util.function.Consumer<PanelBlockEntity> tick = dev.mccastle91.createcontrolling.client.CCClientHooks.CLIENT_TICK;
+        if (tick != null)
+            tick.accept(this);
+    }
+
     /** Lets elements run timers (button pulses); registered by PanelBlock server-side only. */
     public void serverTick() {
         if (!portsInitialized)
@@ -855,13 +862,26 @@ public class PanelBlockEntity extends BlockEntity {
                 if (data instanceof Ticked ticked)
                     ticked.serverTick();
         boolean anyChanged = false;
+        ConsolePartWorld partWorld = null; // made for the first part that looks at the world
         for (PanelElement element : layout.elements()) {
-            if (element.tick()) {
+            boolean changed = element.tick();
+            if (changed)
                 playSound(element, null); // a button coming back up
+            if (level != null && element.type().ticksInWorld()) {
+                if (partWorld == null)
+                    partWorld = new ConsolePartWorld(level, placeInWorld(), getBlockState());
+                if (element.tickInWorld(partWorld)) {
+                    playSound(element, null);
+                    changed = true;
+                }
+            }
+            if (changed) {
                 notifyStrengthChanged(element.id());
                 signalMayHaveChanged(element);
                 anyChanged = true;
             }
+            if (element.takeUnsavedTick())
+                setChanged();
         }
         if (anyChanged)
             syncToClients();
