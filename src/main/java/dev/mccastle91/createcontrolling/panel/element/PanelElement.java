@@ -292,6 +292,16 @@ public abstract class PanelElement {
         return click(zone, localX, localY, sneaking);
     }
 
+    /**
+     * Whether a left click (the client's Operate Part key or left-click option)
+     * works this part as a sneaking click does, to step it back: a knob or
+     * slider goes down. On other parts a sneaking click means something else
+     * (a guard, a key), so a left click is a plain click there. (API 3)
+     */
+    public boolean stepsBackOnLeftClick() {
+        return false;
+    }
+
     /** Scroll adjustment (sneak + mouse wheel). Returns true if state changed. */
     public boolean scroll(int delta) {
         return false;
@@ -409,6 +419,26 @@ public abstract class PanelElement {
      */
     public boolean setOption(String key, int value) {
         return false;
+    }
+
+    /**
+     * The new value of a text, picture or sound option, on the server. The
+     * server has already checked it against the option (see
+     * {@code PartOption.accept}). Returns true if the part changed. (API 3)
+     */
+    public boolean setTextOption(String key, String value) {
+        return false;
+    }
+
+    /**
+     * The footprint the part would have with option {@code key} at
+     * {@code value}, or null if that option doesn't resize it. The console
+     * checks for room first, calls {@link #setOption} only if there is some,
+     * and moves the part back inside the face if it grew past an edge. (API 3)
+     */
+    @org.jetbrains.annotations.Nullable
+    public dev.mccastle91.createcontrolling.api.PartSize footprintFor(String key, int value) {
+        return null;
     }
 
     /**

@@ -7,7 +7,6 @@ import dev.mccastle91.createcontrolling.network.ContraptionClickPayload;
 import dev.mccastle91.createcontrolling.panel.ConsolePicker;
 import dev.mccastle91.createcontrolling.panel.PanelBlock;
 import dev.mccastle91.createcontrolling.panel.PanelEditOps;
-import dev.mccastle91.createcontrolling.panel.element.AnalogElement;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -139,7 +138,7 @@ public final class OperatePart {
             ConsolePicker.Pick pick = moving.pick();
             if (!pick.element().takesClicks())
                 return null;
-            boolean reverse = stepsBack && pick.element() instanceof AnalogElement;
+            boolean reverse = stepsBack && pick.element().stepsBackOnLeftClick();
             return () -> CCNetwork.sendToServer(new ContraptionClickPayload(moving.entity().getId(), moving.localPos(),
                     pick.element().id(), pick.zone(), pick.localX(), pick.localY(), reverse));
         }
@@ -160,7 +159,7 @@ public final class OperatePart {
         op.putInt("Zone", pick.zone());
         op.putFloat("X", pick.localX());
         op.putFloat("Y", pick.localY());
-        op.putBoolean("Reverse", stepsBack && pick.element() instanceof AnalogElement);
+        op.putBoolean("Reverse", stepsBack && pick.element().stepsBackOnLeftClick());
         return () -> CCNetwork.sendEditToServer(pos, op);
     }
 }

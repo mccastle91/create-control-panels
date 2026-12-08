@@ -213,6 +213,10 @@ public class PanelDesignerScreen extends Screen {
     private final ThemedButton[] optionLess = new ThemedButton[OPTION_ROWS];
     private final ThemedButton[] optionMore = new ThemedButton[OPTION_ROWS];
     private int optionRowY;
+    private EditBox optionTextBox;
+    private ThemedButton optionTextApply;
+    @org.jetbrains.annotations.Nullable
+    private String optionTextKey;
 
     public PanelDesignerScreen(BlockPos panelPos) {
         super(Component.translatable("gui.create_controlling.designer"));
@@ -417,6 +421,13 @@ public class PanelDesignerScreen extends Screen {
             optionLess[i] = button(Component.literal("-"), b -> sendPartOption(row, false), sideX, rowY, 14);
             optionMore[i] = button(Component.literal("+"), b -> sendPartOption(row, true), sideX + COLUMN - 16, rowY, 14);
         }
+        optionTextBox = new EditBox(font, sideX + 4, optionRowY + 3, COLUMN - 2 - 8, 10, Component.empty());
+        optionTextBox.setBordered(false);
+        optionTextBox.visible = false;
+        addRenderableWidget(optionTextBox);
+        optionTextApply = button(Component.translatable("gui.create_controlling.apply"), b -> sendOptionText(),
+                sideX, optionRowY + 16, COLUMN - 2);
+        optionTextApply.visible = false;
         // the limits' caption takes the first row (see render), their slider the second
         limitSlider = addRenderableWidget(new RangeSlider(sideX, limitRowY + 16, AnalogElement.MAX_VALUE,
                 Component.translatable("gui.create_controlling.limits.tooltip"), this::sendLimit)
@@ -712,18 +723,54 @@ public class PanelDesignerScreen extends Screen {
         send(tag);
     }
 
+    private static int[] optionRows(List<PartOption> options) {
+        int[] rows = new int[OPTION_ROWS];
+        java.util.Arrays.fill(rows, -1);
+        int row = 0;
+        for (int i = 0; i < options.size() && row < OPTION_ROWS; i++) {
+            if (row + options.get(i).rows() > OPTION_ROWS)
+                break;
+            rows[row] = i;
+            row += options.get(i).rows();
+        }
+        return rows;
+    }
+
     /** A click on one of the rows a part's own options fill: flips a toggle, or steps a stepper down or up. */
     private void sendPartOption(int row, boolean up) {
         PanelElement element = selected();
         if (element == null)
             return;
         List<PartOption> options = element.options();
-        if (row >= options.size())
+        int index = row < OPTION_ROWS ? optionRows(options)[row] : -1;
+        if (index < 0)
             return;
-        PartOption option = options.get(row);
+        PartOption option = options.get(index);
+        if (option.kind() == PartOption.Kind.PICTURE || option.kind() == PartOption.Kind.SOUND) {
+            List<String> ids = new ArrayList<>();
+            if (option.allowsNone())
+                ids.add("");
+            ids.addAll(option.kind() == PartOption.Kind.PICTURE
+                    ? MediaLibrary.pictures(option.source()) : MediaLibrary.sounds(option.source()));
+            if (!ids.isEmpty()) {
+                String id = dev.mccastle91.createcontrolling.api.PackMedia.step(ids, option.text(), up);
+                sendOption(option.key(), tag -> tag.putString("Value", id));
+            }
+            return;
+        }
+        if (option.kind() == PartOption.Kind.TEXT)
+            return;
         int next = option.next(up);
         if (next != option.value())
             sendOption(option.key(), tag -> tag.putInt("Value", next));
+    }
+
+    private void sendOptionText() {
+        if (optionTextKey == null || optionTextBox == null || selected() == null)
+            return;
+        String key = optionTextKey, text = optionTextBox.getValue();
+        sendOption(key, tag -> tag.putString("Value", text));
+        optionTextBox.setFocused(false);
     }
 
     private void turnPalette(int by) {
@@ -1252,6 +1299,10 @@ public class PanelDesignerScreen extends Screen {
             commitPartName(); // Enter sets the name
             return true;
         }
+        if (optionTextBox != null && optionTextBox.visible && optionTextBox.isFocused() && (keyCode == 257 || keyCode == 335)) {
+            sendOptionText();
+            return true;
+        }
         if (nameBox != null && nameBox.visible && nameBox.isFocused() && (keyCode == 257 || keyCode == 335)) {
             sendName(); // Enter sets the name
             return true;
@@ -1328,6 +1379,8 @@ public class PanelDesignerScreen extends Screen {
             ConsoleGui.field(graphics, theme, sideX, fieldY, COLUMN - 2, 14);
         if (partNameBox != null && partNameBox.visible)
             ConsoleGui.field(graphics, theme, sideX, partNameY, COLUMN - 2, 14);
+        if (optionTextBox != null && optionTextBox.visible)
+            ConsoleGui.field(graphics, theme, sideX, optionTextBox.getY() - 3, COLUMN - 2, 14);
         for (Renderable widget : renderables)
             widget.render(graphics, mouseX, mouseY, partialTick);
         if (plateColorButton != null && plateColorButton.visible && element instanceof LabelElement plated)
@@ -1355,10 +1408,13 @@ public class PanelDesignerScreen extends Screen {
                 renderFrequencySlots(graphics, element, mouseX, mouseY);
             }
             List<PartOption> options = element.options();
-            for (int row = 0; row < OPTION_ROWS && row < options.size(); row++)
-                if (options.get(row).kind() == PartOption.Kind.STEPPER)
-                    ConsoleGui.centeredFitted(graphics, font, options.get(row).label(), sideX + (COLUMN - 2) / 2,
+            int[] rows = optionRows(options);
+            for (int row = 0; row < OPTION_ROWS; row++) {
+                PartOption.Kind kind = rows[row] < 0 ? null : options.get(rows[row]).kind();
+                if (kind == PartOption.Kind.STEPPER || kind == PartOption.Kind.PICTURE || kind == PartOption.Kind.SOUND)
+                    ConsoleGui.centeredFitted(graphics, font, options.get(rows[row]).label(), sideX + (COLUMN - 2) / 2,
                             optionRowY + row * 16 + 3, STEPPER_ROOM, StyleColor.TEXT.argb());
+            }
             if (element instanceof ColorableElement || element instanceof LabelElement
                     || element instanceof ReadoutElement || element.invertible() || !options.isEmpty())
                 graphics.drawString(font, Component.translatable("gui.create_controlling.options"),
@@ -1559,12 +1615,20 @@ public class PanelDesignerScreen extends Screen {
         palette.forEach(w -> w.visible = true);
         paletteNav.forEach(w -> w.visible = true);
         List<PartOption> options = element == null ? List.of() : element.options();
+        int[] rows = optionRows(options);
+        PartOption textOption = null;
+        int textRow = -1;
         for (int i = 0; i < OPTION_ROWS; i++) {
             if (optionToggle[i] == null)
                 continue;
-            PartOption option = i < options.size() ? options.get(i) : null;
+            PartOption option = rows[i] >= 0 ? options.get(rows[i]) : null;
+            if (option != null && option.kind() == PartOption.Kind.TEXT && textOption == null) {
+                textOption = option;
+                textRow = i;
+            }
+            boolean media = option != null && (option.kind() == PartOption.Kind.PICTURE || option.kind() == PartOption.Kind.SOUND);
             boolean toggle = option != null && option.kind() == PartOption.Kind.TOGGLE;
-            boolean stepper = option != null && option.kind() == PartOption.Kind.STEPPER;
+            boolean stepper = option != null && option.kind() == PartOption.Kind.STEPPER || media;
             optionToggle[i].visible = toggle;
             optionLess[i].visible = stepper;
             optionMore[i].visible = stepper;
@@ -1573,8 +1637,26 @@ public class PanelDesignerScreen extends Screen {
                 optionToggle[i].setGreen(option.value() != 0);
             }
             if (stepper) {
-                optionLess[i].active = option.value() > option.min();
-                optionMore[i].active = option.value() < option.max();
+                optionLess[i].active = media || option.value() > option.min();
+                optionMore[i].active = media || option.value() < option.max();
+            }
+        }
+        if (optionTextBox != null) {
+            boolean shown = textOption != null;
+            optionTextBox.visible = shown;
+            optionTextApply.visible = shown;
+            if (shown) {
+                optionTextBox.setY(optionRowY + textRow * 16 + 3);
+                optionTextApply.setY(optionRowY + (textRow + 1) * 16);
+                optionTextBox.setMaxLength(textOption.max());
+                optionTextBox.setHint(textOption.label());
+                if (!textOption.key().equals(optionTextKey) || !optionTextBox.isFocused())
+                    if (!optionTextBox.getValue().equals(textOption.text()))
+                        optionTextBox.setValue(textOption.text());
+                optionTextKey = textOption.key();
+            } else {
+                optionTextKey = null;
+                optionTextBox.setFocused(false);
             }
         }
         boolean isLabel = element instanceof LabelElement;

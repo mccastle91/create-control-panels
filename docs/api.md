@@ -1,6 +1,6 @@
 # Add-on API
 
-For mods that add their own components to consoles, or that read and work the consoles in a world. API version 1, first shipped in Create Controlling 0.2.8.
+For mods that add their own components to consoles, or that read and work the consoles in a world. API version 3. Version 1 first shipped in Create Controlling 0.2.8, version 2 (cabinets) in 0.3.0; add-ons written for either work unchanged.
 
 ## What is stable
 
@@ -135,6 +135,21 @@ The first is the palette button (58 px wide, so keep it short); the second is th
 
 A click sends the new value to the server, which calls `setOption(key, value)`. Clamp it there. A part that implements `ColorableElement` also gets the Color button.
 
+Three more kinds (version 3) arrive as text, in `setTextOption(key, value)`. The server only passes on what the option accepts (`PartOption.accept`): a text without control or formatting characters, cut to its `maxLength`; a picture or sound id that parses as a resource id. Whether that picture or sound exists, only a client can tell.
+
+- `PartOption.text(key, label, current, maxLength)`: a text box (`label` is its hint) with an Apply button, two rows.
+- `PartOption.picture(key, label, currentId, folder, allowsNone)`: steps through the textures under `textures/<folder>/` of every namespace. Stitch the folder into the block atlas yourself (a `directory` source in `assets/minecraft/atlases/blocks.json`).
+- `PartOption.sound(key, label, currentId, prefix, allowsNone)`: steps through the sound events whose path starts with `prefix`.
+
+`PackMedia.clean` checks an id's form; `PackMedia.displayName` gives the name the designer shows (lang key `gui.create_controlling.media.<namespace>.<path with dots>`, else the last word of the path).
+
+For an option that resizes the part, return the new size from `footprintFor(key, value)` and let `width()`/`depth()` follow. The console checks for room before it calls `setOption`.
+
+## Sounds and left clicks (version 3)
+
+- `PartSound.of(event, volume, pitch)`: any sound event.
+- `stepsBackOnLeftClick()`: true makes a left click (the client's Operate Part key or left-click option) a sneaking click on this part, as on knobs and sliders, where it steps the value down.
+
 ## Reading and working consoles
 
 ```java
@@ -162,9 +177,9 @@ if (ConsoleApi.VERSION >= 2 && ConsoleApi.isCabinet(console)) {
 
 These only read. `setSignal` still works behind shut or locked doors, as a computer does: a lock keeps hands out, not signals. A Key Switch takes `setSignal` only while its key is in it.
 
-## Not in version 1
+## Not in the API yet
 
-- Typed-text options and options with their own widgets.
+- Options with widgets of their own.
 - New casings and designer themes.
 - A dial window for add-on analog parts (hold-and-drag works; the optional popup window draws only the mod's own knobs, sliders and levers).
 - Costs from data packs.

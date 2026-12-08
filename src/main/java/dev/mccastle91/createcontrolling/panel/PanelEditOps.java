@@ -130,8 +130,8 @@ public final class PanelEditOps {
         float x = op.getFloat("X"), y = op.getFloat("Y");
         if (element == null || zone < 0 || zone >= element.pickBoxes().length || Float.isNaN(x) || Float.isNaN(y))
             return false;
-        // on any other part a sneak-click means something else (a guard, a key): only these step back
-        boolean reverse = op.getBoolean("Reverse") && element instanceof AnalogElement;
+        // on most parts a sneak-click means something else (a guard, a key): only those that say so step back
+        boolean reverse = op.getBoolean("Reverse") && element.stepsBackOnLeftClick();
         return panel.clickElement(element.id(), zone, Mth.clamp(x, 0, element.width()),
                 Mth.clamp(y, 0, element.depth()), reverse, actor);
     }
@@ -220,7 +220,37 @@ public final class PanelEditOps {
             return analog.setMax(op.getInt("Value"));
         if (element instanceof ReadoutElement readout && key.equals("size"))
             return resizeReadout(layout, readout, op.getInt("Value"));
+        // a text, picture or sound option the part lists, with only what that option accepts
+        dev.mccastle91.createcontrolling.api.PartOption textOption = element == null
+                || !op.contains("Value", net.minecraft.nbt.Tag.TAG_STRING) ? null
+                : element.options().stream().filter(o -> o.key().equals(key) && o.takesText()).findFirst().orElse(null);
+        if (textOption != null) {
+            String value = textOption.accept(op.getString("Value"));
+            return value != null && element.setTextOption(key, value);
+        }
+        if (element != null && op.contains("Value", net.minecraft.nbt.Tag.TAG_INT)) {
+            dev.mccastle91.createcontrolling.api.PartSize size = element.footprintFor(key, op.getInt("Value"));
+            if (size != null)
+                return resizeFor(layout, element, size, key, op.getInt("Value"));
+        }
         return withElement(layout, op, target -> applyOption(target, op));
+    }
+
+    private static boolean resizeFor(PanelLayout layout, PanelElement element,
+                                     dev.mccastle91.createcontrolling.api.PartSize size, String key, int value) {
+        float w = size.width(), d = size.depth();
+        float room = PanelElement.AREA_MAX - PanelElement.AREA_MIN;
+        if (w <= 0 || d <= 0 || w > room || d > room)
+            return false;
+        float x = Math.min(element.x(), PanelElement.AREA_MAX - w);
+        float y = Math.min(element.y(), PanelElement.AREA_MAX - d);
+        if ((w != element.width() || d != element.depth())
+                && !layout.isAreaFree(x, y, w, d, element.id(), element instanceof LabelElement))
+            return false;
+        if (!element.setOption(key, value))
+            return false;
+        element.setPos(x, y);
+        return true;
     }
 
     /**

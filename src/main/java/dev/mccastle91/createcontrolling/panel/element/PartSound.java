@@ -21,7 +21,17 @@ import java.util.Locale;
  * sounds like the redstone parts players already know, and a resource pack
  * can give any of them a sound of its own.
  */
-public record PartSound(Kind kind, float volume, float pitch) {
+public record PartSound(Kind kind, float volume, float pitch, @org.jetbrains.annotations.Nullable SoundEvent custom) {
+
+    public PartSound(Kind kind, float volume, float pitch) {
+        this(kind, volume, pitch, null);
+    }
+
+    /** Any sound event, played like the built-in ones: once, for everyone near the console (API 3). */
+    public static PartSound of(SoundEvent event, float volume, float pitch) {
+        return new PartSound(Kind.LEVER, volume, pitch, event);
+    }
+
 
     /** What happened to the part; each is one sound event. */
     public enum Kind {
@@ -60,7 +70,7 @@ public record PartSound(Kind kind, float volume, float pitch) {
     private static final float VOLUME = 0.3f;
 
     public SoundEvent event() {
-        return kind.event();
+        return custom != null ? custom : kind.event();
     }
 
     /** A button going down, or coming back up; the large button sits a little lower. */

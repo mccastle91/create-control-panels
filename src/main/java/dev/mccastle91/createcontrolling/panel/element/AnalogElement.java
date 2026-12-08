@@ -50,6 +50,11 @@ public abstract class AnalogElement extends PanelElement implements ColorableEle
     }
 
     @Override
+    public boolean stepsBackOnLeftClick() {
+        return true;
+    }
+
+    @Override
     public boolean scroll(int delta) {
         return turnTo(value + delta);
     }
