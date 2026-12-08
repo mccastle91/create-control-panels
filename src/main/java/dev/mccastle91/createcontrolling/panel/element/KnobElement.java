@@ -22,6 +22,16 @@ public class KnobElement extends AnalogElement {
         return DEFAULT_COLOR;
     }
 
+    /** This part's pointer angle for a value. */
+    public float angle(int value) {
+        return angleFor(value);
+    }
+
+    /** The values this part marks on its plate. */
+    public int[] ticks() {
+        return new int[] { 0, MAX_VALUE / 2, MAX_VALUE };
+    }
+
     /** Pointer angle for a value, degrees clockwise from the far edge. */
     public static float angleFor(int value) {
         return -HALF_SWEEP + value / (float) MAX_VALUE * 2 * HALF_SWEEP;

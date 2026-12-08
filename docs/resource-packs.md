@@ -109,9 +109,13 @@ These change the parts in the world (and in the dial window).
 | `floor_number_dark` | `#1C1C1F` | A floor button's number when set to dark |
 | `floor_picked` | `#EE9246` | The floor's name on a floor selector (an actor switch with no actor, on an elevator) while that floor is not the one the cabin is called to; it is `floor_number_light` when it is |
 | `guarded_lever` | `#DDDDDD` | A guarded switch's lever tip |
+| `estop_plate` | `#E3C21C` | The plate under an Emergency Stop |
+| `stop_button` | `#C0261E` | The stop button of the Start-Stop Buttons |
 | `nixie_glass` | `#40F2C9A0` | Nixie tube glass; the first two digits are how solid it is |
 | `nixie_glow` | `#FF9A2E` | Nixie digits |
 | `board_text` | `#EDEDED` | Text on a display board |
+| `segment_window` | `#141416` | The dark window behind a segmented display's digits |
+| `placard_plate` | `#D9CFB4` | The plate inside a Placard's frame |
 | `highlight` | `#66000000` | The outline of the console or part under the crosshair |
 
 ## The console and its parts

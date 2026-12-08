@@ -25,6 +25,7 @@ import dev.mccastle91.createcontrolling.panel.element.FloorReadoutElement;
 import dev.mccastle91.createcontrolling.panel.element.NixieElement;
 import dev.mccastle91.createcontrolling.panel.element.NixieStripElement;
 import dev.mccastle91.createcontrolling.panel.element.PanelElement;
+import dev.mccastle91.createcontrolling.panel.element.PanelElements;
 import dev.mccastle91.createcontrolling.panel.element.ReadoutElement;
 import dev.mccastle91.createcontrolling.panel.element.SliderElement;
 import dev.mccastle91.createcontrolling.panel.element.SwitchElement;
@@ -68,6 +69,8 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
     private boolean hanging;
     /** Wall consoles: the player faces the face, so nixie digits face out of it. */
     private boolean onWall;
+    /** The console being drawn, for the parts that show its display lines. */
+    private T shown;
 
     @Override
     public void render(T panel, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int packedLight, int packedOverlay) {
@@ -83,6 +86,7 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
         iron = ComponentPainter.sprite(ComponentPainter.IRON);
         boardFront = ComponentPainter.sprite(ComponentPainter.BOARD_FRONT);
         light = packedLight;
+        shown = panel;
         AttachFace attach = state.getValue(FaceAttachedHorizontalDirectionalBlock.FACE);
         hanging = attach == AttachFace.CEILING;
         onWall = attach == AttachFace.WALL;
@@ -112,7 +116,9 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
             }
             if (element instanceof LabelElement label)
                 label(p, font, label);
-            else if (element instanceof CoveredSwitchElement covered)
+            else if (variant(p, font, element, w, d, h, partialTick)) {
+                // one of the parts that share a class with an older one and differ only in their look
+            } else if (element instanceof CoveredSwitchElement covered)
                 coveredSwitch(p, w, d, covered.lidTop(), covered.isGuardOpen(), covered.isOn(), color(covered));
             else if (element instanceof dev.mccastle91.createcontrolling.panel.element.KeySwitchElement keyed)
                 keySwitch(p, w, d, keyed.isOn(), keyed.keyIn(), color(keyed));
@@ -124,6 +130,8 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
                 button(p, w, d, h, button.isPressed(), color(button));
             else if (element instanceof KnobElement knob)
                 knob(p, w, d, h, knob, color(knob));
+            else if (element instanceof dev.mccastle91.createcontrolling.panel.element.ThumbwheelElement wheel)
+                thumbwheel(p, font, wheel, w, d, h, color(wheel));
             else if (element instanceof SliderElement slider)
                 slider(p, w, d, h, slider, color(slider));
             else if (element instanceof AnalogLeverElement lever)
@@ -183,6 +191,364 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
     }
 
     // --- Components ------------------------------------------------------------
+
+    // --- The 2026-12 controls ---------------------------------------------------
+
+    /**
+     * Draws the parts that are an older part's class in another body (see
+     * PanelElements) and the ones with a class of their own that would
+     * otherwise be drawn as their parent. False if {@code element} is neither.
+     */
+    private boolean variant(ComponentPainter p, Font font, PanelElement element, float w, float d, float h, float partialTick) {
+        var type = element.type();
+        if (element instanceof dev.mccastle91.createcontrolling.panel.element.SegmentDisplayElement display)
+            segments(p, w, d, display.cells(), color(display));
+        else if (element instanceof dev.mccastle91.createcontrolling.panel.element.SegmentReadoutElement readout)
+            segments(p, w, d, readout.cells(panelLine(readout.line(0))), color(readout));
+        else if (element instanceof dev.mccastle91.createcontrolling.panel.element.PlacardElement placard)
+            placard(p, w, d, placard);
+        else if (element instanceof dev.mccastle91.createcontrolling.panel.element.StartStopElement pair)
+            startStop(p, w, d, h, pair.isOn(), color(pair));
+        else if (element instanceof dev.mccastle91.createcontrolling.panel.element.EmergencyStopElement stop)
+            emergencyStop(p, w, d, h, stop.isOn(), color(stop));
+        else if (element instanceof dev.mccastle91.createcontrolling.panel.element.BeaconElement beacon)
+            beacon(p, w, d, h, beacon, color(beacon), clock(partialTick));
+        else if (type == PanelElements.SELECTOR_SWITCH && element instanceof SwitchElement sw)
+            selector(p, w, d, sw.isOn(), color(sw));
+        else if (type == PanelElements.ROCKER_SWITCH && element instanceof SwitchElement sw)
+            rocker(p, w, d, sw.isOn(), color(sw));
+        else if (element instanceof dev.mccastle91.createcontrolling.panel.element.KnifeSwitchElement knife)
+            knifeSwitch(p, w, d, knife.isOn(), knife.handleDown(), color(knife));
+        else if (type == PanelElements.PULL_HANDLE && element instanceof SwitchElement sw)
+            pullHandle(p, w, d, sw.isOn(), color(sw));
+        else if (type == PanelElements.MOMENTARY_TOGGLE && element instanceof ButtonElement button)
+            momentaryToggle(p, w, d, button.isPressed(), color(button));
+        else if (type == PanelElements.ROTARY_SELECTOR && element instanceof KnobElement knob)
+            rotarySelector(p, w, d, knob, color(knob));
+        else if (type == PanelElements.HANDWHEEL && element instanceof KnobElement wheel)
+            handwheel(p, w, d, wheel, color(wheel));
+        else if (type == PanelElements.T_LEVER && element instanceof AnalogLeverElement lever)
+            gripLever(p, w, d, AnalogLeverElement.angleFor(lever.value()), color(lever), false);
+        else if (type == PanelElements.BAR_LEVER && element instanceof AnalogLeverElement lever)
+            gripLever(p, w, d, AnalogLeverElement.angleFor(lever.value()), color(lever), true);
+        else if (type == PanelElements.T_SWITCH && element instanceof SwitchElement sw)
+            gripLever(p, w, d, sw.isOn() ? AnalogLeverElement.HALF_SWING : -AnalogLeverElement.HALF_SWING, color(sw), false);
+        else if (type == PanelElements.BAR_SWITCH && element instanceof SwitchElement sw)
+            gripLever(p, w, d, sw.isOn() ? AnalogLeverElement.HALF_SWING : -AnalogLeverElement.HALF_SWING, color(sw), true);
+        else if (type == PanelElements.T_SLIDER && element instanceof SliderElement slider)
+            gripSlider(p, w, d, h, slider, color(slider), false);
+        else if (type == PanelElements.BAR_SLIDER && element instanceof SliderElement slider)
+            gripSlider(p, w, d, h, slider, color(slider), true);
+        else
+            return false;
+        return true;
+    }
+
+    private static final int WHITE = 0xFFFFFFFF;
+
+    /**
+     * A row of seven-segment digits behind a dark window in an iron bezel.
+     * Every segment shows faintly, as on a real display; the lit ones are
+     * drawn bright whatever the light.
+     */
+    private void segments(ComponentPainter p, float w, float d, int[] cells, int color) {
+        float bezel = dev.mccastle91.createcontrolling.panel.element.SevenSegment.BEZEL;
+        float pitch = dev.mccastle91.createcontrolling.panel.element.SevenSegment.DIGIT;
+        float top = 0.5f;
+        p.box(0, 0, 0, w, d, top, iron, WHITE, light);
+        p.plate(bezel, bezel, w - bezel, d - bezel, top + LIFT, component, StyleColor.SEGMENT_WINDOW.argb(), light);
+        // a digit: 1.25 wide and 2.5 tall, of bars a quarter px thick
+        float t = 0.25f, dw = 1.25f, dh = 2.5f, half = (dh - 3 * t) / 2;
+        int lit = scale(color, 1.3f), dark = scale(color, 0.16f);
+        for (int i = 0; i < cells.length; i++) {
+            float x0 = bezel + i * pitch + (pitch - dw - 0.25f) / 2, x1 = x0 + dw;
+            float y0 = (d - dh) / 2, y1 = y0 + dh, mid = y0 + t + half;
+            float[][] bars = {
+                    { x0 + t, y0, x1 - t, y0 + t },           // A
+                    { x1 - t, y0 + t, x1, mid },              // B
+                    { x1 - t, mid + t, x1, y1 - t },          // C
+                    { x0 + t, y1 - t, x1 - t, y1 },           // D
+                    { x0, mid + t, x0 + t, y1 - t },          // E
+                    { x0, y0 + t, x0 + t, mid },              // F
+                    { x0 + t, mid, x1 - t, mid + t },         // G
+                    { x1 + 0.1f, y1 - t, x1 + 0.1f + t, y1 }, // the point
+            };
+            for (int bar = 0; bar < bars.length; bar++) {
+                boolean on = (cells[i] & (1 << bar)) != 0;
+                float[] b = bars[bar];
+                p.plate(b[0], b[1], b[2], b[3], top + (on ? 3 : 2) * LIFT, component, on ? lit : dark,
+                        on ? ComponentPainter.FULL_BRIGHT : light);
+            }
+        }
+    }
+
+    /** The text of one of the console's display lines. */
+    private String panelLine(int line) {
+        return shown == null ? "" : shown.displayLine(line).getString();
+    }
+
+    /** A brass frame round a pale plate, as Create's Placard, with the item lying on it. */
+    private void placard(ComponentPainter p, float w, float d, dev.mccastle91.createcontrolling.panel.element.PlacardElement placard) {
+        float top = 0.5f, rim = 0.4f;
+        p.box(0, 0, 0, w, d, top, brass, WHITE, light);
+        p.plate(rim, rim, w - rim, d - rim, top + LIFT, component, StyleColor.PLACARD_PLATE.argb(), light);
+        if (!placard.item().isEmpty())
+            p.item(placard.item(), w / 2, d / 2, top + 2 * LIFT, Math.min(w, d) - 2 * rim - 0.2f, light);
+    }
+
+    /** A tick on a round part's plate, {@code radius} px out from its centre at {@code degrees}. */
+    private void tick(ComponentPainter p, float cx, float cy, float radius, float degrees, float z, int argb) {
+        p.push();
+        p.translate(cx, cy, 0);
+        p.rotateZ(degrees);
+        p.box(-0.15f, -radius, z, 0.15f, -radius + 0.4f, z + 0.05f, component, argb, light);
+        p.pop();
+    }
+
+    /** A selector's handle: a bar across its collar, longer towards where it points, with a pale stripe down that end. */
+    private void pointerHandle(ComponentPainter p, float cx, float cy, float z, float degrees, float reach, int color) {
+        p.push();
+        p.translate(cx, cy, z);
+        p.rotateZ(degrees);
+        p.box(-0.45f, -reach, 0, 0.45f, reach * 0.7f, 1.3f, component, color, light);
+        p.box(-0.15f, -reach - LIFT, 0.8f, 0.15f, -0.3f, 1.3f + LIFT, component, StyleColor.POINTER.argb(), light);
+        p.pop();
+    }
+
+    /** Selector switch: a collar with a pointer handle that turns from upper left (off) to upper right (on), a tick at each. */
+    private void selector(ComponentPainter p, float w, float d, boolean on, int color) {
+        p.box(0, 0, 0, w, d, 0.25f, iron, WHITE, light);
+        p.box(0.6f, 0.6f, 0.25f, w - 0.6f, d - 0.6f, 0.7f, brass, WHITE, light);
+        tick(p, w / 2, d / 2, 1.75f, -45, 0.25f, StyleColor.MARKING.argb());
+        tick(p, w / 2, d / 2, 1.75f, 45, 0.25f, StyleColor.MARKING.argb());
+        pointerHandle(p, w / 2, d / 2, 0.7f, on ? 45 : -45, 1.2f, color);
+    }
+
+    /**
+     * Rotary switch: a knob with a selector's pointer handle on a collar in
+     * place of the round body. The same 270 degree sweep, the same ticks at
+     * 0, 7 and 15, and a red one where a limited one stops.
+     */
+    private void rotarySelector(ComponentPainter p, float w, float d, KnobElement knob, int color) {
+        p.box(0, 0, 0, w, d, 0.25f, iron, WHITE, light);
+        p.box(0.9f, 0.9f, 0.25f, w - 0.9f, d - 0.9f, 0.7f, brass, WHITE, light);
+        for (int mark : knob.ticks())
+            tick(p, w / 2, d / 2, w / 2 - 0.05f, knob.angle(mark), 0.25f, StyleColor.MARKING.argb());
+        for (int stop : knob.stops())
+            tick(p, w / 2, d / 2, w / 2 - 0.05f, knob.angle(stop), 0.25f + LIFT, StyleColor.NEEDLE.argb());
+        pointerHandle(p, w / 2, d / 2, 0.7f, knob.angle(knob.value()), 1.5f, color);
+    }
+
+    /** Rocker switch: a plain rocker in a low frame, its far end down when on. */
+    private void rocker(ComponentPainter p, float w, float d, boolean on, int color) {
+        float rim = 0.3f, hx = w / 2 - rim, hy = d / 2 - rim;
+        p.box(0, 0, 0, w, d, 0.4f, iron, WHITE, light);
+        p.push();
+        p.translate(w / 2, d / 2, 0.45f);
+        p.rotateX(on ? 12 : -12);
+        p.box(-hx, -hy, -0.3f, hx, hy, 0.3f, component, on ? color : scale(color, 0.6f), light);
+        p.pop();
+    }
+
+    /**
+     * Knife switch: two blades hinged at the near end of a dark base, joined
+     * by a bar with the handle on it. Off, they stand up out of their jaws;
+     * on, they lie down into them.
+     */
+    private void knifeSwitch(ComponentPainter p, float w, float d, boolean on, boolean handleDown, int color) {
+        // mounted the other way up it is the same switch turned half round on its base
+        if (handleDown) {
+            p.translate(w / 2, d / 2, 0);
+            p.rotateZ(180);
+            p.translate(-w / 2, -d / 2, 0);
+        }
+        float left = 0.75f, right = w - 0.75f, hinge = d - 1.2f, jaw = hinge - 2.4f;
+        p.box(0, 0, 0, w, d, 0.3f, iron, 0xFF4A4A4A, light);
+        for (float x : new float[] { left, right }) {
+            // hinge post, and the jaw the blade closes into: two cheeks with a gap
+            p.box(x - 0.3f, hinge - 0.3f, 0.3f, x + 0.3f, hinge + 0.3f, 0.95f, brass, WHITE, light);
+            p.box(x - 0.4f, jaw - 0.3f, 0.3f, x - 0.18f, jaw + 0.3f, 1.05f, brass, WHITE, light);
+            p.box(x + 0.18f, jaw - 0.3f, 0.3f, x + 0.4f, jaw + 0.3f, 1.05f, brass, WHITE, light);
+        }
+        p.push();
+        p.translate(0, hinge, 0.8f);
+        p.rotateX(on ? 0 : -33);
+        float blade = 3.1f, grip = 1.1f;
+        for (float x : new float[] { left, right })
+            p.box(x - 0.12f, -blade, -0.15f, x + 0.12f, 0.2f, 0.15f, brass, WHITE, light);
+        p.box(left - 0.12f, -blade, -0.2f, right + 0.12f, -blade + 0.4f, 0.2f, brass, WHITE, light);
+        p.box(w / 2 - 0.35f, -blade - grip, -0.35f, w / 2 + 0.35f, -blade, 0.35f, component, color, light);
+        p.pop();
+    }
+
+    /** Pull handle: a T grip on a stem, pushed in when off and pulled out when on. */
+    private void pullHandle(ComponentPainter p, float w, float d, boolean on, int color) {
+        p.box(0, 0, 0, w, d, 0.25f, iron, WHITE, light);
+        p.box(w / 2 - 0.6f, d / 2 - 0.6f, 0.25f, w / 2 + 0.6f, d / 2 + 0.6f, 0.6f, brass, WHITE, light);
+        float top = on ? 2.4f : 1.0f;
+        p.box(w / 2 - 0.25f, d / 2 - 0.25f, 0.6f, w / 2 + 0.25f, d / 2 + 0.25f, top, iron, WHITE, light);
+        p.box(0.3f, d / 2 - 0.4f, top, w - 0.3f, d / 2 + 0.4f, top + 0.8f, component, color, light);
+    }
+
+    /** Emergency stop: a mushroom head on a yellow plate, sitting low while it is hit. */
+    private void emergencyStop(ComponentPainter p, float w, float d, float h, boolean down, int color) {
+        p.box(0, 0, 0, w, d, 0.25f, component, StyleColor.ESTOP_PLATE.argb(), light);
+        p.box(1.1f, 1.1f, 0.25f, w - 1.1f, d - 1.1f, 0.9f, iron, WHITE, light);
+        float top = down ? h - 0.8f : h;
+        p.box(1.4f, 1.4f, 0.9f, w - 1.4f, d - 1.4f, top - 0.8f, iron, WHITE, light);
+        p.box(0.5f, 0.5f, top - 0.8f, w - 0.5f, d - 0.5f, top - 0.2f, component, down ? scale(color, 0.8f) : color, light);
+        p.box(1.0f, 1.0f, top - 0.2f, w - 1.0f, d - 1.0f, top, component, down ? scale(color, 0.8f) : color, light);
+    }
+
+    /**
+     * Start and stop buttons in one frame. Whichever had its way last sits
+     * pressed in and the other stands out: stop while it is off, start (lit)
+     * while it is on.
+     */
+    private void startStop(ComponentPainter p, float w, float d, float h, boolean on, int color) {
+        float frame = 0.5f, rim = 0.4f, mid = d / 2, in = frame + 0.3f;
+        p.box(0, 0, 0, w, d, frame, brass, WHITE, light);
+        float start = on ? in : h, stop = on ? h : in;
+        p.box(rim, rim, frame, w - rim, mid - 0.1f, start, component, on ? color : scale(color, 0.7f),
+                on ? ComponentPainter.FULL_BRIGHT : light);
+        p.plate(w / 2 - 0.1f, rim + 0.4f, w / 2 + 0.1f, mid - 0.5f, start + LIFT, component, StyleColor.POINTER.argb(), light);
+        int red = on ? scale(StyleColor.STOP_BUTTON.argb(), 0.85f) : StyleColor.STOP_BUTTON.argb();
+        p.box(rim, mid + 0.1f, frame, w - rim, d - rim, stop, component, red, light);
+        float cy = (mid + 0.1f + d - rim) / 2;
+        p.plate(w / 2 - 0.5f, cy - 0.5f, w / 2 + 0.5f, cy + 0.5f, stop + LIFT, component, StyleColor.POINTER.argb(), light);
+        p.plate(w / 2 - 0.3f, cy - 0.3f, w / 2 + 0.3f, cy + 0.3f, stop + 2 * LIFT, component, red, light);
+    }
+
+    /** A toggle switch with a spring collar under its lever: thrown only while it is held. */
+    private void momentaryToggle(ComponentPainter p, float w, float d, boolean on, int color) {
+        toggleBase(p, w, d);
+        p.box(w / 2 - 0.5f, d / 2 - 0.5f, 0.6f, w / 2 + 0.5f, d / 2 + 0.5f, 0.85f, iron, WHITE, light);
+        lever(p, w / 2, d / 2, 0.5f, on, LEVER_LENGTH, color);
+    }
+
+    /**
+     * Handwheel: a valve wheel on a hub, four spokes and an eight-sided rim
+     * in the part's colour, with a pale mark on the rim to show how far it
+     * is turned.
+     */
+    private void handwheel(ComponentPainter p, float w, float d, KnobElement wheel, int color) {
+        float cx = w / 2, cy = d / 2;
+        p.box(cx - 0.9f, cy - 0.9f, 0, cx + 0.9f, cy + 0.9f, 0.4f, brass, WHITE, light);
+        p.box(cx - 0.45f, cy - 0.45f, 0.4f, cx + 0.45f, cy + 0.45f, 1.2f, iron, WHITE, light);
+        for (int stop : wheel.stops())
+            tick(p, cx, cy, w / 2 - 0.05f, wheel.angle(stop), 0, StyleColor.NEEDLE.argb());
+        p.push();
+        p.translate(cx, cy, 1.2f);
+        p.rotateZ(wheel.angle(wheel.value()));
+        p.box(-2.0f, -0.2f, 0.05f, 2.0f, 0.2f, 0.4f, component, color, light);
+        p.box(-0.2f, -2.0f, 0.05f, 0.2f, 2.0f, 0.4f, component, color, light);
+        for (int side = 0; side < 8; side++) {
+            p.push();
+            p.rotateZ(side * 45);
+            // wide enough that the outer corners of neighbouring sides meet (2.3 x tan 22.5 degrees)
+            p.box(-0.955f, -2.3f, 0, 0.955f, -1.85f, 0.5f, component, color, light);
+            p.pop();
+        }
+        p.box(-0.3f, -2.3f - LIFT, 0.5f, 0.3f, -1.9f, 0.55f + LIFT, component, StyleColor.POINTER.argb(), light);
+        p.box(-0.5f, -0.5f, 0, 0.5f, 0.5f, 0.55f, brass, WHITE, light);
+        p.pop();
+    }
+
+    /** Thumbwheel: a housing with the value in a window, and the ridged edge of the wheel under it. */
+    private void thumbwheel(ComponentPainter p, Font font, dev.mccastle91.createcontrolling.panel.element.ThumbwheelElement wheel,
+                            float w, float d, float h, int color) {
+        p.box(0, 0, 0, w, d, 0.6f, iron, WHITE, light);
+        float x0 = 0.25f, x1 = w - 0.25f, y0 = 0.25f, y1 = 1.4f;
+        p.plate(x0, y0, x1, y1, 0.6f + LIFT, component, StyleColor.DIAL_FACE.argb(), light);
+        String number = Integer.toString(wheel.value());
+        float lineHeight = Math.min(1.3f, (x1 - x0 - 0.1f) * font.lineHeight / font.width(number));
+        float textWidth = font.width(number) * lineHeight / font.lineHeight;
+        p.faceText(font, number, wheel.x() + (w - textWidth) / 2,
+                wheel.y() + (y0 + y1 - lineHeight * ComponentPainter.GLYPH_HEIGHT) / 2, 0.6f + 2 * LIFT, lineHeight,
+                StyleColor.MARKING.argb(), light);
+        float top = 1.65f, bottom = d - 0.25f;
+        p.box(0.45f, top, 0.6f, w - 0.45f, bottom, h, component, color, light);
+        // the ridges move a step with every value, so a turn of the wheel can be seen
+        float pitch = 0.4f, shift = (wheel.value() % 2) * pitch / 2;
+        for (float y = top + 0.1f + shift; y + 0.1f < bottom; y += pitch)
+            p.plate(0.45f, y, w - 0.45f, y + 0.1f, h + LIFT, component, scale(color, 1.6f) | 0xFF303030, light);
+    }
+
+    /**
+     * A lever with a handle to close a hand round: a bar across the top of
+     * one stem (a T), or carried between two stems that pivot on brackets at
+     * the plate's sides. The analog levers lean by their value; the on/off
+     * ones are thrown all the way forward (on) or back.
+     */
+    private void gripLever(ComponentPainter p, float w, float d, float angle, int color, boolean twoStems) {
+        p.box(0, 0, 0, w, d, 0.25f, iron, WHITE, light);
+        float stem = 2.2f, top = 2.9f;
+        if (twoStems) {
+            p.box(0.15f, d / 2 - 0.7f, 0.25f, 0.95f, d / 2 + 0.7f, 0.8f, brass, WHITE, light);
+            p.box(w - 0.95f, d / 2 - 0.7f, 0.25f, w - 0.15f, d / 2 + 0.7f, 0.8f, brass, WHITE, light);
+        } else {
+            p.box(w / 2 - 0.8f, d / 2 - 0.8f, 0.25f, w / 2 + 0.8f, d / 2 + 0.8f, 0.75f, brass, WHITE, light);
+        }
+        p.push();
+        p.translate(0, d / 2, 0.6f);
+        p.rotateX(angle);
+        if (twoStems) {
+            p.box(0.3f, -0.25f, 0, 0.8f, 0.25f, stem, iron, WHITE, light);
+            p.box(w - 0.8f, -0.25f, 0, w - 0.3f, 0.25f, stem, iron, WHITE, light);
+            p.box(0.3f, -0.35f, stem, w - 0.3f, 0.35f, top, component, color, light);
+        } else {
+            p.box(w / 2 - 0.3f, -0.3f, 0, w / 2 + 0.3f, 0.3f, stem, iron, WHITE, light);
+            p.box(0.4f, -0.35f, stem, w - 0.4f, 0.35f, top, component, color, light);
+        }
+        p.pop();
+    }
+
+    /**
+     * A vertical slider with a handle to close a hand round: a bar across
+     * the top of one stem in a slot down the middle (a T), or carried
+     * between two stems, each in a slot of its own.
+     */
+    private void gripSlider(ComponentPainter p, float w, float d, float h, SliderElement slider, int color, boolean twoStems) {
+        p.box(0, 0, 0, w, d, 0.25f, iron, WHITE, light);
+        float m = SliderElement.END_MARGIN;
+        float[] slots = twoStems ? new float[] { 0.9f, w - 0.9f } : new float[] { w / 2 };
+        for (float x : slots)
+            p.plate(x - 0.2f, m / 2, x + 0.2f, d - m / 2, 0.25f + LIFT, component, StyleColor.MARKING.argb(), light);
+        for (float at : slider.stopLines())
+            p.plate(0, at - SliderElement.STOP_LINE / 2, w, at + SliderElement.STOP_LINE / 2, 0.25f + 2 * LIFT, component,
+                    StyleColor.NEEDLE.argb(), light);
+        float cy = slider.handleCentre(slider.value());
+        for (float x : slots)
+            p.box(x - 0.3f, cy - 0.3f, 0.25f, x + 0.3f, cy + 0.3f, h - 0.7f, iron, WHITE, light);
+        p.box(0.3f, cy - 0.4f, h - 0.7f, w - 0.3f, cy + 0.4f, h, component, color, light);
+    }
+
+    /**
+     * Rotating beacon: a dome over a bulb with a reflector behind it. Lit,
+     * the bulb and reflector turn and the side the reflector faces is bright.
+     */
+    private void beacon(ComponentPainter p, float w, float d, float h,
+                        dev.mccastle91.createcontrolling.panel.element.BeaconElement beacon, int color, double time) {
+        boolean lit = beacon.brightness() > 0;
+        int glow = lit ? ComponentPainter.FULL_BRIGHT : light;
+        float base = 0.8f;
+        p.box(0, 0, 0, w, d, base, iron, WHITE, light);
+        p.box(0.2f, 0.2f, base, w - 0.2f, d - 0.2f, base + 0.2f, brass, WHITE, light);
+        p.push();
+        p.translate(w / 2, d / 2, base + 0.2f);
+        if (lit)
+            p.rotateZ(beacon.sweep(time));
+        float bulb = h - base - 0.7f;
+        p.box(-0.3f, -0.3f, 0, 0.3f, 0.3f, bulb, component, lit ? scale(color, 1.3f) : scale(color, 0.45f), glow);
+        p.box(-0.8f, 0.35f, 0, 0.8f, 0.5f, bulb, brass, WHITE, light);
+        if (lit)
+            p.box(-0.7f, -0.9f, 0.2f, 0.7f, -0.3f, bulb - 0.2f, component, scale(color, 1.3f), glow);
+        p.pop();
+        p.translucent(true);
+        p.box(0.4f, 0.4f, base + 0.2f, w - 0.4f, d - 0.4f, h, component, (color & 0x00FFFFFF) | (lit ? 0x70000000 : 0x90000000),
+                glow);
+        p.translucent(false);
+    }
 
     /** Small and large buttons share one profile: a 0.5 px bezel and a cap standing as high. */
     private void button(ComponentPainter p, float w, float d, float h, boolean down, int color) {
@@ -267,6 +633,7 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
 
     /** A limited knob gets a red tick where it stops, at either end it stops short of. */
     private void knob(ComponentPainter p, float w, float d, float h, KnobElement knob, int color) {
+        // (the handwheel and the rotary selector are knobs too, but drawn by variant())
         int value = knob.value();
         p.box(0, 0, 0, w, d, 0.25f, brass, 0xFFFFFFFF, light);
         float r = w / 2;
@@ -559,16 +926,33 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
     /** One font line per text line of the footprint; nothing is drawn past the label's width. */
     private void label(ComponentPainter p, Font font, LabelElement label) {
         float lineHeight = label.lineHeight();
+        float lift = LIFT;
+        if (label.hasBackplate()) {
+            // the plate lies on the face under the text: border, then the colour, then a rivet in each corner
+            float x0 = 0, y0 = 0, x1 = label.width(), y1 = label.depth();
+            float border = LabelElement.PLATE_BORDER, rivet = LabelElement.PLATE_RIVET;
+            int plateLight = label.glow() == LabelElement.Glow.PLATE ? ComponentPainter.FULL_BRIGHT : light;
+            p.plate(x0, y0, x1, y1, LIFT, brass, WHITE, plateLight);
+            p.plate(x0 + border, y0 + border, x1 - border, y1 - border, 2 * LIFT, component,
+                    0xFF000000 | McCompat.dyeRgb(label.plateColor()), plateLight);
+            float inset = border + 0.05f;
+            for (int corner = 0; corner < 4; corner++) {
+                float rx = (corner & 1) == 0 ? x0 + inset : x1 - inset - rivet;
+                float ry = (corner & 2) == 0 ? y0 + inset : y1 - inset - rivet;
+                p.plate(rx, ry, rx + rivet, ry + rivet, 3 * LIFT, brass, WHITE, plateLight);
+            }
+            lift = 4 * LIFT;
+        }
         int row = 0;
         for (String line : LabelText.lines(font, label)) {
             float textWidth = font.width(line) * lineHeight / font.lineHeight;
             float x = switch (label.alignment()) {
-                case LEFT -> label.x() + LabelElement.TEXT_MARGIN;
-                case RIGHT -> label.x() + label.width() - textWidth - LabelElement.TEXT_MARGIN;
+                case LEFT -> label.x() + label.textMargin();
+                case RIGHT -> label.x() + label.width() - textWidth - label.textMargin();
                 case CENTER -> label.x() + (label.width() - textWidth) / 2f;
             };
             // a font line includes descender space: nudge glyphs to sit centred
-            p.faceText(font, line, x, label.y() + (row + 0.12f) * lineHeight, LIFT, lineHeight,
+            p.faceText(font, line, x, label.y() + label.platePad() + (row + 0.12f) * lineHeight, lift, lineHeight,
                     0xFF000000 | label.color(), label.glowing() ? ComponentPainter.FULL_BRIGHT : light);
             row++;
         }

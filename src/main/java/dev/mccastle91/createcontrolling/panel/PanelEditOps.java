@@ -155,6 +155,9 @@ public final class PanelEditOps {
                         : ItemStack.EMPTY;
                 // an actor switch's third slot is its filter: one of the kinds Create's own controls can name
                 if (op.getInt("Slot") == dev.mccastle91.createcontrolling.panel.element.ActorSwitchElement.FILTER_SLOT) {
+                    // and a placard's only slot: the item it shows
+                    if (element instanceof dev.mccastle91.createcontrolling.panel.element.PlacardElement placard)
+                        placard.setItem(stack);
                     if (element instanceof dev.mccastle91.createcontrolling.panel.element.ActorSwitchElement actors
                             && dev.mccastle91.createcontrolling.panel.element.ActorSwitchElement.acceptsFilter(stack))
                         actors.setFilter(stack);
@@ -313,7 +316,10 @@ public final class PanelEditOps {
                 case "alignment" -> label.setAlignment(LabelElement.Alignment.byName(op.getString("Value")));
                 case "width" -> label.setLabelWidth(op.getFloat("Value"));
                 case "wrap" -> label.setWrap(op.getBoolean("Value"));
-                case "glow" -> label.setGlowing(op.getBoolean("Value"));
+                // a number; true from an older designer reads as 1, the text alone
+                case "glow" -> label.setGlow(LabelElement.Glow.byId(op.getInt("Value")));
+                case "backplate" -> label.setBackplate(op.getBoolean("Value"));
+                case "plate_color" -> label.setPlateColor(DyeColor.byName(op.getString("Value"), label.plateColor()));
                 default -> {
                 }
             }

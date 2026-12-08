@@ -50,12 +50,29 @@ public class LampElement extends ReceiverElement implements ColorableElement {
     public static final int CYCLE_STEP = 2;
     public static final int DEFAULT_CYCLE = 20;
 
-    private DyeColor color = DEFAULT_COLOR;
+    private final DyeColor defaultColor;
+    private DyeColor color;
     private Mode mode = Mode.SOLID;
     private int cycle = DEFAULT_CYCLE;
 
     public LampElement(PanelElementType<? extends LampElement> type) {
+        this(type, DEFAULT_COLOR);
+    }
+
+    protected LampElement(PanelElementType<? extends LampElement> type, DyeColor defaultColor) {
         super(type);
+        this.defaultColor = defaultColor;
+        this.color = defaultColor;
+    }
+
+    /** Whether the designer offers solid, pulse and blink for this lamp. */
+    public boolean hasModes() {
+        return true;
+    }
+
+    /** Whether the cycle time means anything as the lamp is set now. */
+    public boolean usesCycle() {
+        return mode != Mode.SOLID;
     }
 
     @Override
@@ -70,7 +87,7 @@ public class LampElement extends ReceiverElement implements ColorableElement {
 
     @Override
     public void setColor(DyeColor color) {
-        this.color = color == null ? DEFAULT_COLOR : color;
+        this.color = color == null ? defaultColor : color;
     }
 
     public Mode mode() {
@@ -123,7 +140,7 @@ public class LampElement extends ReceiverElement implements ColorableElement {
 
     @Override
     protected void loadOptions(CompoundTag tag, HolderLookup.Provider registries) {
-        setColor(DyeColor.byName(tag.getString(TAG_COLOR), DEFAULT_COLOR));
+        setColor(DyeColor.byName(tag.getString(TAG_COLOR), defaultColor));
         mode = Mode.byId(tag.getString(TAG_MODE));
         setCycle(tag.contains(TAG_CYCLE) ? tag.getInt(TAG_CYCLE) : DEFAULT_CYCLE);
     }

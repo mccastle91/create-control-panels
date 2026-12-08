@@ -123,8 +123,8 @@ public class PanelDesignerScreen extends Screen {
     /** An inventory item being dragged in the chooser towards a frequency slot. */
     private ItemStack carried = ItemStack.EMPTY;
 
-    /** What the colour picker sets: a component's colour or a label's text. */
-    private enum ColorTarget { COMPONENT, TEXT }
+    /** What the colour picker sets: a component's colour, a label's text or a label's backplate. */
+    private enum ColorTarget { COMPONENT, TEXT, PLATE }
 
     /** The open colour picker's target, or null when it is closed. */
     private ColorTarget colorTarget;
@@ -165,6 +165,7 @@ public class PanelDesignerScreen extends Screen {
     private final List<Button> readoutOnly = new ArrayList<>();
     private final List<Button> boardOnly = new ArrayList<>();
     private final List<Button> stripOnly = new ArrayList<>();
+    private final List<Button> segmentOnly = new ArrayList<>();
     private EditBox labelTextBox;
     /** The console's own name, shown while no component is selected. */
     private EditBox nameBox;
@@ -183,6 +184,9 @@ public class PanelDesignerScreen extends Screen {
     private int partNameHold;
     private ThemedButton wrapButton;
     private ThemedButton glowButton;
+    private ThemedButton plateButton;
+    /** Small, beside the plate button: it shows the backplate's colour and opens the picker for it. */
+    private ThemedButton plateColorButton;
     /** Set while the text box is filled from a label, which may hold more than now fits. */
     private boolean loadingLabelText;
     private AngleSlider angleSlider;
@@ -303,6 +307,7 @@ public class PanelDesignerScreen extends Screen {
         readoutOnly.clear();
         boardOnly.clear();
         stripOnly.clear();
+        segmentOnly.clear();
         nameOnly.clear();
 
         // the console is shown beside the window, which moves over to make room for it
@@ -429,6 +434,10 @@ public class PanelDesignerScreen extends Screen {
         boardOnly.add(button(Component.translatable("gui.create_controlling.width_more"), b -> adjustReadoutSize(1), sideX + 60, y + 32, 58));
         stripOnly.add(button(Component.translatable("gui.create_controlling.tubes_less"), b -> adjustReadoutSize(-1), sideX, y + 16, 58));
         stripOnly.add(button(Component.translatable("gui.create_controlling.tubes_more"), b -> adjustReadoutSize(1), sideX + 60, y + 16, 58));
+        // a segmented readout's first row is its line, so its colour goes under its digits
+        segmentOnly.add(button(Component.translatable("gui.create_controlling.digits_less"), b -> adjustReadoutSize(-1), sideX, y + 16, 58));
+        segmentOnly.add(button(Component.translatable("gui.create_controlling.digits_more"), b -> adjustReadoutSize(1), sideX + 60, y + 16, 58));
+        segmentOnly.add(button(Component.translatable("gui.create_controlling.color"), b -> openColorPicker(ColorTarget.COMPONENT, b), sideX, y + 32, 58));
 
         fieldY = y;
         labelTextBox = new EditBox(font, sideX + 4, y + 3, COLUMN - 2 - 8, 10, Component.empty());
@@ -445,9 +454,14 @@ public class PanelDesignerScreen extends Screen {
         labelOnly.add(button(Component.translatable("gui.create_controlling.width_less"), b -> adjustLabelWidth(-1), sideX, y + 48, 58));
         labelOnly.add(button(Component.translatable("gui.create_controlling.width_more"), b -> adjustLabelWidth(1), sideX + 60, y + 48, 58));
         labelOnly.add(button(Component.translatable("gui.create_controlling.text_color"), b -> openColorPicker(ColorTarget.TEXT, b), sideX, y + 64, 58));
-        wrapButton = button(Component.empty(), b -> toggleWrap(), sideX, y + 80, COLUMN - 2)
+        wrapButton = button(Component.empty(), b -> toggleWrap(), sideX, y + 80, 58)
                 .tooltip(Component.translatable("gui.create_controlling.wrap.tooltip"));
         labelOnly.add(wrapButton);
+        plateButton = button(Component.translatable("gui.create_controlling.plate"), b -> togglePlate(), sideX + 60, y + 80, 40)
+                .tooltip(Component.translatable("gui.create_controlling.plate.tooltip"));
+        labelOnly.add(plateButton);
+        plateColorButton = button(Component.empty(), b -> openColorPicker(ColorTarget.PLATE, b), sideX + 102, y + 80, 16)
+                .tooltip(Component.translatable("gui.create_controlling.plate_color"));
         glowButton = button(Component.empty(), b -> toggleGlow(), sideX + 60, y + 64, 58)
                 .tooltip(Component.translatable("gui.create_controlling.glow.tooltip"));
         labelOnly.add(glowButton);
@@ -649,7 +663,7 @@ public class PanelDesignerScreen extends Screen {
     private void sendFrequency(int slot, ItemStack stack) {
         if (selected() == null || minecraft == null || minecraft.player == null)
             return;
-        if (slot == FILTER_SLOT && !dev.mccastle91.createcontrolling.panel.element.ActorSwitchElement.acceptsFilter(stack))
+        if (!slotTakes(selected(), slot, stack))
             return;
         CompoundTag tag = op(PanelEditOps.OP_SET_FREQUENCY);
         tag.putInt("Slot", slot);
@@ -677,7 +691,7 @@ public class PanelDesignerScreen extends Screen {
      */
     public Rect2i frequencyDropArea(int slot) {
         PanelElement element = selected();
-        if (element == null || !hasFrequency(element) || slot >= slotCount(element))
+        if (element == null || !hasSlots(element) || slot < firstSlot(element) || slot >= slotCount(element))
             return null;
         if (choosing)
             return new Rect2i(chooserSlotX(slot), chooserY() + CHOOSER_SLOTS_Y, 18, 18);
@@ -834,6 +848,7 @@ public class PanelDesignerScreen extends Screen {
     /** The colour picker still applies to the selection: right target, still selected. */
     private boolean colorPickerApplies(PanelElement element) {
         return colorTarget == ColorTarget.COMPONENT ? element instanceof ColorableElement
+                : colorTarget == ColorTarget.PLATE ? element instanceof LabelElement label && label.hasBackplate()
                 : colorTarget == ColorTarget.TEXT && element instanceof LabelElement;
     }
 
@@ -856,6 +871,8 @@ public class PanelDesignerScreen extends Screen {
     private boolean isCurrentColor(PanelElement element, DyeColor dye) {
         if (colorTarget == ColorTarget.TEXT && element instanceof LabelElement label)
             return (dye.getTextColor() & 0xFFFFFF) == label.color();
+        if (colorTarget == ColorTarget.PLATE && element instanceof LabelElement label)
+            return dye == label.plateColor();
         return element instanceof ColorableElement colorable && colorable.color() == dye;
     }
 
@@ -866,6 +883,8 @@ public class PanelDesignerScreen extends Screen {
             if (colorTarget == ColorTarget.TEXT) {
                 int rgb = dye.getTextColor() & 0xFFFFFF;
                 sendOption("text_color", tag -> tag.putInt("Value", rgb));
+            } else if (colorTarget == ColorTarget.PLATE) {
+                sendOption("plate_color", tag -> tag.putString("Value", dye.getName()));
             } else {
                 sendOption("color", tag -> tag.putString("Value", dye.getName()));
             }
@@ -880,17 +899,17 @@ public class PanelDesignerScreen extends Screen {
         return Mth.clamp(scale, 1, LabelElement.MAX_SCALE) * LabelElement.DEPTH_PER_SCALE;
     }
 
-    private static float labelTextWidth(float width) {
+    private static float labelTextWidth(float width, boolean plate) {
         float clamped = Mth.clamp(PanelElement.snap(width), 1f, PanelElement.AREA_MAX - PanelElement.AREA_MIN);
-        return clamped - 2 * LabelElement.TEXT_MARGIN;
+        return clamped - 2 * (plate ? LabelElement.PLATE_MARGIN : LabelElement.TEXT_MARGIN);
     }
 
     /** Lines the label needs for this text and shape, capped at what it may show. */
-    private int labelLines(String text, float width, int scale, boolean wrap) {
+    private int labelLines(String text, float width, int scale, boolean wrap, boolean plate) {
         if (!wrap)
             return 1;
         return Math.min(LabelElement.MAX_LINES,
-                LabelText.linesNeeded(font, text, labelTextWidth(width), labelLineHeight(scale)));
+                LabelText.linesNeeded(font, text, labelTextWidth(width, plate), labelLineHeight(scale)));
     }
 
     /** Whether the selected label can show all of this text. */
@@ -906,7 +925,7 @@ public class PanelDesignerScreen extends Screen {
         String text = labelTextBox.getValue();
         sendOption("text", tag -> {
             tag.putString("Value", text);
-            tag.putInt("Lines", labelLines(text, label.width(), label.scale(), label.wraps()));
+            tag.putInt("Lines", labelLines(text, label.width(), label.scale(), label.wraps(), label.hasBackplate()));
         });
     }
 
@@ -914,7 +933,7 @@ public class PanelDesignerScreen extends Screen {
         if (selected() instanceof LabelElement label)
             sendOption("scale", tag -> {
                 tag.putInt("Value", label.scale() + delta);
-                tag.putInt("Lines", labelLines(label.text(), label.width(), label.scale() + delta, label.wraps()));
+                tag.putInt("Lines", labelLines(label.text(), label.width(), label.scale() + delta, label.wraps(), label.hasBackplate()));
             });
     }
 
@@ -922,7 +941,7 @@ public class PanelDesignerScreen extends Screen {
         if (selected() instanceof LabelElement label)
             sendOption("width", tag -> {
                 tag.putFloat("Value", label.width() + delta);
-                tag.putInt("Lines", labelLines(label.text(), label.width() + delta, label.scale(), label.wraps()));
+                tag.putInt("Lines", labelLines(label.text(), label.width() + delta, label.scale(), label.wraps(), label.hasBackplate()));
             });
     }
 
@@ -930,13 +949,22 @@ public class PanelDesignerScreen extends Screen {
         if (selected() instanceof LabelElement label)
             sendOption("wrap", tag -> {
                 tag.putBoolean("Value", !label.wraps());
-                tag.putInt("Lines", labelLines(label.text(), label.width(), label.scale(), !label.wraps()));
+                tag.putInt("Lines", labelLines(label.text(), label.width(), label.scale(), !label.wraps(), label.hasBackplate()));
             });
     }
 
     private void toggleGlow() {
         if (selected() instanceof LabelElement label)
-            sendOption("glow", tag -> tag.putBoolean("Value", !label.glowing()));
+            sendOption("glow", tag -> tag.putInt("Value", label.nextGlow().ordinal()));
+    }
+
+    /** The plate narrows the lines, so the text is measured again for it. */
+    private void togglePlate() {
+        if (selected() instanceof LabelElement label)
+            sendOption("backplate", tag -> {
+                tag.putBoolean("Value", !label.hasBackplate());
+                tag.putInt("Lines", labelLines(label.text(), label.width(), label.scale(), label.wraps(), !label.hasBackplate()));
+            });
     }
 
     /** Fills the text box from a label, even one holding more than now fits. */
@@ -978,6 +1006,8 @@ public class PanelDesignerScreen extends Screen {
 
     private int chooserSlotX(int slot) {
         // an actor switch's filter slot stands a little apart from the frequency's two
+        if (selected() instanceof dev.mccastle91.createcontrolling.panel.element.PlacardElement)
+            return chooserX() + CHOOSER_WIDTH / 2 - 9; // its one slot, in the middle
         return chooserX() + CHOOSER_WIDTH / 2 - 20 + slot * 22 + (slot == FILTER_SLOT ? 12 : 0);
     }
 
@@ -986,33 +1016,48 @@ public class PanelDesignerScreen extends Screen {
     private static final int FILTER_SLOT = dev.mccastle91.createcontrolling.panel.element.ActorSwitchElement.FILTER_SLOT;
 
     private static int slotCount(PanelElement element) {
-        return element instanceof dev.mccastle91.createcontrolling.panel.element.ActorSwitchElement ? 3 : 2;
+        return element instanceof dev.mccastle91.createcontrolling.panel.element.ActorSwitchElement
+                || element instanceof dev.mccastle91.createcontrolling.panel.element.PlacardElement ? 3 : 2;
+    }
+
+    /** A placard has no frequency: its one slot is the third, the item it shows. */
+    private static int firstSlot(PanelElement element) {
+        return element instanceof dev.mccastle91.createcontrolling.panel.element.PlacardElement ? FILTER_SLOT : 0;
+    }
+
+    /** Whether the part has item slots to set: a frequency, or a placard's item. */
+    private static boolean hasSlots(PanelElement element) {
+        return hasFrequency(element) || element instanceof dev.mccastle91.createcontrolling.panel.element.PlacardElement;
     }
 
     private int sideSlotX(int slot) {
-        return slot == FILTER_SLOT ? sideX + COLUMN - 2 - 18 : sideX + slot * 22;
+        return slot == FILTER_SLOT && !(selected() instanceof dev.mccastle91.createcontrolling.panel.element.PlacardElement) ? sideX + COLUMN - 2 - 18
+                : sideX + (slot == FILTER_SLOT ? 0 : slot) * 22;
     }
 
     private static ItemStack slotStack(PanelElement element, int slot) {
+        if (slot == FILTER_SLOT && element instanceof dev.mccastle91.createcontrolling.panel.element.PlacardElement placard)
+            return placard.item();
         if (slot == FILTER_SLOT)
             return element instanceof dev.mccastle91.createcontrolling.panel.element.ActorSwitchElement actors ? actors.filter() : ItemStack.EMPTY;
         return slot == 0 ? element.frequency().first() : element.frequency().second();
     }
 
     /** Whether a slot would take the item being dragged: a frequency takes anything, the filter only actors. */
-    private static boolean slotTakes(int slot, ItemStack stack) {
-        return slot != FILTER_SLOT || dev.mccastle91.createcontrolling.panel.element.ActorSwitchElement.acceptsFilter(stack);
+    private static boolean slotTakes(PanelElement element, int slot, ItemStack stack) {
+        return slot != FILTER_SLOT || element instanceof dev.mccastle91.createcontrolling.panel.element.PlacardElement
+                || dev.mccastle91.createcontrolling.panel.element.ActorSwitchElement.acceptsFilter(stack);
     }
 
-    private static Component slotHint(int slot) {
-        return Component.translatable(slot == FILTER_SLOT
-                ? "gui.create_controlling.actor_slot_hint" : "gui.create_controlling.frequency_slot_hint");
+    private static Component slotHint(PanelElement element, int slot) {
+        return Component.translatable(element instanceof dev.mccastle91.createcontrolling.panel.element.PlacardElement ? "gui.create_controlling.placard_slot_hint"
+                : slot == FILTER_SLOT ? "gui.create_controlling.actor_slot_hint" : "gui.create_controlling.frequency_slot_hint");
     }
 
     /** The chooser's frequency slot under the mouse, or -1. */
     private int chooserSlotAt(double mouseX, double mouseY) {
         int y = chooserY() + CHOOSER_SLOTS_Y;
-        for (int slot = 0; slot < slotCount(selected()); slot++) {
+        for (int slot = firstSlot(selected()); slot < slotCount(selected()); slot++) {
             int x = chooserSlotX(slot);
             if (mouseX >= x && mouseX < x + 18 && mouseY >= y && mouseY < y + 18)
                 return slot;
@@ -1083,8 +1128,8 @@ public class PanelDesignerScreen extends Screen {
         }
 
         PanelElement element = selected();
-        if (element != null && hasFrequency(element) && mouseY >= freqSlotY && mouseY < freqSlotY + 18) {
-            for (int slot = 0; slot < slotCount(element); slot++) {
+        if (element != null && hasSlots(element) && mouseY >= freqSlotY && mouseY < freqSlotY + 18) {
+            for (int slot = firstSlot(element); slot < slotCount(element); slot++) {
                 int x = sideSlotX(slot);
                 if (mouseX >= x && mouseX < x + 18) {
                     if (button == 1)
@@ -1138,7 +1183,7 @@ public class PanelDesignerScreen extends Screen {
         if (choosing) {
             // dropping a carried item on a frequency slot sets it; anywhere else lets it go
             int slot = chooserSlotAt(mouseX, mouseY);
-            if (button == 0 && slot >= 0 && !carried.isEmpty() && slotTakes(slot, carried))
+            if (button == 0 && slot >= 0 && !carried.isEmpty() && slotTakes(selected(), slot, carried))
                 sendFrequency(slot, carried);
             carried = ItemStack.EMPTY;
             return true;
@@ -1272,7 +1317,7 @@ public class PanelDesignerScreen extends Screen {
         *///?}
         // the chooser stands alone: the designer hides while it is open
         if (choosing) {
-            if (element == null || !hasFrequency(element))
+            if (element == null || !hasSlots(element))
                 closeChooser();
             else
                 renderChooser(graphics, theme, element, mouseX, mouseY);
@@ -1285,6 +1330,9 @@ public class PanelDesignerScreen extends Screen {
             ConsoleGui.field(graphics, theme, sideX, partNameY, COLUMN - 2, 14);
         for (Renderable widget : renderables)
             widget.render(graphics, mouseX, mouseY, partialTick);
+        if (plateColorButton != null && plateColorButton.visible && element instanceof LabelElement plated)
+            graphics.fill(plateColorButton.getX() + 3, plateColorButton.getY() + 3, plateColorButton.getX() + 13,
+                    plateColorButton.getY() + 11, 0xFF000000 | McCompat.dyeRgb(plated.plateColor()));
         PanelLayout layout = layout();
         if (layout == null)
             return;
@@ -1300,8 +1348,9 @@ public class PanelDesignerScreen extends Screen {
             if (element instanceof ButtonElement button)
                 header += "  " + button.pulseTicks() + "t";
             drawFitted(graphics, header, sideX, infoY + 5, COLUMN - 2 - ThemedButton.ICON_SIZE - 3, StyleColor.TEXT.argb());
-            if (hasFrequency(element)) {
-                graphics.drawString(font, Component.translatable("gui.create_controlling.frequency_slots"),
+            if (hasSlots(element)) {
+                graphics.drawString(font, Component.translatable(element instanceof dev.mccastle91.createcontrolling.panel.element.PlacardElement
+                        ? "gui.create_controlling.placard_slot" : "gui.create_controlling.frequency_slots"),
                         sideX, freqLabelY, theme.accent);
                 renderFrequencySlots(graphics, element, mouseX, mouseY);
             }
@@ -1531,7 +1580,9 @@ public class PanelDesignerScreen extends Screen {
         boolean isLabel = element instanceof LabelElement;
         updatePartName(element);
         selectionOnly.forEach(w -> w.visible = element != null);
-        colorOnly.forEach(w -> w.visible = element instanceof ColorableElement);
+        boolean isSegments = element instanceof dev.mccastle91.createcontrolling.panel.element.SegmentReadoutElement;
+        colorOnly.forEach(w -> w.visible = element instanceof ColorableElement && !isSegments);
+        segmentOnly.forEach(w -> w.visible = isSegments);
         pulseOnly.forEach(w -> w.visible = element instanceof ButtonElement);
         if (limitSlider != null) {
             limitSlider.visible = element instanceof AnalogElement;
@@ -1561,12 +1612,12 @@ public class PanelDesignerScreen extends Screen {
             }
         }
         if (lampModeButton != null) {
-            lampModeButton.visible = element instanceof LampElement;
+            lampModeButton.visible = element instanceof LampElement lamp && lamp.hasModes();
             if (element instanceof LampElement lamp)
                 lampModeButton.setMessage(Component.translatable("gui.create_controlling.lamp_mode." + lamp.mode().id()));
         }
         if (cycleSlider != null) {
-            cycleSlider.visible = element instanceof LampElement lamp && lamp.mode() != LampElement.Mode.SOLID;
+            cycleSlider.visible = element instanceof LampElement lamp && lamp.usesCycle();
             if (element instanceof LampElement lamp && !held(cycleSlider))
                 cycleSlider.sync(lamp.cycle());
         }
@@ -1590,10 +1641,14 @@ public class PanelDesignerScreen extends Screen {
             wrapButton.setGreen(label.wraps());
         }
         if (glowButton != null && element instanceof LabelElement label) {
-            glowButton.setMessage(Component.translatable(label.glowing()
-                    ? "gui.create_controlling.glow.on" : "gui.create_controlling.glow.off"));
+            glowButton.setMessage(Component.translatable("gui.create_controlling.glow."
+                    + label.glow().name().toLowerCase(java.util.Locale.ROOT)));
             glowButton.setGreen(label.glowing());
         }
+        if (plateButton != null && element instanceof LabelElement label)
+            plateButton.setGreen(label.hasBackplate());
+        if (plateColorButton != null)
+            plateColorButton.visible = element instanceof LabelElement label && label.hasBackplate();
         boolean shapeable = panel != null;
         if (angleSlider != null) {
             angleSlider.visible = shapeable;
@@ -1644,6 +1699,10 @@ public class PanelDesignerScreen extends Screen {
             frame(graphics, x0 + quarter, y0 + 1, x1 - quarter, y1 - 1, StyleColor.PART_MARK_LIGHT.argb());
             if (!actors.filter().isEmpty())
                 graphics.renderItem(actors.filter(), cx - 8, cy - 8);
+        } else if (e instanceof dev.mccastle91.createcontrolling.panel.element.PlacardElement placard) {
+            frame(graphics, x0 + 2, y0 + 2, x1 - 2, y1 - 2, StyleColor.PART_MARK_LIGHT.argb());
+            if (!placard.item().isEmpty())
+                graphics.renderItem(placard.item(), cx - 8, cy - 8);
         } else if (e instanceof dev.mccastle91.createcontrolling.panel.element.FloorButtonElement floor) {
             graphics.drawCenteredString(font, Integer.toString(floor.floor()), cx, cy - 4, StyleColor.TEXT.argb());
         } else if (e instanceof SwitchElement toggle) {
@@ -1667,9 +1726,20 @@ public class PanelDesignerScreen extends Screen {
 
     private void drawLabel(GuiGraphics graphics, LabelElement label, int x0, int y0, int x1, int y1) {
         // Mirrors the face renderer: one font line per text line of the footprint
-        float rowHeight = (y1 - y0) / (float) label.lines();
+        float pad = label.platePad() * SCALE;
+        float rowHeight = (y1 - y0 - 2 * pad) / label.lines();
         float k = rowHeight / font.lineHeight;
-        float margin = LabelElement.TEXT_MARGIN * SCALE;
+        float margin = label.textMargin() * SCALE;
+        if (label.hasBackplate()) {
+            // the plate as on the console: its colour inside a thin border, a rivet in each corner
+            int trim = StyleColor.PART_GAUGE.argb();
+            graphics.fill(x0, y0, x1, y1, trim);
+            graphics.fill(x0 + 1, y0 + 1, x1 - 1, y1 - 1, 0xFF000000 | McCompat.dyeRgb(label.plateColor()));
+            for (int corner = 0; corner < 4; corner++) {
+                int rx = (corner & 1) == 0 ? x0 + 2 : x1 - 3, ry = (corner & 2) == 0 ? y0 + 2 : y1 - 3;
+                graphics.fill(rx, ry, rx + 1, ry + 1, trim);
+            }
+        }
         int row = 0;
         for (String line : LabelText.lines(font, label)) {
             float textWidth = font.width(line) * k;
@@ -1679,7 +1749,7 @@ public class PanelDesignerScreen extends Screen {
                 case CENTER -> x0 + (x1 - x0 - textWidth) / 2f;
             };
             graphics.pose().pushPose();
-            graphics.pose().translate(textX, y0 + (row + 0.12f) * rowHeight, 0);
+            graphics.pose().translate(textX, y0 + pad + (row + 0.12f) * rowHeight, 0);
             graphics.pose().scale(k, k, 1f);
             graphics.drawString(font, line, 0, 0, 0xFF000000 | label.color(), false);
             graphics.pose().popPose();
@@ -1698,11 +1768,11 @@ public class PanelDesignerScreen extends Screen {
     }
 
     private void renderFrequencySlots(GuiGraphics graphics, PanelElement element, int mouseX, int mouseY) {
-        if (slotCount(element) > FILTER_SLOT) {
+        if (element instanceof dev.mccastle91.createcontrolling.panel.element.ActorSwitchElement) {
             Component actors = Component.translatable("gui.create_controlling.actor_slot");
             graphics.drawString(font, actors, sideX + COLUMN - 2 - font.width(actors), freqLabelY, theme().accent);
         }
-        for (int slot = 0; slot < slotCount(element); slot++) {
+        for (int slot = firstSlot(element); slot < slotCount(element); slot++) {
             int x = sideSlotX(slot);
             boolean hovered = mouseX >= x && mouseX < x + 18 && mouseY >= freqSlotY && mouseY < freqSlotY + 18;
             ItemStack stack = slotStack(element, slot);
@@ -1711,7 +1781,7 @@ public class PanelDesignerScreen extends Screen {
                 if (!stack.isEmpty())
                     graphics.renderTooltip(font, stack, mouseX, mouseY);
                 else if (slot == FILTER_SLOT)
-                    graphics.renderTooltip(font, slotHint(slot), mouseX, mouseY);
+                    graphics.renderTooltip(font, slotHint(element, slot), mouseX, mouseY);
             }
         }
     }
@@ -1733,10 +1803,10 @@ public class PanelDesignerScreen extends Screen {
 
         boolean dragging = !carried.isEmpty();
         int hoveredSlot = chooserSlotAt(mouseX, mouseY);
-        for (int slot = 0; slot < slotCount(element); slot++) {
+        for (int slot = firstSlot(element); slot < slotCount(element); slot++) {
             int x = chooserSlotX(slot), y = oy + CHOOSER_SLOTS_Y;
             ItemStack stack = slotStack(element, slot);
-            boolean takes = dragging && slotTakes(slot, carried);
+            boolean takes = dragging && slotTakes(element, slot, carried);
             frequencySlot(graphics, x, y, slot, takes || !dragging && slot == hoveredSlot, stack);
             if (takes && slot == hoveredSlot)
                 graphics.fill(x + 1, y + 1, x + 17, y + 17, StyleColor.SLOT_DROP.argb());
@@ -1771,7 +1841,7 @@ public class PanelDesignerScreen extends Screen {
         } else if (hoveredSlot >= 0) {
             ItemStack stack = slotStack(element, hoveredSlot);
             if (stack.isEmpty())
-                graphics.renderTooltip(font, slotHint(hoveredSlot), mouseX, mouseY);
+                graphics.renderTooltip(font, slotHint(element, hoveredSlot), mouseX, mouseY);
             else
                 graphics.renderTooltip(font, stack, mouseX, mouseY);
         } else if (overDoneButton(mouseX, mouseY)) {

@@ -95,10 +95,30 @@ public final class ComponentCosts {
         cost(PanelElements.NIXIE, "create:nixie_tube", 1);
         cost(PanelElements.NIXIE_STRIP, "create:nixie_tube", 2);
         cost(PanelElements.DISPLAY_BOARD, "create:display_board", 1);
+        cost(PanelElements.SEGMENT_DISPLAY, "create:electron_tube", 1, "minecraft:redstone_lamp", 1);
+        cost(PanelElements.SEGMENT_READOUT, "create:electron_tube", 2, "minecraft:redstone_lamp", 1);
+        cost(PanelElements.PLACARD, "create:placard", 1);
         cost(PanelElements.ACTOR_SWITCH, "create:contraption_controls", 1);
         cost(PanelElements.FLOOR_BUTTON, "#minecraft:wooden_buttons", 1, "minecraft:glowstone_dust", 1);
         cost(PanelElements.FLOOR_READOUT, "create:nixie_tube", 2);
         cost(PanelElements.LABEL, ANY_DYE, 1);
+        cost(PanelElements.SELECTOR_SWITCH, "minecraft:lever", 1);
+        cost(PanelElements.ROCKER_SWITCH, "minecraft:lever", 1);
+        cost(PanelElements.KNIFE_SWITCH, "minecraft:lever", 1, "create:copper_sheet", 1);
+        cost(PanelElements.PULL_HANDLE, "minecraft:lever", 1);
+        cost(PanelElements.EMERGENCY_STOP, "#minecraft:wooden_pressure_plates", 1, "minecraft:lever", 1);
+        cost(PanelElements.START_STOP, "#minecraft:wooden_buttons", 2, "minecraft:lever", 1);
+        cost(PanelElements.MOMENTARY_TOGGLE, "#minecraft:wooden_buttons", 1, "minecraft:lever", 1);
+        cost(PanelElements.ROTARY_SELECTOR, "create:analog_lever", 1);
+        cost(PanelElements.HANDWHEEL, "create:analog_lever", 1, "create:copper_valve_handle", 1);
+        cost(PanelElements.THUMBWHEEL, "create:analog_lever", 1);
+        cost(PanelElements.T_LEVER, "create:analog_lever", 1);
+        cost(PanelElements.BAR_LEVER, "create:analog_lever", 1);
+        cost(PanelElements.T_SLIDER, "create:analog_lever", 1);
+        cost(PanelElements.BAR_SLIDER, "create:analog_lever", 1);
+        cost(PanelElements.T_SWITCH, "minecraft:lever", 1);
+        cost(PanelElements.BAR_SWITCH, "minecraft:lever", 1);
+        cost(PanelElements.BEACON, "minecraft:redstone_lamp", 1, "create:cogwheel", 1);
     }
 
     private ComponentCosts() {
