@@ -1,10 +1,10 @@
 # Feature list
 
-Updated 2026-12-08 (0.3.0 tagged; the author tested all of it in-game); before that 2026-12-06 (GitHub issues #1–#14 triaged; see "From the GitHub issues" below); before that 2026-11-22, after 0.2.7. Sources: the earlier planned/parked list in CLAUDE.md, GitHub issues, and all 52 CurseForge comments. `GH #n` is an issue on mccastle91/create-control-panels; `CF` is a CurseForge comment.
+Updated 2026-12-20 (0.3.1 tagged); before that 2026-12-08 (0.3.0 tagged; the author tested all of it in-game); before that 2026-12-06 (GitHub issues #1–#14 triaged; see "From the GitHub issues" below); before that 2026-11-22, after 0.2.7. Sources: the earlier planned/parked list in CLAUDE.md, GitHub issues, and all 52 CurseForge comments. `GH #n` is an issue on mccastle91/create-control-panels; `CF` is a CurseForge comment.
 
 Where a request is filed under "Planned" or "Add-on", that follows what the author already answered in public. Everything under "Requested, not decided" is waiting for a decision.
 
-## 0.3.1: comments round (2026-12-20, branch `claude/project-thread-cehdqz`, not merged, nothing seen in-game)
+## 0.3.1: comments round (tagged `v0.3.1` on 2026-12-20, from branch `claude/project-thread-cehdqz`; tested in-game by the author)
 
 From YouTube, Discord and CurseForge comments the author passed on; the build order is the author's.
 
@@ -14,7 +14,7 @@ From YouTube, Discord and CurseForge comments the author passed on; the build or
 | Bar meters fill from either end, apart from Invert | Comment (Miko-chan) | "Fill from" button in the designer. |
 | Half Control Console, normal and copycat: half a block deep, 16 x 8 px face, up to 45° | Author | The half clicked: top or bottom on walls, back or front on floors and ceilings (the author's ask after first seeing it). Joins side by side only. Recipe (1 console to 2) is Claude's. |
 | Face painting: half-pixel cells in the 16 dyes, eraser, clear; under the parts, never clicked | Discord (oopu) | Grid and colours chosen by the author. Copied by blueprints. Paint reaches the frame and shows there only on edges joined to another console, so a drawing runs across joined consoles (the author's idea after first seeing it in-game). |
-| Corner consoles | Comments | **Waiting** for a design pass after the half console (the author wants them to make sense, not be "funky"). |
+| Corner consoles | Comments | **Not in 0.3.1; being designed with the author.** Wanted: inside and outside corners, and a half-console version too. Open: two sloped faces meet on a diagonal crease (worse on an inside corner), so whether parts may go on it (the author expects complaints if they can't), and whether the crease gets a frame line or only the plate. |
 
 ## 0.3.0: cabinets, locks and keys (tagged `v0.3.0` on 2026-12-08)
 
