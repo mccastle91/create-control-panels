@@ -41,14 +41,15 @@ class FacePaintTest {
     }
 
     @Test
-    void paintGoesOnlyInsideTheFrame() {
+    void paintReachesTheFrame() {
         PanelLayout layout = new PanelLayout();
         assertTrue(PanelEditOps.applyToLayout(layout,
-                paint(DyeColor.RED.getId(), at(2, 2), at(29, 29), at(0, 5), at(30, 5)), registries, CostPayer.FREE));
+                paint(DyeColor.RED.getId(), at(2, 2), at(29, 29), at(0, 5), at(31, 5), at(0, 0)), registries, CostPayer.FREE));
         assertEquals(DyeColor.RED, layout.paint().get(2, 2));
         assertEquals(DyeColor.RED, layout.paint().get(29, 29));
-        assertNull(layout.paint().get(0, 5), "the frame takes no paint");
-        assertNull(layout.paint().get(30, 5));
+        assertEquals(DyeColor.RED, layout.paint().get(0, 5), "the frame takes paint, for joined consoles");
+        assertEquals(DyeColor.RED, layout.paint().get(31, 5));
+        assertEquals(DyeColor.RED, layout.paint().get(0, 0));
         assertFalse(layout.isEmpty() && layout.isBlank(), "paint alone makes the face not blank");
         assertTrue(layout.isEmpty(), "but it has no parts");
     }
@@ -57,9 +58,34 @@ class FacePaintTest {
     void aHalfPanelIsPaintedOnlyOnItsFace() {
         PanelLayout layout = new PanelLayout();
         layout.setFaceDepth(8);
-        PanelEditOps.applyToLayout(layout, paint(DyeColor.BLUE.getId(), at(4, 13), at(4, 14)), registries, CostPayer.FREE);
-        assertEquals(DyeColor.BLUE, layout.paint().get(4, 13), "7 px down is still on the face");
-        assertNull(layout.paint().get(4, 14), "the frame of a half face starts at 7 px");
+        PanelEditOps.applyToLayout(layout, paint(DyeColor.BLUE.getId(), at(4, 15), at(4, 16)), registries, CostPayer.FREE);
+        assertEquals(DyeColor.BLUE, layout.paint().get(4, 15), "the frame at the foot of a half face takes paint");
+        assertNull(layout.paint().get(4, 16), "below 8 px is off a half face");
+    }
+
+    @Test
+    void paintOnTheFrameShowsOnlyOnJoinedEdges() {
+        FacePaint.Edges alone = FacePaint.Edges.NONE;
+        assertTrue(alone.shows(2, 2, 16), "inside the frame paint always shows");
+        assertFalse(alone.shows(0, 5, 16), "a lone console keeps its frame");
+        assertFalse(alone.shows(5, 31, 16));
+
+        FacePaint.Edges left = new FacePaint.Edges(false, false, true, false, false, false, false, false);
+        assertTrue(left.shows(0, 5, 16), "the joined edge shows its paint");
+        assertTrue(left.shows(1, 29, 16));
+        assertFalse(left.shows(31, 5, 16), "the edge opposite is not joined");
+        assertFalse(left.shows(0, 0, 16), "a corner needs both its edges");
+
+        FacePaint.Edges ell = new FacePaint.Edges(true, false, true, false, false, false, false, false);
+        assertTrue(ell.shows(5, 0, 16));
+        assertFalse(ell.shows(0, 0, 16), "the inner corner of an L keeps its frame pixel");
+        FacePaint.Edges square = new FacePaint.Edges(true, false, true, false, false, true, false, false);
+        assertTrue(square.shows(1, 1, 16), "with the diagonal neighbour the corner is plate too");
+
+        FacePaint.Edges sides = new FacePaint.Edges(false, false, true, true, false, false, false, false);
+        assertFalse(sides.shows(5, 15, 8), "a half face's foot is frame");
+        assertTrue(sides.shows(5, 13, 8));
+        assertTrue(sides.shows(31, 13, 8));
     }
 
     @Test

@@ -95,7 +95,7 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
         ComponentPainter p = new ComponentPainter(face, poseStack.last().pose(), buffers);
         Font font = Minecraft.getInstance().font;
 
-        paint(p, panel.getLayout());
+        paint(p, panel.getLayout(), dev.mccastle91.createcontrolling.panel.FacePaint.Edges.of(state));
 
         PartRenderContext context = null;
         for (PanelElement element : panel.getLayout().elements()) {
@@ -165,9 +165,11 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
 
     /**
      * The face's paint, flat on the plate under every part: runs of one
-     * colour along a row go down as one quad.
+     * colour along a row go down as one quad. Paint on the frame shows only
+     * on the edges joined to another console, where plate lies over the frame.
      */
-    private void paint(ComponentPainter p, dev.mccastle91.createcontrolling.panel.PanelLayout layout) {
+    private void paint(ComponentPainter p, dev.mccastle91.createcontrolling.panel.PanelLayout layout,
+                       dev.mccastle91.createcontrolling.panel.FacePaint.Edges edges) {
         dev.mccastle91.createcontrolling.panel.FacePaint paint = layout.paint();
         if (paint.isEmpty())
             return;
@@ -177,12 +179,13 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
             int x = 0;
             while (x < n) {
                 net.minecraft.world.item.DyeColor color = paint.get(x, y);
-                if (color == null || !dev.mccastle91.createcontrolling.panel.FacePaint.paintable(x, y, layout.faceDepth())) {
+                if (color == null || !dev.mccastle91.createcontrolling.panel.FacePaint.paintable(x, y, layout.faceDepth())
+                        || !edges.shows(x, y, layout.faceDepth())) {
                     x++;
                     continue;
                 }
                 int end = x + 1;
-                while (end < n && paint.get(end, y) == color)
+                while (end < n && paint.get(end, y) == color && edges.shows(end, y, layout.faceDepth()))
                     end++;
                 p.plate(x * cell, y * cell, end * cell, (y + 1) * cell, LIFT * 0.5f, component,
                         0xFF000000 | McCompat.dyeRgb(color), light);

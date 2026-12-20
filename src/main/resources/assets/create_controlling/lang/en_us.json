@@ -283,5 +283,5 @@
   "gui.create_controlling.paint.eraser.tooltip": "Rub out paint. A right-click rubs out whatever brush is picked.",
   "gui.create_controlling.paint.clear": "Clear",
   "gui.create_controlling.paint.clear.tooltip": "Rub out all the paint on this face",
-  "gui.create_controlling.paint.hint": "Left click paints, right click rubs out. Paint lies under the parts and takes no clicks."
+  "gui.create_controlling.paint.hint": "Left click to paint,\nright click to erase,\nPaint on frame shows on connected frames"
 }

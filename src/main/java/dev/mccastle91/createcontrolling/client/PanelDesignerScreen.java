@@ -1702,9 +1702,17 @@ public class PanelDesignerScreen extends Screen {
                 sideX, hintY, COLUMN - 2, StyleColor.TEXT_HINT.argb());
     }
 
+    /** The joined edges of the console being designed, where paint on the frame shows; none on a blueprint. */
+    private FacePaint.Edges edges() {
+        PanelBlockEntity panel = panel();
+        return panel == null ? FacePaint.Edges.NONE : FacePaint.Edges.of(panel.getBlockState());
+    }
+
     /**
      * The face's paint on the canvas, as the strokes not yet back from the
-     * server and the one being drawn will leave it.
+     * server and the one being drawn will leave it. Paint on the frame of an
+     * edge that is not joined is drawn at half strength: it is kept, but
+     * shows in the world only once a console joins there.
      */
     private void renderPaint(GuiGraphics graphics, PanelLayout layout) {
         FacePaint paint = layout.paint();
@@ -1718,6 +1726,7 @@ public class PanelDesignerScreen extends Screen {
         for (int at : stroke)
             pending.put(at, live);
         int cell = SCALE / FacePaint.PER_PX;
+        FacePaint.Edges edges = edges();
         for (int y = 0; y < FacePaint.CELLS; y++)
             for (int x = 0; x < FacePaint.CELLS; x++) {
                 if (!FacePaint.paintable(x, y, layout.faceDepth()))
@@ -1725,7 +1734,8 @@ public class PanelDesignerScreen extends Screen {
                 java.util.Optional<DyeColor> over = pending.get(y * FacePaint.CELLS + x);
                 DyeColor color = over != null ? over.orElse(null) : paint.get(x, y);
                 if (color != null)
-                    fillCell(graphics, x, y, cell, 0xFF000000 | McCompat.dyeRgb(color));
+                    fillCell(graphics, x, y, cell, (edges.shows(x, y, layout.faceDepth()) ? 0xFF000000 : 0x80000000)
+                            | McCompat.dyeRgb(color));
             }
     }
 
@@ -1761,13 +1771,30 @@ public class PanelDesignerScreen extends Screen {
         if (panel == null) {
             graphics.fill(x0, y0, x1, y1, StyleColor.BLUEPRINT_PAPER.argb());
         } else {
+            var plate = ComponentPainter.sprite(
+                    dev.mccastle91.createcontrolling.client.model.ConsoleBakedModel.plateTexture(panel.plateColor()));
             graphics.enableScissor(x0, y0, x1, y1);
-            graphics.blit(canvasX, canvasY, 0, CANVAS, CANVAS, ComponentPainter.sprite(
-                    dev.mccastle91.createcontrolling.client.model.ConsoleBakedModel.plateTexture(panel.plateColor())));
+            graphics.blit(canvasX, canvasY, 0, CANVAS, CANVAS, plate);
             graphics.disableScissor();
-            // the plate sits a little below its frame
-            graphics.fill(x0, y0, x1, y0 + 1, StyleColor.FACE_SHADOW.argb());
-            graphics.fill(x0, y0, x0 + 1, y1, StyleColor.FACE_SHADOW.argb());
+            // the plate sits a little below its frame (not along an edge another console joins)
+            FacePaint.Edges edges = edges();
+            if (!edges.top())
+                graphics.fill(x0, y0, x1, y0 + 1, StyleColor.FACE_SHADOW.argb());
+            if (!edges.left())
+                graphics.fill(x0, y0, x0 + 1, y1, StyleColor.FACE_SHADOW.argb());
+            // where another console joins, the plate runs over the frame, as in the world
+            int rows = Math.round(layout == null ? PanelElement.FACE_SIZE : layout.faceDepth());
+            for (int py = 0; py < rows; py++)
+                for (int px = 0; px < 16; px++) {
+                    if (px > 0 && px < 15 && py > 0 && py < rows - 1)
+                        continue;
+                    if (!edges.shows(px * FacePaint.PER_PX, py * FacePaint.PER_PX, rows))
+                        continue;
+                    int sx = canvasX + px * SCALE, sy = canvasY + py * SCALE;
+                    graphics.enableScissor(sx, sy, sx + SCALE, sy + SCALE);
+                    graphics.blit(canvasX, canvasY, 0, CANVAS, CANVAS, plate);
+                    graphics.disableScissor();
+                }
         }
         // the paint lies on the plate, under the grid and the parts
         renderPaint(graphics, layout);

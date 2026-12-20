@@ -64,6 +64,31 @@ public class FacePaintGameTests {
     }
 
     @GameTest(template = EMPTY)
+    public void paintOnTheFrameShowsWhereConsolesJoin(GameTestHelper helper) {
+        for (int x = 0; x < 4; x++)
+            for (int z = 0; z < 4; z++)
+                helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE.defaultBlockState());
+        BlockPos west = new BlockPos(1, 1, 1), east = new BlockPos(2, 1, 1);
+        helper.setBlock(west, onFloor(CCContent.CONTROL_PANEL.getDefaultState()));
+        helper.setBlock(east, onFloor(CCContent.CONTROL_PANEL.getDefaultState()));
+        PanelBlockEntity panel = console(helper, west);
+        var registries = helper.getLevel().registryAccess();
+        // a line along the west console's east frame, kept whether or not it shows
+        check(PanelEditOps.apply(panel, paint(DyeColor.WHITE, 10 * FacePaint.CELLS + 30, 10 * FacePaint.CELLS + 31),
+                registries, CostPayer.FREE), "Paint on the frame refused");
+        check(panel.getLayout().paint().get(31, 10) == DyeColor.WHITE, "Paint on the frame not kept");
+        for (BlockPos pos : new BlockPos[] { west, east })
+            console(helper, pos).markLayoutChanged();
+        helper.runAfterDelay(2, () -> {
+            FacePaint.Edges edges = FacePaint.Edges.of(helper.getBlockState(west));
+            check(edges.right() && !edges.left() && !edges.top() && !edges.bottom(), "Wrong joined edges: " + edges);
+            check(edges.shows(31, 10, 16), "Paint on the joined edge is hidden");
+            check(!edges.shows(0, 10, 16), "Paint on the lone edge shows");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = EMPTY)
     public void paintLiesUnderThePartsAndABlueprintCarriesIt(GameTestHelper helper) {
         for (int x = 0; x < 4; x++)
             for (int z = 0; z < 4; z++)

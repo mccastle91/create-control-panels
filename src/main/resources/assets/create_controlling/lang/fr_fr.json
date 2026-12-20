@@ -281,5 +281,5 @@
   "gui.create_controlling.paint.eraser.tooltip": "Efface la peinture. Un clic droit efface quel que soit le pinceau choisi.",
   "gui.create_controlling.paint.clear": "Effacer",
   "gui.create_controlling.paint.clear.tooltip": "Efface toute la peinture de cette face",
-  "gui.create_controlling.paint.hint": "Clic gauche pour peindre, clic droit pour effacer. La peinture est sous les composants et ne prend aucun clic."
+  "gui.create_controlling.paint.hint": "Clic gauche pour peindre,\nclic droit pour effacer,\nLe cadre peint s'affiche aux jonctions"
 }
