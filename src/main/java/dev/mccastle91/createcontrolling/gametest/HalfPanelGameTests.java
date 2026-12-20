@@ -38,7 +38,7 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Half consoles in a running server: half a block deep, in the half of the
- * block away from the player (on a wall the half aimed at), with a face 8 px
+ * block aimed at (back or front on a floor or ceiling, top or bottom on a wall), with a face 8 px
  * down that parts and blueprints keep to, joining only other half consoles
  * side by side.
  */
@@ -140,6 +140,46 @@ public class HalfPanelGameTests {
                 check(Math.abs(box.minY - 0.5) < EPS && Math.abs(box.maxY - 1) < EPS, "Top half console not at the top: " + box);
             else
                 check(box.minY < EPS && Math.abs(box.maxY - 0.5) < EPS, "Bottom half console not at the bottom: " + box);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void onAFloorOrCeilingItTakesTheHalfAimedAt(GameTestHelper helper) {
+        floor(helper);
+        PanelBlock block = CCContent.HALF_CONTROL_PANEL.get();
+        //? if >=1.21 {
+        var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        //?} else {
+        /*var player = helper.makeMockPlayer();
+        *///?}
+        player.setYRot(0); // facing south: the back of the block is its south half
+        ItemStack stack = new ItemStack(block);
+        int x = 0;
+        for (boolean ceiling : new boolean[] { false, true }) {
+            // looking straight down places on the floor, straight up on the ceiling
+            player.setXRot(ceiling ? -90 : 90);
+            for (boolean back : new boolean[] { true, false }) {
+                BlockPos pos = new BlockPos(x++, ceiling ? 2 : 1, 2);
+                if (ceiling)
+                    helper.setBlock(pos.above(), Blocks.STONE.defaultBlockState());
+                BlockPos abs = helper.absolutePos(pos);
+                Vec3 at = new Vec3(abs.getX() + 0.5, abs.getY() + (ceiling ? 1 : 0), abs.getZ() + (back ? 0.8 : 0.2));
+                BlockHitResult hit = new BlockHitResult(at, ceiling ? Direction.DOWN : Direction.UP,
+                        ceiling ? abs.above() : abs.below(), false);
+                BlockState state = block.getStateForPlacement(new BlockPlaceContext(helper.getLevel(), player, InteractionHand.MAIN_HAND, stack, hit));
+                AttachFace face = ceiling ? AttachFace.CEILING : AttachFace.FLOOR;
+                check(state != null && state.getValue(FaceAttachedHorizontalDirectionalBlock.FACE) == face,
+                        "Not placed on the " + face + ": " + state);
+                check(state.getValue(PanelBlock.HALF) == (back ? Half.TOP : Half.BOTTOM), "Wrong half on the " + face
+                        + " for a click at the " + (back ? "back" : "front") + ": " + state.getValue(PanelBlock.HALF));
+                helper.setBlock(pos, state);
+                AABB box = bounds(helper, pos);
+                if (back)
+                    check(Math.abs(box.minZ - 0.5) < EPS && Math.abs(box.maxZ - 1) < EPS, face + " back half console not at the back: " + box);
+                else
+                    check(box.minZ < EPS && Math.abs(box.maxZ - 0.5) < EPS, face + " front half console not at the front: " + box);
+            }
         }
         helper.succeed();
     }

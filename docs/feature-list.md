@@ -12,7 +12,7 @@ From YouTube, Discord and CurseForge comments the author passed on; the build or
 |---|---|---|
 | Hold-drag on a knob or slider no longer kicks a player out of Create Aeronautics' Linked Typewriter (NeoForge) | YouTube (g1aizamai) | The drag now runs without a screen; the `analogPopup` dial window and 1.20.1 still open one. |
 | Bar meters fill from either end, apart from Invert | Comment (Miko-chan) | "Fill from" button in the designer. |
-| Half Control Console, normal and copycat: half a block deep, 16 x 8 px face, up to 45° | Author | On walls the half clicked. Joins side by side only. Recipe (1 console to 2) is Claude's. |
+| Half Control Console, normal and copycat: half a block deep, 16 x 8 px face, up to 45° | Author | The half clicked: top or bottom on walls, back or front on floors and ceilings (the author's ask after first seeing it). Joins side by side only. Recipe (1 console to 2) is Claude's. |
 | Face painting: half-pixel cells in the 16 dyes, eraser, clear; under the parts, never clicked | Discord (oopu) | Grid and colours chosen by the author. Copied by blueprints. |
 | Corner consoles | Comments | **Waiting** for a design pass after the half console (the author wants them to make sense, not be "funky"). |
 

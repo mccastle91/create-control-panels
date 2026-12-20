@@ -58,10 +58,11 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     public static final BooleanProperty OPEN = net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN;
 
     /**
-     * Which half of its block a half panel on a wall takes: the top or the
-     * bottom, chosen by where on the wall it was placed. Only half panel
-     * blocks have it (see {@link #halfPanel()}); on a floor or ceiling a half
-     * panel always takes the half away from the player.
+     * Which half of its block a half panel takes, chosen by where the player
+     * aimed when placing it (see {@link #aimedHalf}): on a wall the top or the
+     * bottom; on a floor or ceiling {@code TOP} is the back half (away from
+     * the player) and {@code BOTTOM} the front. Only half panel blocks have
+     * it (see {@link #halfPanel()}).
      */
     public static final EnumProperty<Half> HALF = net.minecraft.world.level.block.state.properties.BlockStateProperties.HALF;
 
@@ -129,7 +130,7 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
             registerDefaultState(defaultBlockState().setValue(HALF, Half.TOP));
     }
 
-    /** Whether this is a half panel: a console half a block deep, in the half of its block away from the player. */
+    /** Whether this is a half panel: a console half a block deep, in the half of its block named by {@link #HALF}. */
     public boolean halfPanel() {
         return half;
     }
@@ -164,11 +165,25 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      */
     private static float halfOffset(BlockState state) {
         AttachFace face = state.getValue(FACE);
-        if (face == AttachFace.FLOOR)
-            return 0f;
+        boolean second = state.hasProperty(HALF) && state.getValue(HALF) == Half.BOTTOM;
+        // on a ceiling model z = 0 is the player's side, so the back half is the second
         if (face == AttachFace.CEILING)
-            return ConsoleShape.HALF_DEPTH;
-        return state.hasProperty(HALF) && state.getValue(HALF) == Half.BOTTOM ? ConsoleShape.HALF_DEPTH : 0f;
+            second = !second;
+        return second ? ConsoleShape.HALF_DEPTH : 0f;
+    }
+
+    /**
+     * The half of its block a half panel placed by a click at {@code local}
+     * (within the block, 0-1) takes. On a wall {@link Half#TOP} is the top
+     * half; on a floor or ceiling it is the back half (away from the player,
+     * where {@code FACING} points), {@link Half#BOTTOM} the front.
+     */
+    public static Half aimedHalf(BlockState state, Vec3 local) {
+        if (state.getValue(FACE) == AttachFace.WALL)
+            return local.y >= 0.5 ? Half.TOP : Half.BOTTOM;
+        Direction facing = state.getValue(FACING);
+        double along = (local.x - 0.5) * facing.getStepX() + (local.z - 0.5) * facing.getStepZ();
+        return along >= 0 ? Half.TOP : Half.BOTTOM;
     }
 
     /**
@@ -251,11 +266,10 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         BlockState state = super.getStateForPlacement(context);
         if (state == null)
             return null;
-        // a half panel on a wall takes the half of the block the player aimed at
-        if (half && state.getValue(FACE) == AttachFace.WALL) {
-            double y = context.getClickLocation().y - context.getClickedPos().getY();
-            state = state.setValue(HALF, y >= 0.5 ? Half.TOP : Half.BOTTOM);
-        }
+        // a half panel takes the half of the block the player aimed at: on a wall
+        // the top or bottom, on a floor or ceiling the back or front
+        if (half)
+            state = state.setValue(HALF, aimedHalf(state, context.getClickLocation().subtract(Vec3.atLowerCornerOf(context.getClickedPos()))));
         return withConnections(state, context.getLevel(), context.getClickedPos());
     }
 

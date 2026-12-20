@@ -96,8 +96,8 @@ public final class CCContent {
 
     /**
      * A console half a block deep, like a vertical slab (see {@link ConsoleShape#depth()}):
-     * a face 16 px wide and 8 px down, in the half of its block away from the player,
-     * or on a wall the top or bottom half.
+     * a face 16 px wide and 8 px down, in the half of its block the player aimed at:
+     * the back or front on a floor or ceiling, the top or bottom on a wall.
      */
     public static final BlockEntry<WrenchablePanelBlock> HALF_CONTROL_PANEL = REGISTRATE
             .block("half_control_panel", p -> consoleBlock(PanelBlock.asHalfPanel(p), null))
