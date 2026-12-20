@@ -74,6 +74,7 @@ public final class CreateControllingClient {
         modEventBus.addListener(CreateControllingClient::registerReloadListeners);
         modEventBus.addListener(CreateControllingClient::registerKeys);
         //? if neoforge {
+        HeldDrag.register();
         NeoForge.EVENT_BUS.addListener(CreateControllingClient::onMouseScroll);
         NeoForge.EVENT_BUS.addListener(CabinetDoors::onUseKey);
         NeoForge.EVENT_BUS.addListener(AnalogDrag::onUseKey);

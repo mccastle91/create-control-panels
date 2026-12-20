@@ -24,7 +24,7 @@ import java.util.Set;
 
 /**
  * Holding the use key on a knob or slider: instead of the click going to the
- * server, a {@link AnalogDragScreen} takes over until the key is let go. A
+ * server, a drag takes over until the key is let go (see {@link #begin}). A
  * quick tap still steps the control up one, as a click always did. Sneaking
  * is left alone (sneak-click steps down, sneak-scroll nudges), so nobody has
  * to sneak — and fall off a seat — to set a value.
@@ -89,7 +89,21 @@ public final class AnalogDrag {
             return;
         event.setCanceled(true);
         event.setSwingHand(false);
-        mc.setScreen(new AnalogDragScreen(aim.pos(), aim.element(), CCConfig.analogPopup));
+        begin(AnalogDragScreen.blockTarget(aim.pos()), aim.element());
+    }
+
+    /**
+     * Starts dragging {@code element}: on NeoForge without a screen unless the
+     * dial window is on (see {@link HeldDrag}), otherwise in an {@link AnalogDragScreen}.
+     */
+    public static void begin(AnalogDragScreen.Target target, AnalogElement element) {
+        //? if neoforge {
+        if (!CCConfig.analogPopup) {
+            HeldDrag.start(target, element);
+            return;
+        }
+        //?}
+        Minecraft.getInstance().setScreen(new AnalogDragScreen(target, element, CCConfig.analogPopup));
     }
 
     /** Whether the player is wiring with Drive-By-Sable's tools: clicks and scrolls then belong to the cable. */

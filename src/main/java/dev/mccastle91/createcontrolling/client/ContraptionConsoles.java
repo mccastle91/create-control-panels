@@ -266,7 +266,7 @@ public final class ContraptionConsoles {
         if (sneaking && !element.takesSneakClicks())
             return false;
         if (!sneaking && element instanceof AnalogElement analog) {
-            mc.setScreen(new AnalogDragScreen(dragTarget(aim.entity(), aim.localPos()), analog, CCConfig.analogPopup));
+            AnalogDrag.begin(dragTarget(aim.entity(), aim.localPos()), analog);
             return true;
         }
         CCNetwork.sendToServer(new ContraptionClickPayload(aim.entity().getId(), aim.localPos(), element.id(),
