@@ -99,11 +99,18 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
     /** The cabinet this model's block is, or null for an ordinary console. */
     @Nullable
     private final CabinetKind cabinet;
+    /** The shape the item shows: a new console of this block on a floor (a half panel is half deep). */
+    private final ConsoleShape itemShape;
 
     public ConsoleBakedModel(BakedModel original, ConsoleCasing defaultCasing, @Nullable CabinetKind cabinet) {
+        this(original, defaultCasing, cabinet, cabinet != null ? cabinet.shape() : ConsoleShape.DEFAULT);
+    }
+
+    public ConsoleBakedModel(BakedModel original, ConsoleCasing defaultCasing, @Nullable CabinetKind cabinet, ConsoleShape itemShape) {
         super(original);
         this.defaultCasing = defaultCasing;
         this.cabinet = cabinet;
+        this.itemShape = itemShape;
     }
 
     @Override
@@ -201,14 +208,13 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
     private Key keyFor(@Nullable BlockState state, ModelData data, @Nullable RenderType layer) {
         if (state == null) // item: a cabinet is shown shut
             return new Key(ConsoleOrientation.of(AttachFace.FLOOR, Direction.NORTH),
-                    cabinet != null ? cabinet.shape() : ConsoleShape.DEFAULT,
+                    itemShape,
                     defaultCasing, ConsoleMesh.Connections.NONE, null, null, null, null, cabinet, DoorStyle.DEFAULT, false, false, false);
         ConsoleShape shape = cabinet != null ? cabinet.shape() : data.get(CreatePanelBlockEntity.SHAPE_PROPERTY);
         DoorStyle doors = data.get(CreatePanelBlockEntity.DOORS_PROPERTY);
         ConsoleCasing casing = data.get(CreatePanelBlockEntity.CASING_PROPERTY);
         if (shape == null)
-            shape = ConsoleShape.defaultFor(
-                    state.getValue(net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock.FACE));
+            shape = PanelBlock.defaultShape(state);
         return new Key(ConsoleOrientation.of(state), shape, casing == null ? defaultCasing : casing,
                 ConsoleMesh.Connections.of(state), data.get(CreatePanelBlockEntity.MATERIAL_PROPERTY),
                 data.get(CreatePanelBlockEntity.PLATE_PROPERTY), layer, data.get(WRAPPED_DATA),

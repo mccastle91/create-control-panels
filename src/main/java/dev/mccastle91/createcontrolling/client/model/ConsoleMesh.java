@@ -190,33 +190,37 @@ public final class ConsoleMesh {
     // --- Body ----------------------------------------------------------------
 
     private void body(ConsoleShape shape, Connections c, TextureAtlasSprite casing) {
-        // model-space edge heights: far edge at z = 0, near edge at z = 1
+        // model-space edge heights: far edge at z = z0, near edge at z = z1 (0 and 1 but on a half panel)
         double b = shape.farHeight() / 16.0;
         double f = shape.nearHeight() / 16.0;
-        target = bottom;
+        double z0 = shape.zStart(), z1 = shape.zEnd();
+        // texture u along z, as the block's own: a half panel shows the half of the casing it covers
+        float u0 = (float) (z0 * 16), u1 = (float) (z1 * 16);
+        // a half panel's bottom doesn't cover its block face, so it is never culled
+        target = shape.isPartial() ? quads : bottom;
         quad(casing, new Vec3(0, -1, 0),
-                p(0, 0, 0), 0, 0, p(1, 0, 0), 16, 0, p(1, 0, 1), 16, 16, p(0, 0, 1), 0, 16);
+                p(0, 0, z0), 0, u0, p(1, 0, z0), 16, u0, p(1, 0, z1), 16, u1, p(0, 0, z1), 0, u1);
         target = quads;
         // walls: u = 0 is each quad's texture-left, so that side's neighbour is "left"
         // back (far edge); either end is absent where the console has a knife edge
         connect(c.e(), c.w());
         if (!c.n() && b > 1e-4)
             quad(casing, new Vec3(0, 0, -1),
-                    p(1, 0, 0), 0, 16, p(0, 0, 0), 16, 16, p(0, b, 0), 16, side(b), p(1, b, 0), 0, side(b));
+                    p(1, 0, z0), 0, 16, p(0, 0, z0), 16, 16, p(0, b, z0), 16, side(b), p(1, b, z0), 0, side(b));
         // front (near edge)
         connect(c.w(), c.e());
         if (!c.s() && f > 1e-4)
             quad(casing, new Vec3(0, 0, 1),
-                    p(0, 0, 1), 0, 16, p(1, 0, 1), 16, 16, p(1, f, 1), 16, side(f), p(0, f, 1), 0, side(f));
+                    p(0, 0, z1), 0, 16, p(1, 0, z1), 16, 16, p(1, f, z1), 16, side(f), p(0, f, z1), 0, side(f));
         // sides: trapezoids following the slope (they only join on flat consoles)
         connect(c.n(), c.s());
         if (!c.w())
             quad(casing, new Vec3(-1, 0, 0),
-                    p(0, 0, 0), 0, 16, p(0, 0, 1), 16, 16, p(0, f, 1), 16, side(f), p(0, b, 0), 0, side(b));
+                    p(0, 0, z0), u0, 16, p(0, 0, z1), u1, 16, p(0, f, z1), u1, side(f), p(0, b, z0), u0, side(b));
         connect(c.s(), c.n());
         if (!c.e())
             quad(casing, new Vec3(1, 0, 0),
-                    p(1, 0, 1), 0, 16, p(1, 0, 0), 16, 16, p(1, b, 0), 16, side(b), p(1, f, 1), 0, side(f));
+                    p(1, 0, z1), 16 - u1, 16, p(1, 0, z0), 16 - u0, 16, p(1, b, z0), 16 - u0, side(b), p(1, f, z1), 16 - u1, side(f));
         ctIndex = -1;
     }
 
@@ -295,7 +299,8 @@ public final class ConsoleMesh {
         // the whole face in design px: a steep face runs past the 16 px design
         // area by the same margin at both ends, and the frame stays 1 px
         float top = -shape.designMargin();
-        float bottom = 16 + shape.designMargin();
+        // the design area is the body's depth down the face: 16 px, or 8 on a half panel
+        float bottom = shape.depth() + shape.designMargin();
         plateTop = top;
         plateBottom = bottom;
 

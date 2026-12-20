@@ -141,14 +141,14 @@ public final class CreateControllingClient {
             if (model != original) {
                 // all states share one JSON model, so one generator (and one cache)
                 original = model;
-                console = new ConsoleBakedModel(model, casing, block.cabinet());
+                console = new ConsoleBakedModel(model, casing, block.cabinet(), PanelBlock.defaultShape(block.defaultBlockState()));
             }
             models.put(location, console);
         }
         ModelResourceLocation item = new ModelResourceLocation(BuiltInRegistries.ITEM.getKey(block.asItem()), "inventory");
         BakedModel itemModel = models.get(item);
         if (itemModel != null)
-            models.put(item, new ConsoleBakedModel(itemModel, casing, block.cabinet()));
+            models.put(item, new ConsoleBakedModel(itemModel, casing, block.cabinet(), PanelBlock.defaultShape(block.defaultBlockState())));
     }
 
     /** The Operate Console Part key: listed under Controls, bound to nothing until the player picks a key. */
@@ -177,7 +177,7 @@ public final class CreateControllingClient {
                 return Minecraft.getInstance().getBlockColors().getColor(panel.material(), level, pos, tintIndex);
             return -1;
         }, CCContent.COPYCAT_CONTROL_PANEL.get(), CCContent.COPYCAT_SURFACE_CABINET.get(),
-                CCContent.COPYCAT_EMBEDDED_CABINET.get());
+                CCContent.COPYCAT_EMBEDDED_CABINET.get(), CCContent.COPYCAT_HALF_CONTROL_PANEL.get());
     }
 
     /** With part sounds switched off in the client config, the parts' sound events are dropped before they play. */

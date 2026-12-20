@@ -147,6 +147,11 @@ public class PanelBlueprintItem extends Item {
             message(player, "blueprint_mismatch");
             return;
         }
+        // a design drawn for a whole console fits a half panel only if every part is in the top half
+        if (!design.fitsDepth(panel.getLayout().faceDepth())) {
+            message(player, "blueprint_too_deep");
+            return;
+        }
         List<ComponentCosts.Cost> lacking = player == null ? List.of()
                 : ComponentCosts.lacking(player, ComponentCosts.shortfall(panel.getLayout(), design));
         boolean sneaking = player != null && player.isShiftKeyDown();

@@ -40,7 +40,7 @@ public class CopycatConsoleBlock extends WrenchablePanelBlock {
     //? if >=1.21 {
     @Override
     protected com.mojang.serialization.MapCodec<? extends PanelBlock> codec() {
-        return simpleCodec(properties -> new CopycatConsoleBlock(properties, cabinet()));
+        return simpleCodec(properties -> new CopycatConsoleBlock(halfPanel() ? asHalfPanel(properties) : properties, cabinet()));
     }
     //?}
 

@@ -105,8 +105,8 @@ public class PanelBlockEntity extends BlockEntity {
 
     public PanelBlockEntity(BlockEntityType<? extends PanelBlockEntity> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
-        CabinetKind cabinet = PanelBlock.cabinetOf(state);
-        shape = cabinet != null ? cabinet.shape() : ConsoleShape.defaultFor(attachFace(state));
+        shape = PanelBlock.defaultShape(state);
+        layout.setFaceDepth(shape.depth());
         ConsoleCasing fixed = fixedCasing();
         if (fixed != null)
             casing = fixed;
@@ -154,6 +154,7 @@ public class PanelBlockEntity extends BlockEntity {
 
     public void setLayout(PanelLayout layout) {
         this.layout = layout;
+        layout.setFaceDepth(shape.depth());
         markLayoutChanged();
     }
 
@@ -168,10 +169,11 @@ public class PanelBlockEntity extends BlockEntity {
     public boolean setShape(ConsoleShape newShape) {
         if (cabinet() != null)
             return false; // a cabinet is always flat, at its own depth
-        ConsoleShape target = newShape.forFace(attachFace(getBlockState()));
+        ConsoleShape target = PanelBlock.fitShape(getBlockState(), newShape);
         if (target.equals(shape))
             return false;
         shape = target;
+        layout.setFaceDepth(shape.depth());
         invalidateShapes();
         refreshNeighbourConnections();
         return true;
@@ -1091,7 +1093,7 @@ public class PanelBlockEntity extends BlockEntity {
         if (plateColor == net.minecraft.world.item.DyeColor.GRAY)
             plateColor = null;
         if (tag.contains(TAG_SHAPE))
-            shape = ConsoleShape.load(tag.getCompound(TAG_SHAPE)).forFace(attachFace(getBlockState()));
+            shape = PanelBlock.fitShape(getBlockState(), ConsoleShape.load(tag.getCompound(TAG_SHAPE)));
         CabinetKind cabinet = cabinet();
         if (cabinet != null)
             shape = cabinet.shape();
@@ -1117,6 +1119,7 @@ public class PanelBlockEntity extends BlockEntity {
         }
         if (tag.contains(TAG_LAYOUT))
             layout = PanelLayout.load(tag.getCompound(TAG_LAYOUT), registries);
+        layout.setFaceDepth(shape.depth());
         // every full save and update tag carries the name when there is one
         name = cleanName(tag.getString(TAG_NAME));
         invalidateShapes();

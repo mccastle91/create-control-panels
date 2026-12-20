@@ -5,7 +5,8 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * A console's face as a 2D surface in block-local space: {@code origin} is
- * design point (0, 0) — the far-left corner of the 16×16 px design area —
+ * design point (0, 0) — the far-left corner of the design area (16 px wide,
+ * {@link ConsoleShape#depth()} px down: 16 on a console, 8 on a half panel) —
  * {@code u} runs right, {@code v} runs down the design (towards the player
  * on a floor console, away from them on a ceiling one, so it reads upright
  * from below), and {@code normal} points out of the face. All in blocks.
@@ -25,12 +26,14 @@ public record PanelFaceGeometry(Vec3 origin, Vec3 u, Vec3 v, Vec3 normal) {
     public static PanelFaceGeometry model(ConsoleShape shape) {
         double far = shape.farHeight() * PX;
         double near = shape.nearHeight() * PX;
-        double length = Math.sqrt((near - far) * (near - far) + 1);
-        // down the face: from the far edge (z = 0) to the near edge (z = 1)
-        Vec3 v = new Vec3(0, (near - far) / length, 1 / length);
+        // a half panel's body runs over part of the block only (see ConsoleShape#depth)
+        double z0 = shape.zStart(), run = shape.zEnd() - z0;
+        double length = Math.sqrt((near - far) * (near - far) + run * run);
+        // down the face: from the far edge (z = z0, 0 for a whole console) to the near edge
+        Vec3 v = new Vec3(0, (near - far) / length, run / length);
         Vec3 u = new Vec3(1, 0, 0);
         // past the upper margin to the design area's top edge
-        Vec3 origin = new Vec3(0, far, 0).add(v.scale(shape.designMargin() * PX));
+        Vec3 origin = new Vec3(0, far, z0).add(v.scale(shape.designMargin() * PX));
         return new PanelFaceGeometry(origin, u, v, v.cross(u));
     }
 

@@ -101,8 +101,10 @@ public final class ConsoleOutline {
     private static void body(Lines lines, ConsoleOrientation orientation, ConsoleShape shape) {
         double far = shape.farHeight() / 16.0;
         double near = shape.nearHeight() / 16.0;
-        Vec3[] lo = { new Vec3(0, 0, 0), new Vec3(1, 0, 0), new Vec3(1, 0, 1), new Vec3(0, 0, 1) };
-        Vec3[] hi = { new Vec3(0, far, 0), new Vec3(1, far, 0), new Vec3(1, near, 1), new Vec3(0, near, 1) };
+        // a half panel's wedge covers only part of the block along z
+        double z0 = shape.zStart(), z1 = shape.zEnd();
+        Vec3[] lo = { new Vec3(0, 0, z0), new Vec3(1, 0, z0), new Vec3(1, 0, z1), new Vec3(0, 0, z1) };
+        Vec3[] hi = { new Vec3(0, far, z0), new Vec3(1, far, z0), new Vec3(1, near, z1), new Vec3(0, near, z1) };
         for (int i = 0; i < 4; i++) {
             lo[i] = orientation.apply(lo[i]);
             hi[i] = orientation.apply(hi[i]);

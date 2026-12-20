@@ -15,7 +15,8 @@ public class CCPonderPlugin implements PonderPlugin {
 
     @Override
     public void registerScenes(PonderSceneRegistrationHelper<ResourceLocation> helper) {
-        helper.forComponents(CCContent.CONTROL_PANEL.getId(), CCContent.COPYCAT_CONTROL_PANEL.getId())
+        helper.forComponents(CCContent.CONTROL_PANEL.getId(), CCContent.COPYCAT_CONTROL_PANEL.getId(),
+                        CCContent.HALF_CONTROL_PANEL.getId(), CCContent.COPYCAT_HALF_CONTROL_PANEL.getId())
                 .addStoryBoard("control_panel", CCPonderScenes::building)
                 .addStoryBoard("control_panel_linking", CCPonderScenes::linking)
                 .addStoryBoard("control_panel_display", CCPonderScenes::display);

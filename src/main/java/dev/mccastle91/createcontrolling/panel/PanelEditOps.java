@@ -114,8 +114,9 @@ public final class PanelEditOps {
                 PanelElement element = elementFor(layout, op);
                 yield element != null && element.scroll(op.getInt("Delta"));
             }
-            case OP_SET_SHAPE -> panel.setShape(
-                    ConsoleShape.of(op.getFloat("Angle"), op.getFloat("Front"), op.getBoolean("Reversed")));
+            // the console's own depth, so a half panel's front is held to its own room, not a whole console's
+            case OP_SET_SHAPE -> panel.setShape(ConsoleShape.of(op.getFloat("Angle"), op.getFloat("Front"),
+                    op.getBoolean("Reversed"), panel.shape().depth(), panel.shape().offset()));
             default -> applyToLayout(layout, op, registries, payer);
         };
         if (changed)
@@ -211,7 +212,7 @@ public final class PanelEditOps {
         if (element == null)
             return false;
         float x = element.clampX(op.getFloat("X"));
-        float y = element.clampY(op.getFloat("Y"));
+        float y = layout.clampY(element, op.getFloat("Y"));
         if (!layout.isAreaFree(x, y, element.width(), element.depth(), element.id(), element instanceof LabelElement))
             return false;
         element.setPos(x, y);
@@ -243,17 +244,22 @@ public final class PanelEditOps {
             if (size != null)
                 return resizeFor(layout, element, size, key, op.getInt("Value"));
         }
-        return withElement(layout, op, target -> applyOption(target, op));
+        return withElement(layout, op, target -> {
+            applyOption(target, op);
+            // an option that makes a part deeper (a label's lines) keeps it on a half panel's face
+            if (layout.isHalf())
+                target.setPos(target.x(), layout.clampY(target, target.y()));
+        });
     }
 
     private static boolean resizeFor(PanelLayout layout, PanelElement element,
                                      dev.mccastle91.createcontrolling.api.PartSize size, String key, int value) {
         float w = size.width(), d = size.depth();
         float room = PanelElement.AREA_MAX - PanelElement.AREA_MIN;
-        if (w <= 0 || d <= 0 || w > room || d > room)
+        if (w <= 0 || d <= 0 || w > room || d > layout.areaMaxY() - PanelElement.AREA_MIN)
             return false;
         float x = Math.min(element.x(), PanelElement.AREA_MAX - w);
-        float y = Math.min(element.y(), PanelElement.AREA_MAX - d);
+        float y = Math.min(element.y(), layout.areaMaxY() - d);
         if ((w != element.width() || d != element.depth())
                 && !layout.isAreaFree(x, y, w, d, element.id(), element instanceof LabelElement))
             return false;
@@ -275,7 +281,7 @@ public final class PanelEditOps {
         float width = bar.isVertical() ? bar.thickness() : length;
         float depth = bar.isVertical() ? length : bar.thickness();
         float x = Math.min(bar.x(), PanelElement.AREA_MAX - width);
-        float y = Math.min(bar.y(), PanelElement.AREA_MAX - depth);
+        float y = Math.max(PanelElement.AREA_MIN, Math.min(bar.y(), layout.areaMaxY() - depth));
         if (!layout.isAreaFree(x, y, width, depth, bar.id(), false))
             return false;
         bar.setLength(length);
@@ -301,11 +307,11 @@ public final class PanelEditOps {
     /** The requested spot if free, else the first free spot scanning rows; null if none. */
     private static float[] findFreeSpot(PanelLayout layout, PanelElement element, float preferX, float preferY, boolean isLabel) {
         float x = element.clampX(preferX);
-        float y = element.clampY(preferY);
+        float y = layout.clampY(element, preferY);
         if (layout.isAreaFree(x, y, element.width(), element.depth(), null, isLabel))
             return new float[] { x, y };
         float maxX = PanelElement.AREA_MAX - element.width();
-        float maxY = PanelElement.AREA_MAX - element.depth();
+        float maxY = layout.areaMaxY() - element.depth();
         for (float sy = PanelElement.AREA_MIN; sy <= maxY + 1e-3f; sy += PanelElement.SNAP)
             for (float sx = PanelElement.AREA_MIN; sx <= maxX + 1e-3f; sx += PanelElement.SNAP)
                 if (layout.isAreaFree(sx, sy, element.width(), element.depth(), null, isLabel))

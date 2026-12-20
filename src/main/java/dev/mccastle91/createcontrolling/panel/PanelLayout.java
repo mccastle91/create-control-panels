@@ -10,6 +10,7 @@ import dev.mccastle91.createcontrolling.panel.element.PanelElementType;
 import dev.mccastle91.createcontrolling.panel.element.ReadoutElement;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Mth;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 
@@ -22,9 +23,13 @@ import java.util.TreeSet;
 import java.util.UUID;
 
 /**
- * The components on one console face, positioned in pixels of the 16×16 px
- * design area. Serializes to a versioned NBT root; components of unknown type
+ * The components on one console face, positioned in pixels of the design
+ * area: 16 px wide, and {@link #faceDepth()} px down (16 on a console, 8 on a
+ * half panel). Serializes to a versioned NBT root; components of unknown type
  * are skipped on load, so older versions of the mod tolerate newer saves.
+ *
+ * A console sets the depth from its shape; a blueprint saves the one it was
+ * drawn or copied for. Parts keep 1 px clear of the face's edge either way.
  */
 public class PanelLayout {
 
@@ -32,8 +37,49 @@ public class PanelLayout {
     public static final int FORMAT_VERSION = 2;
     public static final String TAG_VERSION = "Version";
     public static final String TAG_ELEMENTS = "Elements";
+    public static final String TAG_FACE_DEPTH = "FaceDepth";
 
     private final List<PanelElement> elements = new ArrayList<>();
+    /** How far down the design the face runs, px: 16, or 8 on a half panel. */
+    private float faceDepth = ConsoleShape.BLOCK_PX;
+
+    public float faceDepth() {
+        return faceDepth;
+    }
+
+    public void setFaceDepth(float depth) {
+        faceDepth = Mth.clamp(depth, 3f, ConsoleShape.BLOCK_PX);
+    }
+
+    /** Whether this is the design area of a half panel (or a blueprint for one). */
+    public boolean isHalf() {
+        return faceDepth < ConsoleShape.BLOCK_PX - 0.01f;
+    }
+
+    /** The lowest a part's near edge may lie, design px: 1 px inside the face. */
+    public float areaMaxY() {
+        return faceDepth - PanelElement.AREA_MIN;
+    }
+
+    /** Where a part asking for far edge {@code y} lands: on the grid and inside this face. */
+    public float clampY(PanelElement element, float y) {
+        return Mth.clamp(element.clampY(y), PanelElement.AREA_MIN, Math.max(PanelElement.AREA_MIN, areaMaxY() - element.depth()));
+    }
+
+    /** Whether a footprint lies inside this face's design area (the x bounds are the same on every face). */
+    public boolean fits(float x, float y, float width, float depth) {
+        return x >= PanelElement.AREA_MIN - 1e-3f && x + width <= PanelElement.AREA_MAX + 1e-3f
+                && y >= PanelElement.AREA_MIN - 1e-3f && y + depth <= areaMaxY() + 1e-3f;
+    }
+
+    /** Whether every part on this layout fits a face {@code depth} px down: a blueprint on a half panel, say. */
+    public boolean fitsDepth(float depth) {
+        float maxY = depth - PanelElement.AREA_MIN;
+        for (PanelElement element : elements)
+            if (element.y() + element.depth() > maxY + 1e-3f)
+                return false;
+        return true;
+    }
 
     public CompoundTag save(HolderLookup.Provider registries) {
         CompoundTag tag = new CompoundTag();
@@ -42,6 +88,8 @@ public class PanelLayout {
         for (PanelElement element : elements)
             list.add(element.save(registries));
         tag.put(TAG_ELEMENTS, list);
+        if (isHalf())
+            tag.putFloat(TAG_FACE_DEPTH, faceDepth);
         return tag;
     }
 
@@ -51,6 +99,8 @@ public class PanelLayout {
         // they are dropped rather than misplaced
         if (tag.getInt(TAG_VERSION) < FORMAT_VERSION)
             return layout;
+        if (tag.contains(TAG_FACE_DEPTH))
+            layout.setFaceDepth(tag.getFloat(TAG_FACE_DEPTH));
         ListTag list = tag.getList(TAG_ELEMENTS, Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag elementTag = list.getCompound(i);
@@ -116,6 +166,9 @@ public class PanelLayout {
      * nothing and controls ignore labels.
      */
     public boolean isAreaFree(float x, float y, float width, float depth, UUID ignoreId, boolean movingIsLabel) {
+        // nothing goes past the face's frame (a half panel's is closer)
+        if (!fits(x, y, width, depth))
+            return false;
         if (movingIsLabel)
             return true;
         for (PanelElement element : elements) {

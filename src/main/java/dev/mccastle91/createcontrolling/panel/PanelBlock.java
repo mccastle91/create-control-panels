@@ -24,6 +24,8 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import dev.mccastle91.createcontrolling.item.KeyItem;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -55,6 +57,14 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     /** Whether a cabinet's doors stand open. Only cabinet blocks have it (see {@link #cabinet()}). */
     public static final BooleanProperty OPEN = net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN;
 
+    /**
+     * Which half of its block a half panel on a wall takes: the top or the
+     * bottom, chosen by where on the wall it was placed. Only half panel
+     * blocks have it (see {@link #halfPanel()}); on a floor or ceiling a half
+     * panel always takes the half away from the player.
+     */
+    public static final EnumProperty<Half> HALF = net.minecraft.world.level.block.state.properties.BlockStateProperties.HALF;
+
     /** How many joined cabinets open and shut as one. */
     private static final int MAX_DOOR_GROUP = 64;
 
@@ -67,10 +77,24 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      * waits here from {@link #forCabinet} until the constructor has read it.
      */
     private static final ThreadLocal<CabinetKind> BUILDING = new ThreadLocal<>();
+    /** The same for a half panel, which has {@link #HALF} (see {@link #asHalfPanel}). */
+    private static final ThreadLocal<Boolean> BUILDING_HALF = new ThreadLocal<>();
 
     /** The cabinet this block is, or null for an ordinary console. */
     @org.jetbrains.annotations.Nullable
     private final CabinetKind cabinetKind;
+    /** Whether this is a half panel: a console half a block deep (see {@link ConsoleShape#depth()}). */
+    private final boolean half;
+
+    /**
+     * Notes that the block about to be constructed with these properties is
+     * a half panel. Any console block class can be one, the copycat and the
+     * cable and wire ones included, as any can be a cabinet.
+     */
+    public static Properties asHalfPanel(Properties properties) {
+        BUILDING_HALF.set(true);
+        return properties;
+    }
 
     /** Notes the cabinet the block about to be constructed with these properties is; null for an ordinary console. */
     protected static Properties forCabinet(Properties properties, @org.jetbrains.annotations.Nullable CabinetKind kind) {
@@ -90,6 +114,8 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         super(properties);
         cabinetKind = BUILDING.get();
         BUILDING.remove();
+        half = Boolean.TRUE.equals(BUILDING_HALF.get());
+        BUILDING_HALF.remove();
         registerDefaultState(stateDefinition.any()
                 .setValue(FACE, AttachFace.FLOOR)
                 .setValue(FACING, Direction.NORTH)
@@ -99,6 +125,50 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
                 .setValue(DIAG_SE, false).setValue(DIAG_SW, false));
         if (cabinetKind != null)
             registerDefaultState(defaultBlockState().setValue(OPEN, false));
+        if (half)
+            registerDefaultState(defaultBlockState().setValue(HALF, Half.TOP));
+    }
+
+    /** Whether this is a half panel: a console half a block deep, in the half of its block away from the player. */
+    public boolean halfPanel() {
+        return half;
+    }
+
+    /**
+     * {@code shape} as a console of {@code state} may hold it: its placement's
+     * slope (see {@link ConsoleShape#forFace}) and, on a half panel, the half
+     * of the block it fills. Everything that sets or loads a console's shape
+     * goes through here.
+     */
+    public static ConsoleShape fitShape(BlockState state, ConsoleShape shape) {
+        AttachFace face = state.hasProperty(FACE) ? state.getValue(FACE) : AttachFace.FLOOR;
+        ConsoleShape fitted = shape.forFace(face);
+        if (!(state.getBlock() instanceof PanelBlock block) || !block.halfPanel())
+            return fitted.isPartial() ? fitted.withSpan(ConsoleShape.BLOCK_PX, 0f) : fitted;
+        return fitted.withSpan(ConsoleShape.HALF_DEPTH, halfOffset(state));
+    }
+
+    /** The shape a new console of {@code state} starts with. */
+    public static ConsoleShape defaultShape(BlockState state) {
+        CabinetKind cabinet = cabinetOf(state);
+        if (cabinet != null)
+            return cabinet.shape();
+        return fitShape(state, ConsoleShape.defaultFor(state.hasProperty(FACE) ? state.getValue(FACE) : AttachFace.FLOOR));
+    }
+
+    /**
+     * Where along model z a half panel's body starts, px: model z = 0 is the
+     * far edge of a floor console (away from the player), the near edge of a
+     * ceiling one (its design is turned to read from below) and the top of a
+     * wall one.
+     */
+    private static float halfOffset(BlockState state) {
+        AttachFace face = state.getValue(FACE);
+        if (face == AttachFace.FLOOR)
+            return 0f;
+        if (face == AttachFace.CEILING)
+            return ConsoleShape.HALF_DEPTH;
+        return state.hasProperty(HALF) && state.getValue(HALF) == Half.BOTTOM ? ConsoleShape.HALF_DEPTH : 0f;
     }
 
     /**
@@ -141,7 +211,7 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     //? if >=1.21 {
     @Override
     protected MapCodec<? extends PanelBlock> codec() {
-        return simpleCodec(properties -> new PanelBlock(properties, cabinet()));
+        return simpleCodec(properties -> new PanelBlock(halfPanel() ? asHalfPanel(properties) : properties, cabinet()));
     }
     //?}
 
@@ -150,6 +220,8 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         builder.add(FACE, FACING, CONNECT_N, CONNECT_S, CONNECT_W, CONNECT_E, DIAG_NE, DIAG_NW, DIAG_SE, DIAG_SW);
         if (BUILDING.get() != null)
             builder.add(OPEN);
+        if (Boolean.TRUE.equals(BUILDING_HALF.get()))
+            builder.add(HALF);
     }
 
     // --- Shapes -------------------------------------------------------------
@@ -166,6 +238,9 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
 
     private VoxelShape fallbackShape(BlockState state) {
         CabinetKind cabinet = cabinet();
+        // the game keeps this one for the state, as a whole console keeps its 2 px slab: a flat one in its half
+        if (cabinet == null && half)
+            return ConsoleShapes.collision(state, fitShape(state, ConsoleShape.FLAT));
         return cabinet == null ? FALLBACK_SHAPE : ConsoleShapes.collision(state, cabinet.shape());
     }
 
@@ -174,7 +249,14 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         BlockState state = super.getStateForPlacement(context);
-        return state == null ? null : withConnections(state, context.getLevel(), context.getClickedPos());
+        if (state == null)
+            return null;
+        // a half panel on a wall takes the half of the block the player aimed at
+        if (half && state.getValue(FACE) == AttachFace.WALL) {
+            double y = context.getClickLocation().y - context.getClickedPos().getY();
+            state = state.setValue(HALF, y >= 0.5 ? Half.TOP : Half.BOTTOM);
+        }
+        return withConnections(state, context.getLevel(), context.getClickedPos());
     }
 
     /**
@@ -271,6 +353,9 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         ConsoleShape shape = shapeAt(level, pos, state);
         if (mz != 0 && !shape.isFlat())
             return false;
+        // a half panel's front or back edge meets nothing: the other half of the block is empty
+        if (mz != 0 && shape.isPartial())
+            return false;
         return shape.equals(shapeAt(level, other, neighbor)) && casingAt(level, pos) == casingAt(level, other)
                 && materialAt(level, pos) == materialAt(level, other);
     }
@@ -336,7 +421,7 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
             return cabinet.shape();
         if (level.getBlockEntity(pos) instanceof PanelBlockEntity panel)
             return panel.shape();
-        return ConsoleShape.defaultFor(state.getValue(FACE));
+        return defaultShape(state);
     }
 
     /** The index in {@link #EDGES} of the edge a step along model x or z crosses. */

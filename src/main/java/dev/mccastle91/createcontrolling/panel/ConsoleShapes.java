@@ -75,15 +75,17 @@ public final class ConsoleShapes {
     private static AABB[] bodyBoxes(ConsoleShape shape) {
         double far = shape.farHeight() * PX;
         double near = shape.nearHeight() * PX;
+        // a half panel's body covers only part of the block along z
+        double start = shape.zStart(), end = shape.zEnd();
         if (shape.isFlat())
-            return new AABB[] { new AABB(0, 0, 0, 1, near, 1) };
+            return new AABB[] { new AABB(0, 0, start, 1, near, end) };
         AABB[] boxes = new AABB[SLICES];
         for (int i = 0; i < SLICES; i++) {
-            double z0 = i / (double) SLICES;
-            double z1 = (i + 1) / (double) SLICES;
-            // height runs linearly from the far edge (z=0) to the near edge (z=1); a slice's top is its high end
-            double top = Math.max(far + (near - far) * z0, far + (near - far) * z1);
-            boxes[i] = new AABB(0, 0, z0, 1, Math.max(PX, top), z1);
+            double t0 = i / (double) SLICES;
+            double t1 = (i + 1) / (double) SLICES;
+            // height runs linearly from the far edge to the near edge; a slice's top is its high end
+            double top = Math.max(far + (near - far) * t0, far + (near - far) * t1);
+            boxes[i] = new AABB(0, 0, start + (end - start) * t0, 1, Math.max(PX, top), start + (end - start) * t1);
         }
         return boxes;
     }

@@ -20,6 +20,8 @@ import dev.mccastle91.createcontrolling.compat.drivebysable.DriveBySableCompat;
 import dev.mccastle91.createcontrolling.item.PanelBlueprintItem;
 import dev.mccastle91.createcontrolling.panel.CCTypes;
 import dev.mccastle91.createcontrolling.panel.CabinetKind;
+import dev.mccastle91.createcontrolling.panel.ConsoleShape;
+import dev.mccastle91.createcontrolling.panel.PanelBlock;
 import dev.mccastle91.createcontrolling.panel.CreatePanelBlockEntity;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -85,6 +87,29 @@ public final class CCContent {
     /** A console that takes the look of a block applied to it; everything else is the same console. */
     public static final BlockEntry<CopycatConsoleBlock> COPYCAT_CONTROL_PANEL = REGISTRATE
             .block("copycat_control_panel", CCContent::copycatConsoleBlock)
+            .properties(p -> p.mapColor(MapColor.GLOW_LICHEN)
+                    .strength(1.5f)
+                    .sound(SoundType.NETHERITE_BLOCK)
+                    .noOcclusion())
+            .simpleItem()
+            .register();
+
+    /**
+     * A console half a block deep, like a vertical slab (see {@link ConsoleShape#depth()}):
+     * a face 16 px wide and 8 px down, in the half of its block away from the player,
+     * or on a wall the top or bottom half.
+     */
+    public static final BlockEntry<WrenchablePanelBlock> HALF_CONTROL_PANEL = REGISTRATE
+            .block("half_control_panel", p -> consoleBlock(PanelBlock.asHalfPanel(p), null))
+            .properties(p -> p.mapColor(MapColor.STONE)
+                    .strength(1.5f)
+                    .sound(SoundType.NETHERITE_BLOCK)
+                    .noOcclusion())
+            .simpleItem()
+            .register();
+
+    public static final BlockEntry<CopycatConsoleBlock> COPYCAT_HALF_CONTROL_PANEL = REGISTRATE
+            .block("copycat_half_control_panel", p -> copycatConsoleBlock(PanelBlock.asHalfPanel(p), null))
             .properties(p -> p.mapColor(MapColor.GLOW_LICHEN)
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
@@ -163,7 +188,7 @@ public final class CCContent {
     public static final BlockEntityEntry<CreatePanelBlockEntity> CONTROL_PANEL_ENTITY = REGISTRATE
             .blockEntity("control_panel", CreatePanelBlockEntity::new)
             .validBlocks(CONTROL_PANEL, COPYCAT_CONTROL_PANEL, SURFACE_CABINET, EMBEDDED_CABINET,
-                    COPYCAT_SURFACE_CABINET, COPYCAT_EMBEDDED_CABINET)
+                    COPYCAT_SURFACE_CABINET, COPYCAT_EMBEDDED_CABINET, HALF_CONTROL_PANEL, COPYCAT_HALF_CONTROL_PANEL)
             .register();
 
     public static final Supplier<ConsoleDisplayTarget> CONSOLE_DISPLAY_TARGET = REGISTRATE
@@ -183,7 +208,8 @@ public final class CCContent {
     /** Every block that is a console, cabinets included. */
     public static java.util.List<dev.mccastle91.createcontrolling.panel.PanelBlock> consoles() {
         return java.util.List.of(CONTROL_PANEL.get(), COPYCAT_CONTROL_PANEL.get(), SURFACE_CABINET.get(),
-                EMBEDDED_CABINET.get(), COPYCAT_SURFACE_CABINET.get(), COPYCAT_EMBEDDED_CABINET.get());
+                EMBEDDED_CABINET.get(), COPYCAT_SURFACE_CABINET.get(), COPYCAT_EMBEDDED_CABINET.get(),
+                HALF_CONTROL_PANEL.get(), COPYCAT_HALF_CONTROL_PANEL.get());
     }
 
     /** Trigger registration (class init) and hand common code its type holders. */

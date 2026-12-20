@@ -1195,6 +1195,11 @@ public class PanelDesignerScreen extends Screen {
         carried = ItemStack.EMPTY;
     }
 
+    /** The face's height on screen: the whole canvas, or its top half on a half panel. */
+    private static int faceHeight(@org.jetbrains.annotations.Nullable PanelLayout layout) {
+        return layout == null ? CANVAS : Math.round(layout.faceDepth() * SCALE);
+    }
+
     private float faceX(double mouseX) {
         return (float) ((mouseX - canvasX) / SCALE);
     }
@@ -1232,7 +1237,7 @@ public class PanelDesignerScreen extends Screen {
             }
         }
 
-        if (button == 0 && mouseX >= canvasX && mouseX < canvasX + CANVAS && mouseY >= canvasY && mouseY < canvasY + CANVAS) {
+        if (button == 0 && mouseX >= canvasX && mouseX < canvasX + CANVAS && mouseY >= canvasY && mouseY < canvasY + faceHeight(layout())) {
             PanelLayout layout = layout();
             float fx = faceX(mouseX), fy = faceY(mouseY);
             PanelElement hit = layout == null ? null : layout.elementAt(fx, fy).orElse(null);
@@ -1261,7 +1266,7 @@ public class PanelDesignerScreen extends Screen {
             PanelElement element = layout == null ? null : layout.elementById(draggingId).orElse(null);
             if (element != null) {
                 previewX = element.clampX(snap(faceX(mouseX) - dragOffsetX));
-                previewY = element.clampY(snap(faceY(mouseY) - dragOffsetY));
+                previewY = layout.clampY(element, snap(faceY(mouseY) - dragOffsetY));
                 dragMoved = true;
                 return true;
             }
@@ -1545,9 +1550,12 @@ public class PanelDesignerScreen extends Screen {
      * paper, a shade lighter where parts can go.
      */
     private void renderFace(GuiGraphics graphics, PanelBlockEntity panel, PanelLayout layout) {
-        frame(graphics, canvasX - 1, canvasY - 1, canvasX + CANVAS + 1, canvasY + CANVAS + 1, StyleColor.FACE_BORDER.argb());
+        // a half panel's face is half as far down: the window keeps its size and the face takes its top
+        int faceHeight = faceHeight(layout);
+        frame(graphics, canvasX - 1, canvasY - 1, canvasX + CANVAS + 1, canvasY + faceHeight + 1, StyleColor.FACE_BORDER.argb());
+        graphics.enableScissor(canvasX, canvasY, canvasX + CANVAS, canvasY + faceHeight);
         if (panel == null) {
-            graphics.fill(canvasX, canvasY, canvasX + CANVAS, canvasY + CANVAS, StyleColor.BLUEPRINT_FRAME.argb());
+            graphics.fill(canvasX, canvasY, canvasX + CANVAS, canvasY + faceHeight, StyleColor.BLUEPRINT_FRAME.argb());
         } else if (panel.material() == null) {
             graphics.blit(canvasX, canvasY, 0, CANVAS, CANVAS, ComponentPainter.sprite(panel.casing().texture()));
         } else {
@@ -1562,8 +1570,9 @@ public class PanelDesignerScreen extends Screen {
                 graphics.blit(canvasX, canvasY, 0, CANVAS, CANVAS, layer.sprite(), r, g, b, 1f);
             }
         }
+        graphics.disableScissor();
         int inner = (int) (PanelElement.AREA_MIN * SCALE);
-        int x0 = canvasX + inner, y0 = canvasY + inner, x1 = canvasX + CANVAS - inner, y1 = canvasY + CANVAS - inner;
+        int x0 = canvasX + inner, y0 = canvasY + inner, x1 = canvasX + CANVAS - inner, y1 = canvasY + faceHeight - inner;
         if (panel == null) {
             graphics.fill(x0, y0, x1, y1, StyleColor.BLUEPRINT_PAPER.argb());
         } else {
@@ -1575,10 +1584,12 @@ public class PanelDesignerScreen extends Screen {
             graphics.fill(x0, y0, x1, y0 + 1, StyleColor.FACE_SHADOW.argb());
             graphics.fill(x0, y0, x0 + 1, y1, StyleColor.FACE_SHADOW.argb());
         }
+        int rows = Math.round(layout == null ? PanelElement.FACE_SIZE : layout.faceDepth());
         for (int i = 2; i < 15; i++) {
             int line = (i % 4 == 0 ? StyleColor.GRID_MAJOR : StyleColor.GRID_MINOR).argb();
             graphics.fill(canvasX + i * SCALE, y0, canvasX + i * SCALE + 1, y1, line);
-            graphics.fill(x0, canvasY + i * SCALE, x1, canvasY + i * SCALE + 1, line);
+            if (i < rows - 1)
+                graphics.fill(x0, canvasY + i * SCALE, x1, canvasY + i * SCALE + 1, line);
         }
 
         for (PanelElement e : layout.elements()) {
@@ -2086,10 +2097,16 @@ public class PanelDesignerScreen extends Screen {
             return panel == null ? 0f : panel.shape().angle();
         }
 
+        /** The highest the front may go at {@code angle}: a half panel's slope rises over its own depth. */
+        private float maxFront(float angle) {
+            PanelBlockEntity panel = panel();
+            return ConsoleShape.maxFront(angle, panel == null ? ConsoleShape.BLOCK_PX : panel.shape().depth());
+        }
+
         float front() {
             float angle = consoleAngle();
             return Mth.clamp(snap((float) (value * ConsoleShape.BLOCK_PX)),
-                    ConsoleShape.minFront(angle), ConsoleShape.maxFront(angle));
+                    ConsoleShape.minFront(angle), maxFront(angle));
         }
 
         void sync(float front) {
@@ -2117,10 +2134,10 @@ public class PanelDesignerScreen extends Screen {
                 graphics.fill(notch, top + 1, notch + 1, top + 7, StyleColor.SLIDER_NOTCH.argb());
             }
             float angle = consoleAngle();
-            int lowest = trackX(ConsoleShape.minFront(angle)), highest = trackX(ConsoleShape.maxFront(angle));
+            int lowest = trackX(ConsoleShape.minFront(angle)), highest = trackX(maxFront(angle));
             if (ConsoleShape.minFront(angle) > 0)
                 ConsoleGui.sliderBlocked(graphics, theme, x0 + 1, top, lowest - x0 - 1);
-            if (ConsoleShape.maxFront(angle) < ConsoleShape.BLOCK_PX)
+            if (maxFront(angle) < ConsoleShape.BLOCK_PX)
                 ConsoleGui.sliderBlocked(graphics, theme, highest + 1, top, x1 - 1 - highest - 1);
             Component text = getMessage();
             int cursorWidth = font.width(text) + 10;
@@ -2136,7 +2153,7 @@ public class PanelDesignerScreen extends Screen {
             // so the arrow keys' small steps still add up to the next half pixel
             float angle = consoleAngle();
             value = Mth.clamp(value, ConsoleShape.minFront(angle) / ConsoleShape.BLOCK_PX,
-                    ConsoleShape.maxFront(angle) / ConsoleShape.BLOCK_PX);
+                    maxFront(angle) / ConsoleShape.BLOCK_PX);
             if (front == sentFront)
                 return;
             sentFront = front;

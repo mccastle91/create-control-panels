@@ -40,7 +40,7 @@ public class WrenchablePanelBlock extends PanelBlock implements IWrenchable {
     //? if >=1.21 {
     @Override
     protected com.mojang.serialization.MapCodec<? extends PanelBlock> codec() {
-        return simpleCodec(properties -> new WrenchablePanelBlock(properties, cabinet()));
+        return simpleCodec(properties -> new WrenchablePanelBlock(halfPanel() ? asHalfPanel(properties) : properties, cabinet()));
     }
     //?}
 
@@ -57,7 +57,7 @@ public class WrenchablePanelBlock extends PanelBlock implements IWrenchable {
     @Override
     public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         if (level instanceof ContraptionWorld)
-            return ConsoleShapes.collision(state, ConsoleShape.defaultFor(state.getValue(FACE)));
+            return ConsoleShapes.collision(state, PanelBlock.defaultShape(state));
         return super.getCollisionShape(state, level, pos, context);
     }
 
