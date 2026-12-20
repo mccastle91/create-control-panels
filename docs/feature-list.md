@@ -4,6 +4,18 @@ Updated 2026-12-06 (GitHub issues #1–#14 triaged; see "From the GitHub issues"
 
 Where a request is filed under "Planned" or "Add-on", that follows what the author already answered in public. Everything under "Requested, not decided" is waiting for a decision.
 
+## 0.3.1: comments round (2026-12-20, branch `claude/project-thread-cehdqz`, not merged, nothing seen in-game)
+
+From YouTube, Discord and CurseForge comments the author passed on; the build order is the author's.
+
+| Feature | Source | Notes |
+|---|---|---|
+| Hold-drag on a knob or slider no longer kicks a player out of Create Aeronautics' Linked Typewriter (NeoForge) | YouTube (g1aizamai) | The drag now runs without a screen; the `analogPopup` dial window and 1.20.1 still open one. |
+| Bar meters fill from either end, apart from Invert | Comment (Miko-chan) | "Fill from" button in the designer. |
+| Half Control Console, normal and copycat: half a block deep, 16 x 8 px face, up to 45° | Author | On walls the half clicked. Joins side by side only. Recipe (1 console to 2) is Claude's. |
+| Face painting: half-pixel cells in the 16 dyes, eraser, clear; under the parts, never clicked | Discord (oopu) | Grid and colours chosen by the author. Copied by blueprints. |
+| Corner consoles | Comments | **Waiting** for a design pass after the half console (the author wants them to make sense, not be "funky"). |
+
 ## 0.3.0: cabinets, locks and keys (in progress, branch `cabinets`)
 
 The author moved security into the main mod (2026-11-29): "having a separate panel type made it fit". Decisions are the author's unless marked.

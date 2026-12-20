@@ -80,7 +80,7 @@ public class PanelBlueprintItem extends Item {
         PanelLayout layout = design(stack, registries);
         boolean changed;
         if (PanelEditOps.OP_CLEAR.equals(op.getString(PanelEditOps.KEY_OP))) {
-            changed = !layout.isEmpty();
+            changed = !layout.isBlank();
             layout = new PanelLayout();
         } else {
             changed = PanelEditOps.applyToLayout(layout, op, registries, CostPayer.FREE);
@@ -124,9 +124,9 @@ public class PanelBlueprintItem extends Item {
         HolderLookup.Provider registries = level.registryAccess();
         PanelLayout design = design(stack, registries);
 
-        // an empty blueprint copies; one that holds parts never does
-        if (design.isEmpty()) {
-            if (panel.getLayout().isEmpty()) {
+        // an empty blueprint copies; one that holds parts or paint never does
+        if (design.isBlank()) {
+            if (panel.getLayout().isBlank()) {
                 message(player, "blueprint_nothing_to_copy");
                 return;
             }

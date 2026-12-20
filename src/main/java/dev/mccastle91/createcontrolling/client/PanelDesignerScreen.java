@@ -11,6 +11,7 @@ import dev.mccastle91.createcontrolling.panel.ConsoleCasing;
 import dev.mccastle91.createcontrolling.panel.ConsoleShape;
 import dev.mccastle91.createcontrolling.panel.MaterialList;
 import dev.mccastle91.createcontrolling.panel.PanelBlockEntity;
+import dev.mccastle91.createcontrolling.panel.FacePaint;
 import dev.mccastle91.createcontrolling.panel.PanelEditOps;
 import dev.mccastle91.createcontrolling.panel.PanelLayout;
 import dev.mccastle91.createcontrolling.panel.element.AnalogElement;
@@ -200,6 +201,30 @@ public class PanelDesignerScreen extends Screen {
     /** On a copycat console: hands the copied block back. Null on any other console. */
     private Button clearMaterialButton;
 
+    // --- Paint mode: the face's drawing (see FacePaint) ----------------------------
+    /** Whether the canvas paints instead of selecting and moving parts. */
+    private boolean painting;
+    /** The brush: a dye, or null for the eraser. */
+    @org.jetbrains.annotations.Nullable
+    private DyeColor brush = DyeColor.BLACK;
+    /** With nothing selected it starts paint mode; while painting it ends it. */
+    private ThemedButton paintButton;
+    private ThemedButton eraserButton;
+    private final List<Button> paintOnly = new ArrayList<>();
+    private int paintSwatchY;
+    /** The stroke being drawn: cells ({@code y * CELLS + x}) and whether it rubs out. */
+    private final java.util.LinkedHashSet<Integer> stroke = new java.util.LinkedHashSet<>();
+    private boolean strokeErases;
+    private int strokeLastX = -1, strokeLastY = -1;
+    /**
+     * Strokes sent but perhaps not yet back from the server: drawn over the
+     * face until then so the paint doesn't blink off on release.
+     */
+    private final List<SentStroke> sentStrokes = new ArrayList<>();
+
+    private record SentStroke(java.util.Set<Integer> cells, @org.jetbrains.annotations.Nullable DyeColor color, int[] ticksLeft) {
+    }
+
     /** Room for the text between a row's - and + buttons. */
     private static final int STEPPER_ROOM = COLUMN - 2 - 2 * 16;
 
@@ -259,6 +284,7 @@ public class PanelDesignerScreen extends Screen {
         refreshCosts();
         if (partNameHold > 0)
             partNameHold--;
+        sentStrokes.removeIf(sent -> --sent.ticksLeft()[0] <= 0);
     }
 
     private PanelBlockEntity panel() {
@@ -315,6 +341,7 @@ public class PanelDesignerScreen extends Screen {
         stripOnly.clear();
         segmentOnly.clear();
         nameOnly.clear();
+        paintOnly.clear();
 
         // the console is shown beside the window, which moves over to make room for it
         previewShown = !onBlueprint() && dev.mccastle91.createcontrolling.config.CCConfig.designerPreview
@@ -481,6 +508,16 @@ public class PanelDesignerScreen extends Screen {
         glowButton = button(Component.empty(), b -> toggleGlow(), sideX + 60, y + 64, 58)
                 .tooltip(Component.translatable("gui.create_controlling.glow.tooltip"));
         labelOnly.add(glowButton);
+
+        // Paint: with nothing selected, the column's last row starts it; while painting the same button ends it
+        paintButton = button(Component.empty(), b -> setPainting(!painting), sideX, y + 80, COLUMN - 2);
+        paintSwatchY = infoY + 14;
+        int toolX = sideX + 4 * SWATCH_STEP + 4, toolWidth = COLUMN - 2 - (toolX - sideX);
+        eraserButton = button(Component.translatable("gui.create_controlling.paint.eraser"), b -> brush = null,
+                toolX, paintSwatchY, toolWidth).tooltip(Component.translatable("gui.create_controlling.paint.eraser.tooltip"));
+        paintOnly.add(eraserButton);
+        paintOnly.add(button(Component.translatable("gui.create_controlling.paint.clear"), b -> send(op(PanelEditOps.OP_CLEAR_PAINT)),
+                toolX, paintSwatchY + 18, toolWidth).tooltip(Component.translatable("gui.create_controlling.paint.clear.tooltip")));
 
         // the last row of the column: the selected part's own name
         partNameY = y + 80;
@@ -1237,6 +1274,16 @@ public class PanelDesignerScreen extends Screen {
             }
         }
 
+        if (painting && swatchClicked(mouseX, mouseY))
+            return true;
+        if (painting && (button == 0 || button == 1) && overFace(mouseX, mouseY)) {
+            // a right-click always rubs out, whatever the brush
+            strokeErases = button == 1 || brush == null;
+            stroke.clear();
+            strokeLastX = strokeLastY = -1;
+            strokeTo(mouseX, mouseY);
+            return true;
+        }
         if (button == 0 && mouseX >= canvasX && mouseX < canvasX + CANVAS && mouseY >= canvasY && mouseY < canvasY + faceHeight(layout())) {
             PanelLayout layout = layout();
             float fx = faceX(mouseX), fy = faceY(mouseY);
@@ -1261,6 +1308,10 @@ public class PanelDesignerScreen extends Screen {
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (choosing || colorTarget != null)
             return true; // a carried item just follows the mouse; the picker takes no drags
+        if (painting && strokeLastX >= 0) {
+            strokeTo(mouseX, mouseY);
+            return true;
+        }
         if (button == 0 && draggingId != null) {
             PanelLayout layout = layout();
             PanelElement element = layout == null ? null : layout.elementById(draggingId).orElse(null);
@@ -1282,6 +1333,10 @@ public class PanelDesignerScreen extends Screen {
             if (button == 0 && slot >= 0 && !carried.isEmpty() && slotTakes(selected(), slot, carried))
                 sendFrequency(slot, carried);
             carried = ItemStack.EMPTY;
+            return true;
+        }
+        if (painting && strokeLastX >= 0) {
+            sendStroke();
             return true;
         }
         if (button == 0 && draggingId != null) {
@@ -1441,6 +1496,7 @@ public class PanelDesignerScreen extends Screen {
             return;
 
         renderFace(graphics, panel, layout);
+        renderBrush(graphics, layout, mouseX, mouseY);
 
         // Front height: its caption, then its slider, in the footer; the back follows from the angle
         if (panel != null)
@@ -1481,6 +1537,8 @@ public class PanelDesignerScreen extends Screen {
                 for (int row = 0; row < readout.rows(); row++)
                     ConsoleGui.centeredFitted(graphics, font, rowLabel(readout, row), sideX + (COLUMN - 2) / 2,
                             lineRowY + row * 16 + 3, STEPPER_ROOM, StyleColor.TEXT.argb());
+        } else if (painting) {
+            renderPaintTools(graphics, theme, mouseX, mouseY);
         } else if (onBlueprint()) {
             renderMaterials(graphics, layout, theme);
         } else {
@@ -1526,6 +1584,11 @@ public class PanelDesignerScreen extends Screen {
             return;
         }
         for (Component line : MaterialList.lines(total, minecraft == null ? null : minecraft.player)) {
+            // the column's last row is the paint button
+            if (y + 9 > partNameY - 2) {
+                graphics.drawString(font, "...", sideX, y, StyleColor.TEXT_DIM.argb());
+                break;
+            }
             drawFitted(graphics, line, sideX, y, COLUMN - 2);
             y += 9;
         }
@@ -1549,6 +1612,128 @@ public class PanelDesignerScreen extends Screen {
      * A blueprint has no console ({@code panel} is null): its face is drafting
      * paper, a shade lighter where parts can go.
      */
+    // --- Paint ------------------------------------------------------------------
+
+    private void setPainting(boolean on) {
+        painting = on;
+        selectedId = null;
+        draggingId = null;
+        dragMoved = false;
+        stroke.clear();
+        strokeLastX = strokeLastY = -1;
+        colorTarget = null;
+    }
+
+    private boolean overFace(double mouseX, double mouseY) {
+        return mouseX >= canvasX && mouseX < canvasX + CANVAS && mouseY >= canvasY && mouseY < canvasY + faceHeight(layout());
+    }
+
+    /** The paint cell under the mouse, as {x, y}: may lie outside the paintable area. */
+    private int[] paintCell(double mouseX, double mouseY) {
+        return new int[] { (int) Math.floor(faceX(mouseX) * FacePaint.PER_PX), (int) Math.floor(faceY(mouseY) * FacePaint.PER_PX) };
+    }
+
+    /** Adds the cells from the stroke's last point to the mouse, so a quick drag leaves no gaps. */
+    private void strokeTo(double mouseX, double mouseY) {
+        PanelLayout layout = layout();
+        if (layout == null)
+            return;
+        int[] cell = paintCell(mouseX, mouseY);
+        int fromX = strokeLastX < 0 ? cell[0] : strokeLastX, fromY = strokeLastY < 0 ? cell[1] : strokeLastY;
+        int steps = Math.max(Math.abs(cell[0] - fromX), Math.abs(cell[1] - fromY));
+        for (int i = 0; i <= steps; i++) {
+            int x = steps == 0 ? cell[0] : Math.round(fromX + (cell[0] - fromX) * (i / (float) steps));
+            int y = steps == 0 ? cell[1] : Math.round(fromY + (cell[1] - fromY) * (i / (float) steps));
+            if (FacePaint.paintable(x, y, layout.faceDepth()))
+                stroke.add(y * FacePaint.CELLS + x);
+        }
+        strokeLastX = cell[0];
+        strokeLastY = cell[1];
+    }
+
+    private void sendStroke() {
+        if (!stroke.isEmpty()) {
+            CompoundTag tag = new CompoundTag();
+            tag.putString(PanelEditOps.KEY_OP, PanelEditOps.OP_PAINT);
+            DyeColor color = strokeErases ? null : brush;
+            tag.putInt("Color", color == null ? -1 : color.getId());
+            tag.putIntArray("Cells", stroke.stream().mapToInt(Integer::intValue).toArray());
+            send(tag);
+            sentStrokes.add(new SentStroke(new java.util.HashSet<>(stroke), color, new int[] { 10 }));
+        }
+        stroke.clear();
+        strokeLastX = strokeLastY = -1;
+    }
+
+    private int paintSwatchX(DyeColor dye) {
+        return sideX + (dye.getId() % 4) * SWATCH_STEP;
+    }
+
+    private int paintSwatchY(DyeColor dye) {
+        return paintSwatchY + (dye.getId() / 4) * SWATCH_STEP;
+    }
+
+    private boolean swatchClicked(double mouseX, double mouseY) {
+        for (DyeColor dye : DyeColor.values()) {
+            int x = paintSwatchX(dye), y = paintSwatchY(dye);
+            if (mouseX >= x && mouseX < x + SWATCH && mouseY >= y && mouseY < y + SWATCH) {
+                brush = dye;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The paint column: the dyes as swatches, the brush ringed, and how to use it. */
+    private void renderPaintTools(GuiGraphics graphics, CasingTheme theme, int mouseX, int mouseY) {
+        graphics.drawString(font, Component.translatable("gui.create_controlling.paint"), sideX, infoY + 3, theme.accent);
+        for (DyeColor dye : DyeColor.values()) {
+            int x = paintSwatchX(dye), y = paintSwatchY(dye);
+            boolean hovered = mouseX >= x && mouseX < x + SWATCH && mouseY >= y && mouseY < y + SWATCH;
+            ConsoleGui.slot(graphics, theme, x, y, SWATCH);
+            if (dye == brush || hovered)
+                graphics.fill(x, y, x + SWATCH, y + SWATCH, StyleColor.SWATCH_RING.argb());
+            graphics.fill(x + 1, y + 1, x + SWATCH - 1, y + SWATCH - 1, 0xFF000000 | McCompat.dyeRgb(dye));
+            if (dye == brush)
+                frame(graphics, x + 1, y + 1, x + SWATCH - 1, y + SWATCH - 1, StyleColor.SWATCH_CURRENT.argb());
+        }
+        int hintY = paintSwatchY + 4 * SWATCH_STEP + 2;
+        graphics.drawWordWrap(font, Component.translatable("gui.create_controlling.paint.hint"),
+                sideX, hintY, COLUMN - 2, StyleColor.TEXT_HINT.argb());
+    }
+
+    /**
+     * The face's paint on the canvas, as the strokes not yet back from the
+     * server and the one being drawn will leave it.
+     */
+    private void renderPaint(GuiGraphics graphics, PanelLayout layout) {
+        FacePaint paint = layout.paint();
+        if (paint.isEmpty() && sentStrokes.isEmpty() && stroke.isEmpty())
+            return;
+        java.util.Map<Integer, java.util.Optional<DyeColor>> pending = new java.util.HashMap<>();
+        for (SentStroke sent : sentStrokes)
+            for (int at : sent.cells())
+                pending.put(at, java.util.Optional.ofNullable(sent.color()));
+        java.util.Optional<DyeColor> live = java.util.Optional.ofNullable(strokeErases ? null : brush);
+        for (int at : stroke)
+            pending.put(at, live);
+        int cell = SCALE / FacePaint.PER_PX;
+        for (int y = 0; y < FacePaint.CELLS; y++)
+            for (int x = 0; x < FacePaint.CELLS; x++) {
+                if (!FacePaint.paintable(x, y, layout.faceDepth()))
+                    continue;
+                java.util.Optional<DyeColor> over = pending.get(y * FacePaint.CELLS + x);
+                DyeColor color = over != null ? over.orElse(null) : paint.get(x, y);
+                if (color != null)
+                    fillCell(graphics, x, y, cell, 0xFF000000 | McCompat.dyeRgb(color));
+            }
+    }
+
+    private void fillCell(GuiGraphics graphics, int x, int y, int cell, int argb) {
+        int sx = canvasX + x * cell, sy = canvasY + y * cell;
+        graphics.fill(sx, sy, sx + cell, sy + cell, argb);
+    }
+
     private void renderFace(GuiGraphics graphics, PanelBlockEntity panel, PanelLayout layout) {
         // a half panel's face is half as far down: the window keeps its size and the face takes its top
         int faceHeight = faceHeight(layout);
@@ -1584,6 +1769,8 @@ public class PanelDesignerScreen extends Screen {
             graphics.fill(x0, y0, x1, y0 + 1, StyleColor.FACE_SHADOW.argb());
             graphics.fill(x0, y0, x0 + 1, y1, StyleColor.FACE_SHADOW.argb());
         }
+        // the paint lies on the plate, under the grid and the parts
+        renderPaint(graphics, layout);
         int rows = Math.round(layout == null ? PanelElement.FACE_SIZE : layout.faceDepth());
         for (int i = 2; i < 15; i++) {
             int line = (i % 4 == 0 ? StyleColor.GRID_MAJOR : StyleColor.GRID_MINOR).argb();
@@ -1597,6 +1784,11 @@ public class PanelDesignerScreen extends Screen {
             int ey0 = canvasY + Math.round(e.y() * SCALE);
             int ex1 = canvasX + Math.round((e.x() + e.width()) * SCALE);
             int ey1 = canvasY + Math.round((e.y() + e.depth()) * SCALE);
+            if (painting) {
+                // while painting the parts are only outlines, so the paint under them shows
+                frame(graphics, ex0, ey0, ex1, ey1, (e instanceof LabelElement ? StyleColor.LABEL_OUTLINE : StyleColor.PART_OUTLINE).argb());
+                continue;
+            }
             if (e instanceof LabelElement label) {
                 frame(graphics, ex0, ey0, ex1, ey1, StyleColor.LABEL_OUTLINE.argb());
                 drawLabel(graphics, label, ex0, ey0, ex1, ey1);
@@ -1621,6 +1813,18 @@ public class PanelDesignerScreen extends Screen {
                         (valid ? StyleColor.DRAG_VALID : StyleColor.DRAG_INVALID).argb());
             }
         }
+    }
+
+    /** While painting: the cell the brush is over, ringed. */
+    private void renderBrush(GuiGraphics graphics, PanelLayout layout, int mouseX, int mouseY) {
+        if (!painting || !overFace(mouseX, mouseY))
+            return;
+        int[] at = paintCell(mouseX, mouseY);
+        if (!FacePaint.paintable(at[0], at[1], layout.faceDepth()))
+            return;
+        int cell = SCALE / FacePaint.PER_PX;
+        int sx = canvasX + at[0] * cell, sy = canvasY + at[1] * cell;
+        frame(graphics, sx - 1, sy - 1, sx + cell + 1, sy + cell + 1, StyleColor.SELECTION.argb());
     }
 
     /** Text drawn at its normal size if it fits {@code maxWidth}, else squeezed to it. */
@@ -1773,13 +1977,21 @@ public class PanelDesignerScreen extends Screen {
         stripOnly.forEach(w -> w.visible = element instanceof NixieStripElement);
         if (labelTextBox != null)
             labelTextBox.visible = isLabel;
-        nameOnly.forEach(w -> w.visible = element == null);
+        nameOnly.forEach(w -> w.visible = element == null && !painting);
+        paintOnly.forEach(w -> w.visible = painting);
+        if (eraserButton != null)
+            eraserButton.setGreen(brush == null);
+        if (paintButton != null) {
+            paintButton.visible = element == null;
+            paintButton.setMessage(Component.translatable(painting ? "gui.create_controlling.paint.done" : "gui.create_controlling.paint.start"));
+            paintButton.setGreen(painting);
+        }
         if (clearMaterialButton != null)
             clearMaterialButton.active = panel != null && panel.material() != null;
         if (clearButton != null)
-            clearButton.active = !blueprintLayout.isEmpty();
+            clearButton.active = !blueprintLayout.isBlank();
         if (nameBox != null)
-            nameBox.visible = element == null;
+            nameBox.visible = element == null && !painting;
         if (wrapButton != null && element instanceof LabelElement label) {
             wrapButton.setMessage(Component.translatable(label.wraps()
                     ? "gui.create_controlling.wrap.on" : "gui.create_controlling.wrap.off"));

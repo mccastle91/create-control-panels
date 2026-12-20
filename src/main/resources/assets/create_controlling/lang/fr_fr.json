@@ -273,5 +273,13 @@
   "gui.create_controlling.knife_handle.up": "Poignée : haut",
   "gui.create_controlling.knife_handle.down": "Poignée : bas",
   "key.categories.create_controlling": "Create Controlling",
-  "key.create_controlling.operate_part": "Actionner un composant de console"
+  "key.create_controlling.operate_part": "Actionner un composant de console",
+  "gui.create_controlling.paint": "Peinture",
+  "gui.create_controlling.paint.start": "Peindre la face",
+  "gui.create_controlling.paint.done": "Fin de peinture",
+  "gui.create_controlling.paint.eraser": "Gomme",
+  "gui.create_controlling.paint.eraser.tooltip": "Efface la peinture. Un clic droit efface quel que soit le pinceau choisi.",
+  "gui.create_controlling.paint.clear": "Effacer",
+  "gui.create_controlling.paint.clear.tooltip": "Efface toute la peinture de cette face",
+  "gui.create_controlling.paint.hint": "Clic gauche pour peindre, clic droit pour effacer. La peinture est sous les composants et ne prend aucun clic."
 }

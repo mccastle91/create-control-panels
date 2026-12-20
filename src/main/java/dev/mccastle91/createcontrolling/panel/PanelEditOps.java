@@ -42,6 +42,15 @@ public final class PanelEditOps {
     /** The console's own name, which computers can find it by. */
     public static final String OP_SET_NAME = "set_name";
 
+    /**
+     * Paints the face: {@code Cells} (an int array of {@code y * CELLS + x},
+     * see {@link FacePaint}) in dye {@code Color}, or rubs them out if
+     * {@code Color} is -1. Free, like every designer edit but parts.
+     */
+    public static final String OP_PAINT = "paint";
+    /** Rubs out all the paint on the face. */
+    public static final String OP_CLEAR_PAINT = "clear_paint";
+
     /** A blueprint only: wipes the design it holds. */
     public static final String OP_CLEAR = "clear";
 
@@ -180,8 +189,26 @@ public final class PanelEditOps {
                         : FrequencyPair.of(current.first(), stack));
             });
             case OP_SET_OPTION -> setOption(layout, op);
+            case OP_PAINT -> paint(layout, op);
+            case OP_CLEAR_PAINT -> layout.paint().clear();
             default -> false;
         };
+    }
+
+    private static boolean paint(PanelLayout layout, CompoundTag op) {
+        int colorId = op.getInt("Color");
+        if (colorId < -1 || colorId > 15)
+            return false;
+        DyeColor color = colorId < 0 ? null : DyeColor.byId(colorId);
+        int[] cells = op.getIntArray("Cells");
+        boolean changed = false;
+        for (int i = 0; i < Math.min(cells.length, FacePaint.CELLS * FacePaint.CELLS); i++) {
+            int x = Math.floorMod(cells[i], FacePaint.CELLS), y = Math.floorDiv(cells[i], FacePaint.CELLS);
+            // a half panel's paint stays on its face
+            if (FacePaint.paintable(x, y, layout.faceDepth()))
+                changed |= layout.paint().set(x, y, color);
+        }
+        return changed;
     }
 
     private static boolean add(PanelLayout layout, CompoundTag op, CostPayer payer) {

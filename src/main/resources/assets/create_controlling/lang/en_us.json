@@ -275,5 +275,13 @@
   "gui.create_controlling.knife_handle.up": "Handle: Up",
   "gui.create_controlling.knife_handle.down": "Handle: Down",
   "key.categories.create_controlling": "Create Controlling",
-  "key.create_controlling.operate_part": "Operate Console Part"
+  "key.create_controlling.operate_part": "Operate Console Part",
+  "gui.create_controlling.paint": "Paint",
+  "gui.create_controlling.paint.start": "Paint the Face",
+  "gui.create_controlling.paint.done": "Done Painting",
+  "gui.create_controlling.paint.eraser": "Eraser",
+  "gui.create_controlling.paint.eraser.tooltip": "Rub out paint. A right-click rubs out whatever brush is picked.",
+  "gui.create_controlling.paint.clear": "Clear",
+  "gui.create_controlling.paint.clear.tooltip": "Rub out all the paint on this face",
+  "gui.create_controlling.paint.hint": "Left click paints, right click rubs out. Paint lies under the parts and takes no clicks."
 }

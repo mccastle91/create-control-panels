@@ -42,6 +42,12 @@ public class PanelLayout {
     private final List<PanelElement> elements = new ArrayList<>();
     /** How far down the design the face runs, px: 16, or 8 on a half panel. */
     private float faceDepth = ConsoleShape.BLOCK_PX;
+    /** The drawing under the parts (see {@link FacePaint}). */
+    private final FacePaint paint = new FacePaint();
+
+    public FacePaint paint() {
+        return paint;
+    }
 
     public float faceDepth() {
         return faceDepth;
@@ -90,6 +96,7 @@ public class PanelLayout {
         tag.put(TAG_ELEMENTS, list);
         if (isHalf())
             tag.putFloat(TAG_FACE_DEPTH, faceDepth);
+        paint.save(tag);
         return tag;
     }
 
@@ -101,6 +108,7 @@ public class PanelLayout {
             return layout;
         if (tag.contains(TAG_FACE_DEPTH))
             layout.setFaceDepth(tag.getFloat(TAG_FACE_DEPTH));
+        layout.paint.load(tag);
         ListTag list = tag.getList(TAG_ELEMENTS, Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag elementTag = list.getCompound(i);
@@ -204,7 +212,13 @@ public class PanelLayout {
         return elements.size();
     }
 
+    /** No parts (there may still be paint: see {@link #isBlank()}). */
     public boolean isEmpty() {
         return elements.isEmpty();
+    }
+
+    /** Nothing on the face at all: no parts and no paint. */
+    public boolean isBlank() {
+        return elements.isEmpty() && paint.isEmpty();
     }
 }

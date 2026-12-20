@@ -75,7 +75,7 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
     @Override
     public void render(T panel, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int packedLight, int packedOverlay) {
         BlockState state = panel.getBlockState();
-        if (!(state.getBlock() instanceof PanelBlock) || panel.getLayout().isEmpty())
+        if (!(state.getBlock() instanceof PanelBlock) || panel.getLayout().isBlank())
             return;
         // behind a cabinet's shut doors there is nothing to see, unless they are glazed
         if (PanelBlock.doorsClosed(state) && !panel.windowed())
@@ -94,6 +94,8 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
         PanelFaceGeometry face = PanelFaceGeometry.of(state, panel.shape());
         ComponentPainter p = new ComponentPainter(face, poseStack.last().pose(), buffers);
         Font font = Minecraft.getInstance().font;
+
+        paint(p, panel.getLayout());
 
         PartRenderContext context = null;
         for (PanelElement element : panel.getLayout().elements()) {
@@ -158,6 +160,34 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
                 // another mod's part with no renderer registered: a plain plate, so it can be seen and clicked
                 p.box(0, 0, 0, w, d, Math.max(0.25f, h), iron, 0xFFFFFFFF, light);
             p.pop();
+        }
+    }
+
+    /**
+     * The face's paint, flat on the plate under every part: runs of one
+     * colour along a row go down as one quad.
+     */
+    private void paint(ComponentPainter p, dev.mccastle91.createcontrolling.panel.PanelLayout layout) {
+        dev.mccastle91.createcontrolling.panel.FacePaint paint = layout.paint();
+        if (paint.isEmpty())
+            return;
+        int n = dev.mccastle91.createcontrolling.panel.FacePaint.CELLS;
+        float cell = dev.mccastle91.createcontrolling.panel.FacePaint.CELL_PX;
+        for (int y = 0; y < n; y++) {
+            int x = 0;
+            while (x < n) {
+                net.minecraft.world.item.DyeColor color = paint.get(x, y);
+                if (color == null || !dev.mccastle91.createcontrolling.panel.FacePaint.paintable(x, y, layout.faceDepth())) {
+                    x++;
+                    continue;
+                }
+                int end = x + 1;
+                while (end < n && paint.get(end, y) == color)
+                    end++;
+                p.plate(x * cell, y * cell, end * cell, (y + 1) * cell, LIFT * 0.5f, component,
+                        0xFF000000 | McCompat.dyeRgb(color), light);
+                x = end;
+            }
         }
     }
 
