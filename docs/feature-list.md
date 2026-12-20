@@ -1,6 +1,6 @@
 # Feature list
 
-Updated 2026-12-06 (GitHub issues #1–#14 triaged; see "From the GitHub issues" below); before that 2026-11-22, after 0.2.7. Sources: the earlier planned/parked list in CLAUDE.md, GitHub issues, and all 52 CurseForge comments. `GH #n` is an issue on mccastle91/create-control-panels; `CF` is a CurseForge comment.
+Updated 2026-12-08 (0.3.0 tagged; the author tested all of it in-game); before that 2026-12-06 (GitHub issues #1–#14 triaged; see "From the GitHub issues" below); before that 2026-11-22, after 0.2.7. Sources: the earlier planned/parked list in CLAUDE.md, GitHub issues, and all 52 CurseForge comments. `GH #n` is an issue on mccastle91/create-control-panels; `CF` is a CurseForge comment.
 
 Where a request is filed under "Planned" or "Add-on", that follows what the author already answered in public. Everything under "Requested, not decided" is waiting for a decision.
 
@@ -16,9 +16,9 @@ From YouTube, Discord and CurseForge comments the author passed on; the build or
 | Face painting: half-pixel cells in the 16 dyes, eraser, clear; under the parts, never clicked | Discord (oopu) | Grid and colours chosen by the author. Copied by blueprints. |
 | Corner consoles | Comments | **Waiting** for a design pass after the half console (the author wants them to make sense, not be "funky"). |
 
-## 0.3.0: cabinets, locks and keys (in progress, branch `cabinets`)
+## 0.3.0: cabinets, locks and keys (tagged `v0.3.0` on 2026-12-08)
 
-The author moved security into the main mod (2026-11-29): "having a separate panel type made it fit". Decisions are the author's unless marked.
+The author moved security into the main mod (2026-11-29): "having a separate panel type made it fit". Decisions are the author's unless marked. On 2026-12-08 the author reported having tested all of 0.3.0 in-game ("I tested all of it"); where a row below still says something was unseen, that is how it stood when the row was written.
 
 | Stage | Contents | State |
 |---|---|---|
@@ -41,14 +41,14 @@ The author moved security into the main mod (2026-11-29): "having a separate pan
 |---|---|---|
 | Floor Button numbers are the floors' own: 0 and negative floors, -64 to 64 | GH #14 | Create numbers a shaft from 0 at the lowest floor. Buttons from 0.2.9/0.2.10 load as one less. Floors named in letters need the floor selector. |
 | Glowing labels | GH #11 | A Glow toggle in the designer; free. |
-| Segmented displays: a two-digit Segmented Display for a signal and a Segmented Readout (2-6 digits) for a Display Link line, both colourable | Author, 2026-12-07 | Built on branch `more-parts`; unit tests cover the layout of digits. Not yet seen in-game. |
-| Label backplate (thin border, corner rivets, any dye colour) and a three-way glow: off, text, text and plate | Author, 2026-12-07 | Same branch. Old labels load with their glow as "text". Not yet seen in-game. |
-| Floor Gauge: a needle dial for elevators, lowest floor to highest, with a mark per floor | GH #18 (TheTubeTubing) | Built 2026-12-08 on branch `floor-gauge`. Works on a console riding the elevator, and on a placed console through a Display Link on one of the shaft's Elevator Contacts (the issue's follow-up comment). Game tests check both gauges at the bottom and top floor and that such a link names its shaft. Not yet seen in-game. |
-| Name tags write on readouts (Nixie Strip, Segmented Readout, Display Board rows), as on Create's own displays | Author, 2026-12-08 | A game test covers it on both versions. Placed consoles only. Not yet seen in-game. |
-| Placard: a framed plate showing an item set in the designer | Author, 2026-12-07 | Same branch. A picture only: Create's "matching item gives a pulse" is not copied. Not yet seen in-game. |
+| Segmented displays: a two-digit Segmented Display for a signal and a Segmented Readout (2-6 digits) for a Display Link line, both colourable | Author, 2026-12-07 | Built on branch `more-parts`; unit tests cover the layout of digits. Tested in-game by the author, 2026-12-08. |
+| Label backplate (thin border, corner rivets, any dye colour) and a three-way glow: off, text, text and plate | Author, 2026-12-07 | Same branch. Old labels load with their glow as "text". Tested in-game by the author, 2026-12-08. |
+| Floor Gauge: a needle dial for elevators, lowest floor to highest, with a mark per floor | GH #18 (TheTubeTubing) | Built 2026-12-08 on branch `floor-gauge`. Works on a console riding the elevator, and on a placed console through a Display Link on one of the shaft's Elevator Contacts (the issue's follow-up comment). Game tests check both gauges at the bottom and top floor and that such a link names its shaft. Tested in-game by the author, 2026-12-08: "works and looks great". |
+| Name tags write on readouts (Nixie Strip, Segmented Readout, Display Board rows), as on Create's own displays | Author, 2026-12-08 | A game test covers it on both versions. Placed consoles only. Tested in-game by the author, 2026-12-08. |
+| Placard: a framed plate showing an item set in the designer | Author, 2026-12-07 | Same branch. A picture only: Create's "matching item gives a pulse" is not copied. Tested in-game by the author, 2026-12-08. |
 | Computers: `console_changed` event, and names on components usable in place of an index | GH #15 | Built 2026-12-07 on branch `cc-names-and-events`; not tried from an in-game computer. |
 | Invert on every control, lamp and needle or bar meter | Author, 2026-12-07 | An on/off switch beside Color. Left out: both nixie parts, Display Board, Label, Actor Switch, Floor Button, Floor Readout. Branch `invert-latch-lamp-modes`, not seen in-game. |
-| Large Latching Button | Author, 2026-12-07 | 5×5, on the palette's second page. Same branch. |
+| Large Latching Button | Author, 2026-12-07 | 5×5. Same branch. |
 | Lamps: solid, pulse or blink, with a slider for the time of one cycle | Author, 2026-12-07 | Same branch. |
 | Seventeen more parts (with a T-Handle and a Bar-Handle Switch, the on/off form of the grip levers, asked for after the first look): Selector Switch, Rotary Switch (a knob with a pointer handle), Start-Stop Buttons, Rocker Switch, Knife Switch, Pull Handle, Emergency Stop, Momentary Toggle, Handwheel, Thumbwheel, T-Handle and Bar-Handle Lever, T-Handle and Bar-Handle Slider, Rotating Beacon | Author, 2026-12-07, from reference photos and a proposed list | Branch `more-parts`. Shapes are drawn from boxes by eye. The grip sliders are vertical only. After the author's first look in-game the same day: the Throttle Lever was removed as redundant, and the rotary selector, first built with a few numbered positions, became a second look for the knob. |
 | Operate Console Part key, and left click to work parts as a client option | GH pull request 16 (Cookiefolf); the user asked for a key bind or config option | Built 2026-12-07 on branch `operate-part-key` in place of the pull request's always-on server setting. Both off by default. Not tried in-game. |
@@ -151,7 +151,7 @@ Branch `blueprint-designer`. Unit tests and game tests pass on both versions; no
 - Valkyrien Skies ships (0.2.10, `runClient -Pships` on 1.20.1): the highlight on the aimed part, clicks, hold-and-drag, sneak-scroll and the clipboard, on a ship that is turned and one that is moving
 - Drive-By-Wire in-game (`runClient -Pships` on 1.20.1): picking a control with the Wire and the channel it shows, scrolling through the controls, ending a wire on a lamp and removing it again, the seventh lamp being refused, the Wire Cutter
 - Sable sub-levels: whether any offset is left after the aiming fix (the author said "much better", not perfect), and a console on a Create contraption that is itself on a sub-level
-- The Actor Switch, Floor Button and Floor Readout in-game: their look, the designer's Actors and Floor steppers, the palette's second page, a switch against real drills and doors (and train doors across carriages), a Redstone Link holding the actors off, an elevator with several named floors
+- The Actor Switch, Floor Button and Floor Readout in-game: their look, the designer's Actors and Floor steppers, a switch against real drills and doors (and train doors across carriages), a Redstone Link holding the actors off, an elevator with several named floors
 - 0.2.6 CC changes and the designer reskin on 1.20.1; reskin themes other than brass
 - Weathered Iron casing in-game; the seam-line fix on joined consoles
 - Pixel-density pass: the Actor Switch at 8×4, the Display Board texel for texel, and the tiled plate on 30° and 45° consoles (joined ones too); the designer sliders on a blueprint and on 1.20.1
