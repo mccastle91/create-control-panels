@@ -336,6 +336,8 @@ public final class PanelEditOps {
             colorable.setColor(DyeColor.byName(op.getString("Value"), colorable.color()));
         else if (element instanceof ButtonElement button && key.equals("pulse_ticks"))
             button.setPulseTicks(op.getInt("Value"));
+        else if (element instanceof BarMeterElement bar && key.equals(BarMeterElement.OPTION_REVERSED))
+            bar.setFillsReversed(op.getBoolean("Value"));
         else if (element instanceof CoveredSwitchElement guarded && key.equals("keeps_state"))
             guarded.setKeepsState(op.getBoolean("Value"));
         else if (key.equals("name"))

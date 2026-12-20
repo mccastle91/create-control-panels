@@ -520,6 +520,25 @@ class PanelEditOpsTest {
     }
 
     @Test
+    void aBarMeterFillsFromEitherEndApartFromInvert() {
+        PanelBlockEntity panel = newPanel();
+        assertTrue(apply(panel, add("bar_meter", 3, 2)));
+        BarMeterElement bar = (BarMeterElement) panel.getLayout().elements().get(0);
+        assertFalse(bar.fillsReversed(), "fills from its usual end at first");
+        assertTrue(apply(panel, option(bar, BarMeterElement.OPTION_REVERSED, tag -> tag.putBoolean("Value", true))));
+        assertTrue(bar.fillsReversed());
+        assertFalse(bar.inverted(), "filling from the other end is not inverting");
+        bar.receiveStrength(4);
+        assertEquals(4, bar.shownStrength(), "and shows the signal as it is");
+
+        PanelLayout loaded = PanelLayout.load(panel.getLayout().save(registries), registries);
+        assertTrue(((BarMeterElement) loaded.elementById(bar.id()).orElseThrow()).fillsReversed(), "saved");
+        java.util.Map<String, Object> described = new java.util.HashMap<>();
+        bar.describe(described);
+        assertEquals(true, described.get("fillReversed"), "computers see it");
+    }
+
+    @Test
     void turnedBarMetersFromOlderSavesBecomeTheVerticalPart() {
         PanelBlockEntity panel = newPanel();
         assertTrue(apply(panel, add("bar_meter", 3, 2)));

@@ -162,6 +162,8 @@ public class PanelDesignerScreen extends Screen {
     private int limitRowY;
     private final List<Button> labelOnly = new ArrayList<>();
     private final List<Button> barOnly = new ArrayList<>();
+    /** A bar meter's "Fill from" button, in {@link #barOnly}; its text follows the selected meter. */
+    private Button barFillButton;
     private final List<Button> readoutOnly = new ArrayList<>();
     private final List<Button> boardOnly = new ArrayList<>();
     private final List<Button> stripOnly = new ArrayList<>();
@@ -436,6 +438,9 @@ public class PanelDesignerScreen extends Screen {
         pulseOnly.add(button(Component.translatable("gui.create_controlling.pulse_more"), b -> adjustPulse(5), sideX + 60, y + 16, 58));
         barOnly.add(button(Component.translatable("gui.create_controlling.length_less"), b -> adjustBarLength(-1), sideX, y + 16, 58));
         barOnly.add(button(Component.translatable("gui.create_controlling.length_more"), b -> adjustBarLength(1), sideX + 60, y + 16, 58));
+        barFillButton = button(Component.empty(), b -> toggleBarFill(), sideX, y + 32, COLUMN - 2)
+                .tooltip(Component.translatable("gui.create_controlling.bar_fill.tooltip"));
+        barOnly.add(barFillButton);
 
         // Readouts: which line each row shows, between its - and + buttons, then the size
         lineRowY = y;
@@ -857,6 +862,17 @@ public class PanelDesignerScreen extends Screen {
     private void adjustPulse(int delta) {
         if (selected() instanceof ButtonElement button)
             sendOption("pulse_ticks", tag -> tag.putInt("Value", button.pulseTicks() + delta));
+    }
+
+    private void toggleBarFill() {
+        if (selected() instanceof BarMeterElement bar)
+            sendOption(BarMeterElement.OPTION_REVERSED, tag -> tag.putBoolean("Value", !bar.fillsReversed()));
+    }
+
+    /** What the fill button says: where the selected meter's bar starts. */
+    private static Component barFillLabel(BarMeterElement bar) {
+        String from = bar.isVertical() ? (bar.fillsReversed() ? "top" : "bottom") : (bar.fillsReversed() ? "right" : "left");
+        return Component.translatable("gui.create_controlling.bar_fill." + from);
     }
 
     private void adjustBarLength(float delta) {
@@ -1739,6 +1755,8 @@ public class PanelDesignerScreen extends Screen {
         }
         labelOnly.forEach(w -> w.visible = isLabel);
         barOnly.forEach(w -> w.visible = element instanceof BarMeterElement);
+        if (element instanceof BarMeterElement bar && barFillButton != null)
+            barFillButton.setMessage(barFillLabel(bar));
         readoutOnly.forEach(w -> w.visible = element instanceof ReadoutElement);
         boardOnly.forEach(w -> w.visible = element instanceof DisplayBoardElement);
         stripOnly.forEach(w -> w.visible = element instanceof NixieStripElement);

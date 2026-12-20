@@ -141,7 +141,7 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
             else if (element instanceof NeedleMeterElement meter)
                 needleMeter(p, w, d, meter.shownStrength());
             else if (element instanceof BarMeterElement meter)
-                barMeter(p, w, d, meter.isVertical(), meter.shownStrength(), color(meter));
+                barMeter(p, w, d, meter.isVertical(), meter.fillsReversed(), meter.shownStrength(), color(meter));
             else if (element instanceof NixieElement nixie)
                 nixie(p, font, element, nixie.digits());
             else if (element instanceof NixieStripElement strip)
@@ -874,18 +874,22 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
     }
 
     /** Fills left to right, or from the near edge up when vertical (like a vertical slider's 0). */
-    private void barMeter(ComponentPainter p, float w, float d, boolean vertical, int strength, int color) {
+    /** Upright bars fill from the near edge (bottom) up, or from the far edge down when reversed; flat ones left to right, or right to left. */
+    private void barMeter(ComponentPainter p, float w, float d, boolean vertical, boolean reversed, int strength, int color) {
         p.box(0, 0, 0, w, d, 0.5f, iron, 0xFFFFFFFF, light);
         p.plate(0.5f, 0.5f, w - 0.5f, d - 0.5f, 0.5f + LIFT, component, StyleColor.MARKING.argb(), light);
         if (strength <= 0)
             return;
         float z = 0.5f + 2 * LIFT;
-        if (vertical)
-            p.plate(0.5f, d - 0.5f - (d - 1) * strength / 15f, w - 0.5f, d - 0.5f, z, component, color,
-                    ComponentPainter.FULL_BRIGHT);
-        else
-            p.plate(0.5f, 0.5f, 0.5f + (w - 1) * strength / 15f, d - 0.5f, z, component, color,
-                    ComponentPainter.FULL_BRIGHT);
+        if (vertical) {
+            float fill = (d - 1) * strength / 15f;
+            float y0 = reversed ? 0.5f : d - 0.5f - fill, y1 = reversed ? 0.5f + fill : d - 0.5f;
+            p.plate(0.5f, y0, w - 0.5f, y1, z, component, color, ComponentPainter.FULL_BRIGHT);
+        } else {
+            float fill = (w - 1) * strength / 15f;
+            float x0 = reversed ? w - 0.5f - fill : 0.5f, x1 = reversed ? w - 0.5f : 0.5f + fill;
+            p.plate(x0, 0.5f, x1, d - 0.5f, z, component, color, ComponentPainter.FULL_BRIGHT);
+        }
     }
 
     private void nixie(ComponentPainter p, Font font, PanelElement element, int[] digits) {
