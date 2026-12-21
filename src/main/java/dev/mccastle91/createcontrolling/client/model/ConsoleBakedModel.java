@@ -73,7 +73,7 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
                        ConsoleMesh.Connections connections, @Nullable BlockState material,
                        @Nullable DyeColor plate, @Nullable RenderType layer, @Nullable ModelData context,
                        @Nullable CabinetKind cabinet, DoorStyle doors, boolean open, boolean windowed,
-                       boolean lock) {
+                       boolean lock, @Nullable CornerMesh.Corner corner) {
     }
 
     /**
@@ -101,16 +101,25 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
     private final CabinetKind cabinet;
     /** The shape the item shows: a new console of this block on a floor (a half panel is half deep). */
     private final ConsoleShape itemShape;
+    /** The corner the item shows, or null for a console that is not a corner. */
+    @Nullable
+    private final CornerMesh.Corner itemCorner;
 
     public ConsoleBakedModel(BakedModel original, ConsoleCasing defaultCasing, @Nullable CabinetKind cabinet) {
         this(original, defaultCasing, cabinet, cabinet != null ? cabinet.shape() : ConsoleShape.DEFAULT);
     }
 
     public ConsoleBakedModel(BakedModel original, ConsoleCasing defaultCasing, @Nullable CabinetKind cabinet, ConsoleShape itemShape) {
+        this(original, defaultCasing, cabinet, itemShape, null);
+    }
+
+    public ConsoleBakedModel(BakedModel original, ConsoleCasing defaultCasing, @Nullable CabinetKind cabinet, ConsoleShape itemShape,
+                             @Nullable CornerMesh.Corner itemCorner) {
         super(original);
         this.defaultCasing = defaultCasing;
         this.cabinet = cabinet;
         this.itemShape = itemShape;
+        this.itemCorner = itemCorner;
     }
 
     @Override
@@ -209,7 +218,8 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
         if (state == null) // item: a cabinet is shown shut
             return new Key(ConsoleOrientation.of(AttachFace.FLOOR, Direction.NORTH),
                     itemShape,
-                    defaultCasing, ConsoleMesh.Connections.NONE, null, null, null, null, cabinet, DoorStyle.DEFAULT, false, false, false);
+                    defaultCasing, ConsoleMesh.Connections.NONE, null, null, null, null, cabinet, DoorStyle.DEFAULT, false, false, false,
+                    itemCorner);
         ConsoleShape shape = cabinet != null ? cabinet.shape() : data.get(CreatePanelBlockEntity.SHAPE_PROPERTY);
         DoorStyle doors = data.get(CreatePanelBlockEntity.DOORS_PROPERTY);
         ConsoleCasing casing = data.get(CreatePanelBlockEntity.CASING_PROPERTY);
@@ -221,7 +231,8 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
                 cabinet, doors == null ? DoorStyle.DEFAULT : doors,
                 state.hasProperty(PanelBlock.OPEN) && state.getValue(PanelBlock.OPEN),
                 cabinet != null && Boolean.TRUE.equals(data.get(CreatePanelBlockEntity.WINDOW_PROPERTY)),
-                cabinet != null && Boolean.TRUE.equals(data.get(CreatePanelBlockEntity.LOCK_PROPERTY)));
+                cabinet != null && Boolean.TRUE.equals(data.get(CreatePanelBlockEntity.LOCK_PROPERTY)),
+                cabinet == null ? CornerMesh.Corner.of(state) : null);
     }
 
     private ConsoleMesh.Mesh build(Key key) {
@@ -248,7 +259,7 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
                 key.layer() == null || key.layer() == RenderType.cutoutMipped(), key.lock());
         return ConsoleMesh.build(key.orientation(), key.shape(), key.connections(),
                 casingSprite(key.casing()), connectedTexture(key.casing()), plateSprite(key.plate()), skin, own,
-                glowing, doors);
+                glowing, doors, key.corner());
     }
 
     private static BakedModel modelOf(BlockState material) {

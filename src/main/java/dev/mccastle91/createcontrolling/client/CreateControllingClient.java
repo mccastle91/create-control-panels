@@ -1,6 +1,7 @@
 package dev.mccastle91.createcontrolling.client;
 
 import dev.mccastle91.createcontrolling.client.model.ConsoleBakedModel;
+import dev.mccastle91.createcontrolling.client.model.CornerMesh;
 import dev.mccastle91.createcontrolling.compat.ponder.CCPonderPlugin;
 import dev.mccastle91.createcontrolling.item.PanelBlueprintItem;
 import dev.mccastle91.createcontrolling.util.McCompat;
@@ -141,14 +142,16 @@ public final class CreateControllingClient {
             if (model != original) {
                 // all states share one JSON model, so one generator (and one cache)
                 original = model;
-                console = new ConsoleBakedModel(model, casing, block.cabinet(), PanelBlock.defaultShape(block.defaultBlockState()));
+                console = new ConsoleBakedModel(model, casing, block.cabinet(), PanelBlock.defaultShape(block.defaultBlockState()),
+                        CornerMesh.Corner.item(block));
             }
             models.put(location, console);
         }
         ModelResourceLocation item = new ModelResourceLocation(BuiltInRegistries.ITEM.getKey(block.asItem()), "inventory");
         BakedModel itemModel = models.get(item);
         if (itemModel != null)
-            models.put(item, new ConsoleBakedModel(itemModel, casing, block.cabinet(), PanelBlock.defaultShape(block.defaultBlockState())));
+            models.put(item, new ConsoleBakedModel(itemModel, casing, block.cabinet(), PanelBlock.defaultShape(block.defaultBlockState()),
+                    CornerMesh.Corner.item(block)));
     }
 
     /** The Operate Console Part key: listed under Controls, bound to nothing until the player picks a key. */

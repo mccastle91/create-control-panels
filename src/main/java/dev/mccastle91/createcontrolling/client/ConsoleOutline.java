@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.mccastle91.createcontrolling.panel.ConsoleOrientation;
 import dev.mccastle91.createcontrolling.panel.ConsolePicker;
 import dev.mccastle91.createcontrolling.panel.ConsoleShape;
+import dev.mccastle91.createcontrolling.panel.CornerGeometry;
 import dev.mccastle91.createcontrolling.panel.PanelBlock;
 import dev.mccastle91.createcontrolling.panel.PanelBlockEntity;
 import dev.mccastle91.createcontrolling.panel.PanelFaceGeometry;
@@ -66,8 +67,11 @@ public final class ConsoleOutline {
             poseStack.last().normal().mul(new Matrix3f(placed));
         }
         Lines lines = new Lines(buffers.getBuffer(RenderType.lines()), poseStack.last());
+        CornerGeometry corner = panel.cabinet() == null ? PanelBlock.corner(state, panel.shape()) : null;
         if (pick.isPresent())
-            box(lines, PanelFaceGeometry.of(state, panel.shape()), pick.get().box());
+            box(lines, PanelFaceGeometry.of(state, panel.shape(), pick.get().element().side()), pick.get().box());
+        else if (corner != null)
+            corner(lines, ConsoleOrientation.of(state), corner);
         else
             // a cabinet is outlined as the box it is with its doors shut
             body(lines, ConsoleOrientation.of(state),
@@ -82,7 +86,7 @@ public final class ConsoleOutline {
      */
     static void part(PanelBlockEntity panel, ConsolePicker.Pick pick, PoseStack poseStack, MultiBufferSource buffers) {
         Lines lines = new Lines(buffers.getBuffer(RenderType.lines()), poseStack.last());
-        box(lines, PanelFaceGeometry.of(panel.getBlockState(), panel.shape()), pick.box());
+        box(lines, PanelFaceGeometry.of(panel.getBlockState(), panel.shape(), pick.element().side()), pick.box());
     }
 
     /** The box the click ray hit ({x0, y0, z0, x1, y1, z1} in face px), standing on the face. */
@@ -114,6 +118,35 @@ public final class ConsoleOutline {
             lines.line(hi[i], hi[(i + 1) % 4]);
             lines.line(lo[i], hi[i]);
         }
+    }
+
+    /**
+     * A corner: each side's face as its plan polygon at the height of that
+     * side's face (the crease drawn once per side, as the fold it is), and
+     * under every other edge of the plan its wall: the base line and the
+     * upright at each end.
+     */
+    private static void corner(Lines lines, ConsoleOrientation orientation, CornerGeometry corner) {
+        for (int side = 0; side < CornerGeometry.SIDES; side++) {
+            float[][] plan = corner.planPolygon(side);
+            for (int i = 0; i < plan.length; i++) {
+                float[] a = plan[i], b = plan[(i + 1) % plan.length];
+                Vec3 aTop = cornerPoint(orientation, a, corner.sideHeight(side, a[0], a[1]));
+                Vec3 bTop = cornerPoint(orientation, b, corner.sideHeight(side, b[0], b[1]));
+                lines.line(aTop, bTop);
+                if (corner.onCrease(a[0], a[1]) && corner.onCrease(b[0], b[1]))
+                    continue;
+                Vec3 aBase = cornerPoint(orientation, a, 0), bBase = cornerPoint(orientation, b, 0);
+                lines.line(aBase, bBase);
+                lines.line(aBase, aTop);
+                lines.line(bBase, bTop);
+            }
+        }
+    }
+
+    /** A plan point (px) at a height (px) of a corner's model space, block-local. */
+    private static Vec3 cornerPoint(ConsoleOrientation orientation, float[] plan, float height) {
+        return orientation.apply(new Vec3(plan[0] / 16.0, height / 16.0, plan[1] / 16.0));
     }
 
     private record Lines(VertexConsumer consumer, PoseStack.Pose pose) {

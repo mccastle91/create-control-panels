@@ -106,7 +106,14 @@ public final class ConsoleMesh {
     }
 
     private final ConsoleOrientation orientation;
-    private final PanelFaceGeometry face;
+    /** The face being drawn: the console's, or the side of a corner being drawn (see {@link CornerMesh}). */
+    private PanelFaceGeometry face;
+    /**
+     * {a, b, c}: the face's quads are cut to {@code a·x + b·y + c >= 0} (design
+     * px), the crease of the corner side being drawn; null for no cut.
+     */
+    @Nullable
+    private float[] clip;
     private final List<BakedQuad> quads = new ArrayList<>();
     private final List<BakedQuad> bottom = new ArrayList<>();
     private List<BakedQuad> target = quads;
@@ -165,6 +172,14 @@ public final class ConsoleMesh {
                              TextureAtlasSprite casing, @Nullable CTSpriteShiftEntry casingCt,
                              TextureAtlasSprite plate, @Nullable Skin skin, boolean ownTextures, boolean glowingSkin,
                              @Nullable Cabinet cabinet) {
+        return build(orientation, shape, c, casing, casingCt, plate, skin, ownTextures, glowingSkin, cabinet, null);
+    }
+
+    /** @param corner what makes the console a corner (see {@link CornerMesh}), or null; never with a cabinet */
+    public static Mesh build(ConsoleOrientation orientation, ConsoleShape shape, Connections c,
+                             TextureAtlasSprite casing, @Nullable CTSpriteShiftEntry casingCt,
+                             TextureAtlasSprite plate, @Nullable Skin skin, boolean ownTextures, boolean glowingSkin,
+                             @Nullable Cabinet cabinet, @Nullable CornerMesh.Corner corner) {
         ConsoleMesh mesh = new ConsoleMesh(orientation, shape);
         mesh.cabinet = cabinet;
         mesh.skinLight = glowingSkin ? FULL_BRIGHT : 0;
@@ -172,6 +187,10 @@ public final class ConsoleMesh {
         mesh.skin = skin;
         mesh.ownTextures = ownTextures;
         mesh.plateSprite = plate;
+        if (corner != null && cabinet == null) {
+            CornerMesh.build(mesh, corner.geometry(shape), corner, c, casing, plate);
+            return new Mesh(List.copyOf(mesh.quads), orientation.rotate(Direction.DOWN), List.copyOf(mesh.bottom));
+        }
         if (cabinet != null)
             mesh.cabinetBody(cabinet.kind(), c, casing);
         else
@@ -277,7 +296,7 @@ public final class ConsoleMesh {
     }
 
     /** Picks the connected-texture tile for the next wall: joined left/right, never up/down (one block tall). */
-    private void connect(boolean left, boolean right) {
+    void connect(boolean left, boolean right) {
         if (ct == null) {
             ctIndex = -1;
             return;
@@ -289,13 +308,13 @@ public final class ConsoleMesh {
     }
 
     /** Texture v for a height on a side face: the texture's bottom sits at the console's base. */
-    private static float side(double height) {
+    static float side(double height) {
         return (float) (16 - height * 16);
     }
 
     // --- Face ----------------------------------------------------------------
 
-    private void face(ConsoleShape shape, Connections c, TextureAtlasSprite casing, TextureAtlasSprite plate) {
+    void face(ConsoleShape shape, Connections c, TextureAtlasSprite casing, TextureAtlasSprite plate) {
         // the whole face in design px: a steep face runs past the 16 px design
         // area by the same margin at both ends, and the frame stays 1 px
         float top = -shape.designMargin();
@@ -311,11 +330,7 @@ public final class ConsoleMesh {
         if (skin != null)
             for (float[] tile : plateTiles(top, bottom)) {
                 float v0 = tile[2], v1 = tile[2] + tile[1] - tile[0];
-                quad(plate, face.normal().scale(-1),
-                        face.point(0, tile[0], 0), 0, v0,
-                        face.point(0, tile[1], 0), 0, v1,
-                        face.point(16, tile[1], 0), 16, v1,
-                        face.point(16, tile[0], 0), 16, v0);
+                faceArea(plate, face.normal().scale(-1), 0, tile[0], 16, tile[1], 0, v0, 16, v1);
             }
 
         // edges: frame unless an identical neighbour continues the surface. A
@@ -425,11 +440,103 @@ public final class ConsoleMesh {
     /** A rectangle of the face (design px) with the given texture region. */
     private void faceRect(TextureAtlasSprite sprite, float x0, float y0, float x1, float y1,
                           float u0, float v0, float u1, float v1) {
-        quad(sprite, face.normal(),
-                face.point(x0, y0, 0), u0, v0,
-                face.point(x0, y1, 0), u0, v1,
-                face.point(x1, y1, 0), u1, v1,
-                face.point(x1, y0, 0), u1, v0);
+        faceArea(sprite, face.normal(), x0, y0, x1, y1, u0, v0, u1, v1);
+    }
+
+    /**
+     * As {@link #faceRect}, facing {@code normal}, and cut to {@link #clip}
+     * when there is one: what is left of the rectangle is a convex polygon of
+     * up to five corners, sent as quads (a triangle is a quad with two
+     * corners in one place), its texture laid as on the whole rectangle.
+     */
+    private void faceArea(TextureAtlasSprite sprite, Vec3 normal, float x0, float y0, float x1, float y1,
+                          float u0, float v0, float u1, float v1) {
+        if (clip == null) {
+            quad(sprite, normal,
+                    face.point(x0, y0, 0), u0, v0,
+                    face.point(x0, y1, 0), u0, v1,
+                    face.point(x1, y1, 0), u1, v1,
+                    face.point(x1, y0, 0), u1, v0);
+            return;
+        }
+        // {x, y, u, v} per corner, in faceRect's order
+        float[][] rect = { { x0, y0, u0, v0 }, { x0, y1, u0, v1 }, { x1, y1, u1, v1 }, { x1, y0, u1, v0 } };
+        List<float[]> poly = clipped(rect, clip);
+        if (poly.size() < 3 || area(poly) < SLIVER * SLIVER)
+            return;
+        float[] a = poly.get(0);
+        for (int k = 1; k + 1 < poly.size(); k += 2) {
+            float[] b = poly.get(k), c = poly.get(k + 1), d = poly.get(Math.min(k + 2, poly.size() - 1));
+            quad(sprite, normal,
+                    face.point(a[0], a[1], 0), a[2], a[3],
+                    face.point(b[0], b[1], 0), b[2], b[3],
+                    face.point(c[0], c[1], 0), c[2], c[3],
+                    face.point(d[0], d[1], 0), d[2], d[3]);
+        }
+    }
+
+    /** The part of a convex polygon ({x, y, ...} corners, the rest interpolated) where {@code a·x + b·y + c >= 0}. */
+    static List<float[]> clipped(float[][] polygon, float[] line) {
+        List<float[]> out = new ArrayList<>();
+        for (int i = 0; i < polygon.length; i++) {
+            float[] p = polygon[i], q = polygon[(i + 1) % polygon.length];
+            float vp = line[0] * p[0] + line[1] * p[1] + line[2];
+            float vq = line[0] * q[0] + line[1] * q[1] + line[2];
+            if (vp >= 0)
+                out.add(p);
+            if ((vp > 0 && vq < 0) || (vp < 0 && vq > 0)) {
+                float t = vp / (vp - vq);
+                float[] r = new float[p.length];
+                for (int k = 0; k < p.length; k++)
+                    r[k] = p[k] + (q[k] - p[k]) * t;
+                out.add(r);
+            }
+        }
+        // corners a cut leaves on top of each other
+        List<float[]> clean = new ArrayList<>();
+        for (float[] p : out)
+            if (clean.isEmpty() || !samePoint(clean.get(clean.size() - 1), p))
+                clean.add(p);
+        while (clean.size() > 1 && samePoint(clean.get(0), clean.get(clean.size() - 1)))
+            clean.remove(clean.size() - 1);
+        return clean;
+    }
+
+    private static boolean samePoint(float[] a, float[] b) {
+        return Math.abs(a[0] - b[0]) < SLIVER && Math.abs(a[1] - b[1]) < SLIVER;
+    }
+
+    /** Area of a polygon of {x, y, ...} corners. */
+    private static float area(List<float[]> poly) {
+        float sum = 0;
+        for (int i = 0; i < poly.size(); i++) {
+            float[] a = poly.get(i), b = poly.get((i + 1) % poly.size());
+            sum += a[0] * b[1] - b[0] * a[1];
+        }
+        return Math.abs(sum) / 2;
+    }
+
+    // --- Corner ----------------------------------------------------------------
+
+    /** Draws the face of a corner side from here on: {@code face} cut to {@code clip} (see {@link #clip}). */
+    void drawOn(PanelFaceGeometry face, @Nullable float[] clip) {
+        this.face = face;
+        this.clip = clip;
+    }
+
+    /** Sends the quads that follow to the culled bottom ({@code true}) or the rest. */
+    void toBottom(boolean bottom) {
+        target = bottom ? this.bottom : quads;
+    }
+
+    /** The plain casing for the walls that follow, not its connected tiles. */
+    void unconnected() {
+        ctIndex = -1;
+    }
+
+    /** The world side a copied block's texture is taken from for the quads that follow (see {@link #skinSide}). */
+    void skinFrom(@Nullable Direction modelSide) {
+        skinSide = modelSide == null ? null : orientation.rotate(modelSide);
     }
 
     // --- Cabinet -------------------------------------------------------------
@@ -598,12 +705,12 @@ public final class ConsoleMesh {
 
     // --- Packing -------------------------------------------------------------
 
-    private static Vec3 p(double x, double y, double z) {
+    static Vec3 p(double x, double y, double z) {
         return new Vec3(x, y, z);
     }
 
     /** Emits one quad given its model-space corners in order around the edge, with texture px per corner. */
-    private void quad(TextureAtlasSprite sprite, Vec3 modelNormal,
+    void quad(TextureAtlasSprite sprite, Vec3 modelNormal,
                       Vec3 a, float ua, float va, Vec3 b, float ub, float vb,
                       Vec3 c, float uc, float vc, Vec3 d, float ud, float vd) {
         // a cabinet's glass and its handles are its own whatever block it copies

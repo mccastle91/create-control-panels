@@ -175,6 +175,16 @@ public final class CornerGeometry {
         return Float.NaN;
     }
 
+    /** Height (px) of side {@code side}'s face plane over a plan point (px), inside its region or not. */
+    public float sideHeight(int side, float x, float z) {
+        return (float) planeHeight(side, x, z);
+    }
+
+    /** Whether a plan point (px) lies on the crease. */
+    public boolean onCrease(float x, float z) {
+        return Math.abs(creaseValue(0, x, z)) < EPS;
+    }
+
     /** Whether the footprint (design px) stays on this side of the crease, touching allowed. */
     public boolean footprintClear(int side, float x, float y, float w, float d) {
         float[] c = creases[side];
