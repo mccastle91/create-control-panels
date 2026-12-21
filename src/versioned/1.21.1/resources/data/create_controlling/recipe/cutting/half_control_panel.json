@@ -1,0 +1,16 @@
+{
+  "type": "create:cutting",
+  "ingredients": [
+    {
+      "type": "create_controlling:blank_console",
+      "item": "create_controlling:control_panel"
+    }
+  ],
+  "processing_time": 50,
+  "results": [
+    {
+      "id": "create_controlling:half_control_panel",
+      "count": 2
+    }
+  ]
+}

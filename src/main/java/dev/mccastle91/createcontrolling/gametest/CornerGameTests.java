@@ -490,4 +490,245 @@ public class CornerGameTests {
         check(PanelBlock.cornerSize(blank) == CornerSize.LONG, "A blank half corner aimed at the long area came down " + blank);
         helper.succeed();
     }
+
+    // --- Recipes take only blank consoles ------------------------------------------
+
+    /** A console item carrying one part: drawn on a console, then saved to its item as breaking it does. */
+    private static ItemStack designed(GameTestHelper helper, PanelBlock block) {
+        BlockPos pos = new BlockPos(4, 1, 4);
+        helper.setBlock(pos, block.defaultBlockState());
+        PanelBlockEntity console = console(helper, pos);
+        var lamp = dev.mccastle91.createcontrolling.panel.element.PanelElements.LAMP.create();
+        lamp.setPos(2, 2);
+        check(console.getLayout().addElement(lamp), "No lamp on the console");
+        ItemStack stack = new ItemStack(block);
+        console.writeToItem(stack);
+        check(!dev.mccastle91.createcontrolling.panel.ConsoleItemContents.of(stack, null).blank(), "The designed item reads as blank");
+        helper.setBlock(pos, Blocks.AIR.defaultBlockState());
+        return stack;
+    }
+
+    /** What the crafting grid makes of these stacks ({@code width} wide, row by row); empty if no recipe takes them. */
+    private static ItemStack craft(net.minecraft.server.level.ServerLevel level, int width, int height, ItemStack... stacks) {
+        //? if >=1.21 {
+        var input = net.minecraft.world.item.crafting.CraftingInput.of(width, height, java.util.List.of(stacks));
+        return level.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING, input, level)
+                .map(recipe -> recipe.value().assemble(input, level.registryAccess())).orElse(ItemStack.EMPTY);
+        //?} else {
+        /*var input = new net.minecraft.world.inventory.TransientCraftingContainer(
+                new net.minecraft.world.inventory.AbstractContainerMenu(null, -1) {
+                    @Override
+                    public ItemStack quickMoveStack(net.minecraft.world.entity.player.Player who, int slot) {
+                        return ItemStack.EMPTY;
+                    }
+
+                    @Override
+                    public boolean stillValid(net.minecraft.world.entity.player.Player who) {
+                        return true;
+                    }
+                }, width, height);
+        for (int i = 0; i < stacks.length; i++)
+            input.setItem(i, stacks[i]);
+        return level.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING, input, level)
+                .map(recipe -> recipe.assemble(input, level.registryAccess())).orElse(ItemStack.EMPTY);
+        *///?}
+    }
+
+    /** Everything the stonecutter offers for {@code stack}. */
+    private static java.util.List<ItemStack> stonecut(net.minecraft.server.level.ServerLevel level, ItemStack stack) {
+        java.util.List<ItemStack> results = new java.util.ArrayList<>();
+        //? if >=1.21 {
+        var input = new net.minecraft.world.item.crafting.SingleRecipeInput(stack);
+        for (var recipe : level.getRecipeManager().getRecipesFor(net.minecraft.world.item.crafting.RecipeType.STONECUTTING, input, level))
+            results.add(recipe.value().assemble(input, level.registryAccess()));
+        //?} else {
+        /*var input = new net.minecraft.world.SimpleContainer(stack);
+        for (var recipe : level.getRecipeManager().getRecipesFor(net.minecraft.world.item.crafting.RecipeType.STONECUTTING, input, level))
+            results.add(recipe.assemble(input, level.registryAccess()));
+        *///?}
+        return results;
+    }
+
+    private static boolean offers(java.util.List<ItemStack> results, PanelBlock block, int count) {
+        for (ItemStack result : results)
+            if (result.is(block.asItem()) && result.getCount() == count)
+                return true;
+        return false;
+    }
+
+    /** The first ingredient of a loaded recipe, or a failure if no recipe has that id. */
+    private static net.minecraft.world.item.crafting.Ingredient firstIngredient(net.minecraft.server.level.ServerLevel level, String path) {
+        var id = dev.mccastle91.createcontrolling.util.McCompat.id(CreateControlling.MOD_ID, path);
+        //? if >=1.21 {
+        var recipe = level.getRecipeManager().byKey(id).map(net.minecraft.world.item.crafting.RecipeHolder::value);
+        //?} else {
+        /*var recipe = level.getRecipeManager().byKey(id);
+        *///?}
+        check(recipe.isPresent(), "No recipe " + id);
+        return recipe.get().getIngredients().get(0);
+    }
+
+    @GameTest(template = EMPTY)
+    public void cornerRecipesTakeOnlyBlankConsoles(GameTestHelper helper) {
+        floor(helper);
+        var level = helper.getLevel();
+        PanelBlock console = CCContent.CONTROL_PANEL.get();
+        ItemStack fresh = new ItemStack(console);
+        ItemStack drawn = designed(helper, console);
+
+        // the L of three consoles makes three outer corners
+        ItemStack corners = craft(level, 2, 2, fresh.copy(), ItemStack.EMPTY, fresh.copy(), fresh.copy());
+        check(corners.is(CCContent.OUTER_CORNER_PANEL.get().asItem()) && corners.getCount() == 3,
+                "Three fresh consoles in an L made " + corners);
+        check(craft(level, 2, 2, fresh.copy(), ItemStack.EMPTY, drawn.copy(), fresh.copy()).isEmpty(),
+                "An L with a designed console in it made something");
+        // so does the copycat L, of copycat consoles
+        ItemStack copycat = new ItemStack(CCContent.COPYCAT_CONTROL_PANEL.get());
+        ItemStack copycatCorners = craft(level, 2, 2, copycat.copy(), ItemStack.EMPTY, copycat.copy(), copycat.copy());
+        check(copycatCorners.is(CCContent.COPYCAT_OUTER_CORNER_PANEL.get().asItem()) && copycatCorners.getCount() == 3,
+                "Three fresh copycat consoles in an L made " + copycatCorners);
+
+        // a console halves only when blank
+        ItemStack halves = craft(level, 1, 1, fresh.copy());
+        check(halves.is(CCContent.HALF_CONTROL_PANEL.get().asItem()) && halves.getCount() == 2, "A fresh console halved into " + halves);
+        check(craft(level, 1, 1, drawn.copy()).isEmpty(), "A designed console was halved");
+
+        // an outer corner turns into an inner one only when blank
+        ItemStack outer = new ItemStack(CCContent.OUTER_CORNER_PANEL.get());
+        check(craft(level, 1, 1, outer).is(CCContent.INNER_CORNER_PANEL.get().asItem()), "A fresh outer corner did not turn inner");
+        check(craft(level, 1, 1, designed(helper, CCContent.OUTER_CORNER_PANEL.get())).isEmpty(), "A designed outer corner turned inner");
+
+        // the stonecutter: a blank console gives two halves or a corner; a designed one, nothing
+        var cuts = stonecut(level, fresh);
+        check(offers(cuts, CCContent.HALF_CONTROL_PANEL.get(), 2) && offers(cuts, CCContent.OUTER_CORNER_PANEL.get(), 1)
+                && offers(cuts, CCContent.INNER_CORNER_PANEL.get(), 1), "The stonecutter offered " + cuts + " for a fresh console");
+        check(stonecut(level, drawn).isEmpty(), "The stonecutter offered something for a designed console");
+
+        // Create's saw: the same cuts, through the same ingredient
+        var sawn = firstIngredient(level, "cutting/outer_corner_panel");
+        check(sawn.test(fresh) && !sawn.test(drawn), "The saw's console ingredient: fresh " + sawn.test(fresh) + ", designed " + sawn.test(drawn));
+        helper.succeed();
+    }
+
+    // --- Blueprints keep to their kind ---------------------------------------------
+
+    private static net.minecraft.world.entity.player.Player builder(GameTestHelper helper) {
+        //? if >=1.21 {
+        var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.CREATIVE);
+        //?} else {
+        /*var player = helper.makeMockPlayer();
+        *///?}
+        player.getAbilities().instabuild = true;
+        player.setShiftKeyDown(true);
+        return player;
+    }
+
+    /** A sneaking paste of {@code blueprint} on the console at {@code pos}; true if its parts were built there. */
+    private static boolean paste(GameTestHelper helper, ItemStack blueprint, BlockPos pos) {
+        dev.mccastle91.createcontrolling.item.PanelBlueprintItem.useOnPanel(blueprint, helper.getLevel(), helper.absolutePos(pos), builder(helper));
+        return !console(helper, pos).getLayout().isEmpty();
+    }
+
+    private static ItemStack blueprintOf(GameTestHelper helper, dev.mccastle91.createcontrolling.panel.PanelLayout design) {
+        ItemStack blueprint = new ItemStack(CCContent.PANEL_BLUEPRINT.get());
+        dev.mccastle91.createcontrolling.item.PanelBlueprintItem.setDesign(blueprint, design, helper.getLevel().registryAccess());
+        return blueprint;
+    }
+
+    @GameTest(template = EMPTY)
+    public void blueprintsPasteOnlyOnTheirOwnKind(GameTestHelper helper) {
+        floor(helper);
+        BlockPos source = new BlockPos(0, 1, 0), target = new BlockPos(2, 1, 0);
+        BlockState outer = placed(CCContent.OUTER_CORNER_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH);
+        BlockState inner = placed(CCContent.INNER_CORNER_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH);
+        BlockState plain = placed(CCContent.CONTROL_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH);
+
+        // copied from an outer corner
+        put(helper, source, outer, 15);
+        lampOnEitherSide(console(helper, source));
+        ItemStack blueprint = new ItemStack(CCContent.PANEL_BLUEPRINT.get());
+        dev.mccastle91.createcontrolling.item.PanelBlueprintItem.useOnPanel(blueprint, helper.getLevel(), helper.absolutePos(source), null);
+        check(dev.mccastle91.createcontrolling.item.PanelBlueprintItem.partCount(blueprint) == 1, "The blueprint copied nothing");
+
+        put(helper, target, outer, 15);
+        check(paste(helper, blueprint, target), "An outer corner's blueprint was refused on an outer corner");
+        put(helper, target, inner, 15);
+        check(!paste(helper, blueprint, target), "An outer corner's blueprint was pasted on an inner corner");
+        put(helper, target, plain, 15);
+        check(!paste(helper, blueprint, target), "An outer corner's blueprint was pasted on a console");
+
+        // a console's blueprint never goes on a corner
+        var flat = new dev.mccastle91.createcontrolling.panel.PanelLayout();
+        var button = dev.mccastle91.createcontrolling.panel.element.PanelElements.BUTTON.create();
+        button.setPos(2, 2);
+        flat.addElement(button);
+        ItemStack consoleBlueprint = blueprintOf(helper, flat);
+        put(helper, target, outer, 15);
+        check(!paste(helper, consoleBlueprint, target), "A console's blueprint was pasted on a corner");
+        put(helper, target, plain, 15);
+        check(paste(helper, consoleBlueprint, target), "A console's blueprint was refused on a console");
+
+        // a half corner's blueprint goes only on a half corner of its size
+        BlockState half = placed(CCContent.HALF_OUTER_CORNER_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH);
+        put(helper, source, half, 15);
+        lampOnEitherSide(console(helper, source));
+        ItemStack halfBlueprint = new ItemStack(CCContent.PANEL_BLUEPRINT.get());
+        dev.mccastle91.createcontrolling.item.PanelBlueprintItem.useOnPanel(halfBlueprint, helper.getLevel(), helper.absolutePos(source), null);
+        put(helper, target, half.setValue(PanelBlock.SHORT, true), 15);
+        check(!paste(helper, halfBlueprint, target), "A long half corner's blueprint was pasted on a short one");
+        put(helper, target, half, 15);
+        check(paste(helper, halfBlueprint, target), "A long half corner's blueprint was refused on a long one");
+        helper.succeed();
+    }
+
+    /**
+     * A blueprint is drawn on a corner at the default slope; pasted on a corner
+     * sloped so that a part would cut into the crease, it is refused (the
+     * target's own faces are checked, not the drawing's).
+     */
+    @GameTest(template = EMPTY)
+    public void aCornerBlueprintMustFitTheTargetsSlope(GameTestHelper helper) {
+        floor(helper);
+        BlockPos target = new BlockPos(2, 1, 2);
+        var design = new dev.mccastle91.createcontrolling.panel.PanelLayout();
+        design.setCorner(new dev.mccastle91.createcontrolling.panel.CornerKey(CornerKind.INNER, CornerSize.FULL), null);
+        // as CornerLayoutTest.aSlopeChangeThatWouldCutAPartInIsRefused: clear of the crease at 15 degrees, cut at 45
+        var latch = dev.mccastle91.createcontrolling.panel.element.PanelElements.LARGE_LATCHING_BUTTON.create();
+        latch.setPos(6.5f, 1f);
+        design.addElement(latch);
+        ItemStack blueprint = blueprintOf(helper, design);
+        BlockState inner = placed(CCContent.INNER_CORNER_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH);
+        put(helper, target, inner, 45);
+        check(console(helper, target).shape().angle() > 40, "The corner was not sloped steeply: " + console(helper, target).shape());
+        check(!paste(helper, blueprint, target), "A design that cuts into this corner's crease was pasted");
+        put(helper, target, inner, 15);
+        check(paste(helper, blueprint, target), "A design that fits this corner's slope was refused");
+        helper.succeed();
+    }
+
+    /** The server keeps a corner blueprint's parts off the crease as the designer draws it (a floor corner at the default slope). */
+    @GameTest(template = EMPTY)
+    public void partsAddedToACornerBlueprintStayOffTheCrease(GameTestHelper helper) {
+        var registries = helper.getLevel().registryAccess();
+        var key = new dev.mccastle91.createcontrolling.panel.CornerKey(CornerKind.OUTER, CornerSize.FULL);
+        var design = new dev.mccastle91.createcontrolling.panel.PanelLayout();
+        design.setCorner(key, null);
+        ItemStack blueprint = blueprintOf(helper, design);
+        for (int side = 0; side < 2; side++)
+            for (float x = 1; x < 14; x += 3)
+                for (float y = 1; y < 14; y += 3) {
+                    net.minecraft.nbt.CompoundTag op = new net.minecraft.nbt.CompoundTag();
+                    op.putString(dev.mccastle91.createcontrolling.panel.PanelEditOps.KEY_OP, dev.mccastle91.createcontrolling.panel.PanelEditOps.OP_ADD);
+                    op.putString("Type", "button");
+                    op.putInt(dev.mccastle91.createcontrolling.panel.PanelEditOps.KEY_SIDE, side);
+                    op.putFloat("X", x);
+                    op.putFloat("Y", y);
+                    dev.mccastle91.createcontrolling.item.PanelBlueprintItem.edit(blueprint, op, registries);
+                }
+        var drawn = dev.mccastle91.createcontrolling.item.PanelBlueprintItem.design(blueprint, registries);
+        check(drawn.elementCount() > 0, "No part was added to the blueprint");
+        var crease = dev.mccastle91.createcontrolling.panel.CornerGeometry.drawn(key);
+        check(drawn.fitsShape(crease), "A part added to a corner blueprint crosses the crease it is drawn with");
+        helper.succeed();
+    }
 }

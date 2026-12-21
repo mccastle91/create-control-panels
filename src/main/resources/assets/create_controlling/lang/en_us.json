@@ -40,6 +40,8 @@
   "message.create_controlling.blueprint_pasted": "Console design pasted (%s components)",
   "message.create_controlling.blueprint_mismatch": "This design has too many components for a console",
   "message.create_controlling.blueprint_too_deep": "This design doesn't fit a half console: some parts are too far down the face",
+  "message.create_controlling.blueprint_wrong_kind": "This design is for another kind of console: a corner's goes only on the same corner, a console's only on a console",
+  "message.create_controlling.blueprint_crease": "This design doesn't fit this corner's slope: some parts would cross its crease",
   "message.create_controlling.blueprint_missing_parts": "Missing: %s",
   "message.create_controlling.blueprint_nothing_to_copy": "This console has no components to copy",
   "message.create_controlling.blueprint_ready": "%s components: sneak-click to build this design here",

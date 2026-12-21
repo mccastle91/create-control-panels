@@ -2,8 +2,11 @@ package dev.mccastle91.createcontrolling.item;
 
 import dev.mccastle91.createcontrolling.client.CCClientHooks;
 import dev.mccastle91.createcontrolling.panel.ComponentCosts;
+import dev.mccastle91.createcontrolling.panel.CornerGeometry;
+import dev.mccastle91.createcontrolling.panel.CornerKey;
 import dev.mccastle91.createcontrolling.panel.CostPayer;
 import dev.mccastle91.createcontrolling.panel.MaterialList;
+import dev.mccastle91.createcontrolling.panel.PanelBlock;
 import dev.mccastle91.createcontrolling.panel.PanelBlockEntity;
 import dev.mccastle91.createcontrolling.panel.PanelEditOps;
 import dev.mccastle91.createcontrolling.panel.PanelLayout;
@@ -38,6 +41,10 @@ import java.util.List;
  * <li>Sneak-clicked on a console, it pastes: the console's parts are swapped
  * for the design's, charging only for what the console lacks and handing back
  * what it no longer needs. A plain click only says what a paste would need.</li>
+ * <li>A design pastes only onto its own kind of console: one copied from a
+ * corner onto a corner of the same kind and size (and only if its parts clear
+ * that corner's crease at its slope), any other onto a console that is not a
+ * corner (a half console's rule is as before: every part in its top half).</li>
  * </ul>
  */
 public class PanelBlueprintItem extends Item {
@@ -57,11 +64,20 @@ public class PanelBlueprintItem extends Item {
         return tag != null && tag.contains(TAG_LAYOUT) ? tag.getInt(TAG_COUNT) : 0;
     }
 
-    /** The design the blueprint holds, as a layout of its own; an empty one if it holds none. */
+    /**
+     * The design the blueprint holds, as a layout of its own; an empty one if
+     * it holds none. A corner's design has no console, so it is kept off the
+     * crease as the designer draws it (see {@link CornerGeometry#drawn}).
+     */
     public static PanelLayout design(ItemStack stack, HolderLookup.Provider registries) {
         CompoundTag tag = McCompat.getCustomData(stack);
-        return tag != null && tag.contains(TAG_LAYOUT)
-                ? PanelLayout.load(tag.getCompound(TAG_LAYOUT), registries) : new PanelLayout();
+        if (tag == null || !tag.contains(TAG_LAYOUT))
+            return new PanelLayout();
+        PanelLayout layout = PanelLayout.load(tag.getCompound(TAG_LAYOUT), registries);
+        CornerKey corner = layout.corner();
+        if (corner != null)
+            layout.setCorner(corner, CornerGeometry.drawn(corner));
+        return layout;
     }
 
     public static void setDesign(ItemStack stack, PanelLayout layout, HolderLookup.Provider registries) {
@@ -147,8 +163,21 @@ public class PanelBlueprintItem extends Item {
             message(player, "blueprint_mismatch");
             return;
         }
-        // a design drawn for a whole console fits a half panel only if every part is in the top half
-        if (!design.fitsDepth(panel.getLayout().faceDepth())) {
+        // a design goes only on its own kind: a corner's on the same corner (kind and size), a console's on a console
+        CornerKey corner = design.corner();
+        if (!java.util.Objects.equals(corner, panel.getLayout().corner())) {
+            message(player, "blueprint_wrong_kind");
+            return;
+        }
+        if (corner != null) {
+            // checked against this corner's own faces, at its slope: the design was drawn at the default one
+            CornerGeometry faces = PanelBlock.corner(panel.getBlockState(), panel.shape());
+            if (faces == null || !design.fitsShape(faces)) {
+                message(player, "blueprint_crease");
+                return;
+            }
+        } else if (!design.fitsDepth(panel.getLayout().faceDepth())) {
+            // a design drawn for a whole console fits a half panel only if every part is in the top half
             message(player, "blueprint_too_deep");
             return;
         }

@@ -670,7 +670,8 @@ public class PanelDesignerScreen extends Screen {
     /**
      * The corner being designed, at the console's shape, or null if it is not
      * a corner. A blueprint has a corner's kind and size but no shape: its
-     * crease is drawn as on a floor corner at the default slope.
+     * crease is drawn, and kept to on the server, as on a floor corner at the
+     * default slope ({@link CornerGeometry#drawn}).
      */
     @org.jetbrains.annotations.Nullable
     private CornerGeometry corner() {
@@ -679,7 +680,7 @@ public class PanelDesignerScreen extends Screen {
             return PanelBlock.corner(panel.getBlockState(), panel.shape());
         PanelLayout layout = onBlueprint() ? layout() : null;
         CornerKey key = layout == null ? null : layout.corner();
-        return key == null ? null : CornerGeometry.of(key.kind(), key.size(), ConsoleShape.DEFAULT, false);
+        return key == null ? null : CornerGeometry.drawn(key);
     }
 
     /** The side shown on the canvas: back to 0 if the layout has no such side. */
@@ -729,8 +730,9 @@ public class PanelDesignerScreen extends Screen {
 
     /**
      * Whether {@code element} may be moved to ({@code x}, {@code y}) on the side
-     * shown, as the console will judge it. A blueprint's layout has no corner
-     * geometry, so there the crease as drawn is kept to as well.
+     * shown, as the console will judge it. A blueprint's layout read off the
+     * item has the crease as drawn (see {@link PanelBlueprintItem#design}); one
+     * with no geometry is held to that crease here as well.
      */
     private boolean placeable(PanelLayout layout, PanelElement element, float x, float y) {
         if (!layout.isAreaFree(side(), x, y, element.width(), element.depth(), element.reach(), element.id(),

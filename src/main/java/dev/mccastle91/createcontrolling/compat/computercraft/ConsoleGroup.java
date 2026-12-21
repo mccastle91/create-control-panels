@@ -99,6 +99,41 @@ public final class ConsoleGroup {
         return table;
     }
 
+    /**
+     * One component's table in {@code getComponents()} (see
+     * {@link ConsolePeripheral#getComponents}), {@code index} counting from 0
+     * here and from 1 in the table. On a corner ({@code corner}) it also
+     * says which half the part is on: {@code side}, 1 or 2 (absent on any
+     * other console, whose table is as before).
+     */
+    public static Map<String, Object> componentEntry(PanelElement element, int index, boolean corner) {
+        Map<String, Object> entry = new HashMap<>();
+        entry.put("index", index + 1);
+        entry.put("type", element.type().id());
+        if (!element.name().isEmpty())
+            entry.put("name", element.name());
+        entry.put("direction", element.isTransmitter() ? "transmit" : "receive");
+        entry.put("linked", !element.frequency().isEmpty());
+        entry.put("value", PanelBlockEntity.signalOf(element));
+        if (element instanceof dev.mccastle91.createcontrolling.panel.element.AnalogElement analog) {
+            entry.put("min", analog.min());
+            entry.put("max", analog.max());
+        }
+        if (element.invertible())
+            entry.put("inverted", element.inverted());
+        if (element instanceof dev.mccastle91.createcontrolling.panel.element.LampElement lamp) {
+            entry.put("mode", lamp.mode().id());
+            entry.put("cycle", lamp.cycle());
+        }
+        element.describe(entry);
+        entry.put("frequency", frequencyTable(element.frequency()));
+        entry.put("x", element.x());
+        entry.put("y", element.y());
+        if (corner)
+            entry.put("side", element.side() + 1);
+        return entry;
+    }
+
     /** A console's components a computer can work: every one with a Redstone Link role, in mounting order. */
     public static List<PanelElement> components(PanelBlockEntity console) {
         List<PanelElement> components = new ArrayList<>();

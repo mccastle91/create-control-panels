@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "type": "create_controlling:blank_console",
+    "item": "create_controlling:copycat_control_panel"
+  },
+  "result": "create_controlling:copycat_half_control_panel",
+  "count": 2
+}

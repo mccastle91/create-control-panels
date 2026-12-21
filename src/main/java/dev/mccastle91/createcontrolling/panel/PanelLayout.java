@@ -88,11 +88,17 @@ public class PanelLayout {
     /**
      * Makes this a corner's layout (or, with null, an ordinary one). The
      * geometry is the corner's at the console's present shape, used to keep
-     * parts off the crease; a blueprint has the key without it.
+     * parts off the crease (a blueprint's is {@link CornerGeometry#drawn}).
+     * With no corner there is no second side, so its parts and paint go:
+     * nothing is kept that no one could see or reach.
      */
     public void setCorner(@org.jetbrains.annotations.Nullable CornerKey key, @org.jetbrains.annotations.Nullable CornerGeometry geometry) {
         corner = key;
         cornerGeometry = key == null ? null : geometry;
+        if (key == null) {
+            elements.removeIf(element -> element.side() != 0);
+            paintSide1.clear();
+        }
     }
 
     /** How many sides parts can go on: 2 on a corner, else 1. */

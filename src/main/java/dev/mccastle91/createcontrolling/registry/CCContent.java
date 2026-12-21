@@ -251,6 +251,15 @@ public final class CCContent {
                     () -> new net.minecraft.world.item.crafting.SimpleCraftingRecipeSerializer<>(
                             dev.mccastle91.createcontrolling.item.KeyDyeRecipe::new));
 
+    //? if neoforge {
+    /** Recipes' blank-console ingredient (see {@link dev.mccastle91.createcontrolling.recipe.BlankConsoleIngredient}); on Forge it is registered with CraftingHelper instead. */
+    public static final Supplier<net.neoforged.neoforge.common.crafting.IngredientType<dev.mccastle91.createcontrolling.recipe.BlankConsoleIngredient>> BLANK_CONSOLE =
+            REGISTRATE.simple("blank_console", net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.INGREDIENT_TYPES,
+                    () -> new net.neoforged.neoforge.common.crafting.IngredientType<>(
+                            dev.mccastle91.createcontrolling.recipe.BlankConsoleIngredient.CODEC,
+                            dev.mccastle91.createcontrolling.recipe.BlankConsoleIngredient.STREAM_CODEC));
+    //?}
+
     /** A ring of keys (0.3.0): see {@link dev.mccastle91.createcontrolling.item.KeyRingItem}. */
     public static final ItemEntry<dev.mccastle91.createcontrolling.item.KeyRingItem> KEY_RING = REGISTRATE
             .item("key_ring", dev.mccastle91.createcontrolling.item.KeyRingItem::new)

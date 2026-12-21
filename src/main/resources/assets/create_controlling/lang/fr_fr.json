@@ -17,6 +17,8 @@
   "message.create_controlling.blueprint_pasted": "Design de contrôle collé (%s composants)",
   "message.create_controlling.blueprint_mismatch": "Cette conception comporte trop de composants pour une console",
   "message.create_controlling.blueprint_too_deep": "Ce plan ne tient pas sur une demi-console : certaines pièces sont trop bas sur la face",
+  "message.create_controlling.blueprint_wrong_kind": "Ce plan est pour un autre type de console : celui d'un coin ne va que sur le même coin, celui d'une console que sur une console",
+  "message.create_controlling.blueprint_crease": "Ce plan ne tient pas à la pente de ce coin : certaines pièces passeraient sur son pli",
   "message.create_controlling.blueprint_missing_parts": "Manquant : %s",
   "message.create_controlling.blueprint_nothing_to_copy": "Cette console ne contient aucun composant à copier",
   "message.create_controlling.blueprint_ready": "%s composants : accroupissez-vous et cliquez pour construire ce design ici",

@@ -104,6 +104,16 @@ public final class CornerGeometry {
         return new CornerGeometry(kind, size, shape, turned);
     }
 
+    /**
+     * A corner with no console under it, as a blueprint's design is drawn and
+     * kept: a floor corner of that kind and size at the default slope
+     * ({@link ConsoleShape#DEFAULT}). Pasted, the design must also fit the
+     * console's own slope.
+     */
+    public static CornerGeometry drawn(CornerKey key) {
+        return of(key.kind(), key.size(), ConsoleShape.DEFAULT, false);
+    }
+
     /** The plan's front point {x, z} in px: the corner nearest the player, (16, 16) on a floor and (0, 0) on a ceiling. */
     public float[] frontPoint() {
         return turned ? new float[] { 0f, 0f } : new float[] { B, B };

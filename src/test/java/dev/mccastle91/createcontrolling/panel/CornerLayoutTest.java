@@ -100,6 +100,21 @@ class CornerLayoutTest {
     }
 
     @Test
+    void droppingTheCornerKeyDropsTheSecondSide() {
+        PanelLayout layout = corner(CornerKind.OUTER, CornerSize.FULL, 15f);
+        assertTrue(apply(layout, add("button", 0, 2, 12)));
+        assertTrue(apply(layout, add("button", 1, 6, 11)));
+        layout.paint(1).set(3, 3, DyeColor.RED);
+        layout.setCorner(null, null);
+        assertEquals(1, layout.elementCount(), "a side-1 part was kept on a layout with no second side");
+        assertEquals(0, layout.elements().get(0).side());
+        assertTrue(layout.paint(1) == layout.paint() || layout.paint(1).isEmpty(), "side 1's paint was kept");
+        // a corner key given again later brings no old second side back
+        layout.setCorner(new CornerKey(CornerKind.OUTER, CornerSize.FULL), geometry(CornerKind.OUTER, CornerSize.FULL, 15f));
+        assertTrue(layout.paint(1).isEmpty(), "side 1's paint came back");
+    }
+
+    @Test
     void aSlopeChangeThatWouldCutAPartInIsRefused() {
         PanelLayout layout = corner(CornerKind.INNER, CornerSize.FULL, 15f);
         PanelElement latch = PanelElements.LARGE_LATCHING_BUTTON.create();
