@@ -24,9 +24,9 @@ import java.util.List;
  * instead of (16, 16), which is again the point nearest the player (who stands
  * at model z = 0 under a ceiling). Each side still equals its run's face along
  * the joined edge. A flat shape is never reversed (see {@link ConsoleShape}),
- * so {@link #of(CornerKind, CornerSize, ConsoleShape)} would put a flat
- * ceiling corner on the floor plan; the four-argument {@code of} lets the
- * caller fix the turn by the block's face so a corner does not jump when its
+ * so the turn cannot be read from the shape: a flat
+ * ceiling corner would land on the floor plan. {@link #of} therefore takes the
+ * turn from the caller, who fixes it by the block face so a corner does not jump when its
  * angle goes through 0.
  */
 public final class CornerGeometry {
@@ -94,19 +94,19 @@ public final class CornerGeometry {
         }
     }
 
-    /** The corner whose shape decides which way it turns: a reversed shape is a ceiling's. */
-    public static CornerGeometry of(CornerKind kind, CornerSize size, ConsoleShape shape) {
-        return of(kind, size, shape, shape.reversed());
-    }
-
     /**
-     * As {@link #of(CornerKind, CornerSize, ConsoleShape)} with the 180° turn
+     * The corner for {@code shape}, with the 180° plan turn
      * given by the caller: true on a ceiling, also when the shape is flat (and so
      * never reversed). A reversed shape must be turned and an unreversed one not,
      * or the sides stop being their run's faces.
      */
     public static CornerGeometry of(CornerKind kind, CornerSize size, ConsoleShape shape, boolean turned) {
         return new CornerGeometry(kind, size, shape, turned);
+    }
+
+    /** Whether the plan is turned 180° (a ceiling corner). */
+    public boolean turned() {
+        return turned;
     }
 
     public CornerKind kind() {

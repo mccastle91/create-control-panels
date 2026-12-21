@@ -19,7 +19,7 @@ class CornerGeometryTest {
     }
 
     private static CornerGeometry corner(CornerKind kind, CornerSize size, float angle, float front) {
-        return CornerGeometry.of(kind, size, ConsoleShape.of(angle, front));
+        return CornerGeometry.of(kind, size, ConsoleShape.of(angle, front), false);
     }
 
     /** Height (blocks) of a face plane at a plan point (blocks): independent of CornerGeometry's own code. */
@@ -93,7 +93,7 @@ class CornerGeometryTest {
         for (CornerKind kind : CornerKind.values()) {
             CornerGeometry floor = corner(kind, CornerSize.FULL, 30f, 2f);
             assertEquals(2f, floor.surfaceHeight(16, 16), 1e-3, "floor " + kind);
-            CornerGeometry ceiling = CornerGeometry.of(kind, CornerSize.FULL, shape(AttachFace.CEILING, 30f, 2f));
+            CornerGeometry ceiling = CornerGeometry.of(kind, CornerSize.FULL, shape(AttachFace.CEILING, 30f, 2f), true);
             assertEquals(2f, ceiling.surfaceHeight(0, 0), 1e-3, "ceiling " + kind);
         }
     }
@@ -101,13 +101,15 @@ class CornerGeometryTest {
     @Test
     void aFlatCeilingCornerTurnsLikeItsAngledOnes() {
         ConsoleShape flat = shape(AttachFace.CEILING, 0f, 2f);
-        CornerGeometry plain = CornerGeometry.of(CornerKind.OUTER, CornerSize.FULL, flat);
+        CornerGeometry plain = CornerGeometry.of(CornerKind.OUTER, CornerSize.FULL, flat, false);
         CornerGeometry turned = CornerGeometry.of(CornerKind.OUTER, CornerSize.FULL, flat, true);
-        CornerGeometry angled = CornerGeometry.of(CornerKind.OUTER, CornerSize.FULL, shape(AttachFace.CEILING, 15f, 2f));
+        CornerGeometry angled = CornerGeometry.of(CornerKind.OUTER, CornerSize.FULL, shape(AttachFace.CEILING, 15f, 2f), true);
         assertEquals(W, plain.joinedEdge(0));
         assertEquals(angled.joinedEdge(0), turned.joinedEdge(0));
         assertEquals(angled.joinedEdge(1), turned.joinedEdge(1));
         assertEquals(E, turned.joinedEdge(0));
+        assertTrue(turned.turned());
+        assertFalse(plain.turned());
         assertEquals(S, turned.joinedEdge(1));
     }
 
