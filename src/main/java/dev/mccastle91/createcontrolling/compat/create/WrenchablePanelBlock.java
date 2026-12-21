@@ -40,7 +40,7 @@ public class WrenchablePanelBlock extends PanelBlock implements IWrenchable {
     //? if >=1.21 {
     @Override
     protected com.mojang.serialization.MapCodec<? extends PanelBlock> codec() {
-        return simpleCodec(properties -> new WrenchablePanelBlock(halfPanel() ? asHalfPanel(properties) : properties, cabinet()));
+        return simpleCodec(properties -> new WrenchablePanelBlock(flagged(properties), cabinet()));
     }
     //?}
 

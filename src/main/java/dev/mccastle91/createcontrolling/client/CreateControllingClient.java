@@ -177,7 +177,9 @@ public final class CreateControllingClient {
                 return Minecraft.getInstance().getBlockColors().getColor(panel.material(), level, pos, tintIndex);
             return -1;
         }, CCContent.COPYCAT_CONTROL_PANEL.get(), CCContent.COPYCAT_SURFACE_CABINET.get(),
-                CCContent.COPYCAT_EMBEDDED_CABINET.get(), CCContent.COPYCAT_HALF_CONTROL_PANEL.get());
+                CCContent.COPYCAT_EMBEDDED_CABINET.get(), CCContent.COPYCAT_HALF_CONTROL_PANEL.get(),
+                CCContent.COPYCAT_OUTER_CORNER_PANEL.get(), CCContent.COPYCAT_INNER_CORNER_PANEL.get(),
+                CCContent.COPYCAT_HALF_OUTER_CORNER_PANEL.get(), CCContent.COPYCAT_HALF_INNER_CORNER_PANEL.get());
     }
 
     /** With part sounds switched off in the client config, the parts' sound events are dropped before they play. */

@@ -104,6 +104,11 @@ public final class CornerGeometry {
         return new CornerGeometry(kind, size, shape, turned);
     }
 
+    /** The plan's front point {x, z} in px: the corner nearest the player, (16, 16) on a floor and (0, 0) on a ceiling. */
+    public float[] frontPoint() {
+        return turned ? new float[] { 0f, 0f } : new float[] { B, B };
+    }
+
     /** Whether the plan is turned 180° (a ceiling corner). */
     public boolean turned() {
         return turned;
