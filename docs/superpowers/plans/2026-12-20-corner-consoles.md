@@ -47,7 +47,7 @@
   - `enum CornerKind { OUTER, INNER }` with `CornerKind other()`.
   - `enum CornerSize { FULL, LONG, SHORT }`.
   - `final class CornerGeometry`, all in **corner model space** (a floor corner facing north as `ConsoleOrientation` defines it; px 0–16 for x, z, height):
-    - `static CornerGeometry of(CornerKind kind, CornerSize size, ConsoleShape shape)`; `shape` is the corner's fitted shape (angle, front, reversed; its depth/offset are ignored).
+    - `static CornerGeometry of(CornerKind kind, CornerSize size, ConsoleShape shape, boolean turned)`; `shape` is the corner's fitted shape (angle, front, reversed; its depth/offset are ignored); `turned` = the corner hangs on a ceiling (`face == AttachFace.CEILING`), which turns the plan 180° (as built in Task 1: ceiling outer corners join e/s, inner w/n, front point model (0,0)). `boolean turned()`. **Always derive joined edges and the front point from `joinedEdge()`/`sideTouching()`/the geometry, never from the floor table.**
     - `static final int SIDES = 2;`
     - `ConsoleShape sideShape(int side)`: the shape of that side's strip (`withSpan(depth, offset)` in that side's own frame: FULL → 16/0; half strips → 8 with offset 0 or 8 per the table below).
     - `Vec3 sideToModel(int side, Vec3 p)` / `Vec3 sideDirToModel(int side, Vec3 d)`: side 0 is identity; side 1 is a quarter turn about the vertical axis through the block centre mapping model north (−z) to west (−x).
@@ -71,7 +71,7 @@ Model-space facts (from the spec) the implementation must reproduce; s = tan(ang
 | INNER SHORT | z∈[8,16] ∩ x∈[8,16], z ≤ x | same square, x ≤ z | e, s | 8–16, 8–16 |
 | INNER LONG | z∈[0,8], z ≤ x | x∈[0,8], x ≤ z | e, s | 0–8, 0–8 |
 
-Outer surfaces are the lower of the two side planes (a hip), inner the higher (a valley); the crease is plan line x = z. The front point (toward the player) is model (16, 16) for both kinds. Ceilings reach this code with a reversed shape: build the planes from `farHeight()`/`nearHeight()` so the same table holds.
+Outer surfaces are the lower of the two side planes (a hip), inner the higher (a valley); the crease is plan line x = z. The front point (toward the player) is model (16, 16) for both kinds. Ceilings: the table is the floor's; on a ceiling (turned) the plan is turned 180° about the block centre (Task 1 ruling).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -143,7 +143,7 @@ git commit -m "Corner geometry: two console faces meeting at a crease"
   - `aHalfCornerTakesTheSizeAimedAt`: `half_outer_corner_panel` clicked inside the model quarter x,z∈[0,8] → `SHORT` true; clicked at model (12, 12) → false. `half_inner_corner_panel`: inside x,z∈[8,16] → true, at model (4, 4) → false.
   - `cornersRefuseWalls`: placing any corner against a wall face returns no state (null), as placement fails.
 - [ ] **Step 2: Run** `./gradlew :1.21.1-neoforge:runGametest` — Expected: FAIL (blocks not registered).
-- [ ] **Step 3: Implement** the flag, property, registration, assets and placement. Placement: FACING is the horizontal direction whose orientation maps model (16, 16) to the block corner on the player's side (quadrant of the player's eye relative to the block centre); FACE from the clicked face, refusing WALL. `SHORT` from whether the click's model-space point lies in the short square of that kind (OUTER: x,z∈[0,8]; INNER: x,z∈[8,16]). `fitShape` for a corner keeps depth 16 / offset 0 in the stored shape (sides take their spans from `CornerGeometry.sideShape`).
+- [ ] **Step 3: Implement** the flag, property, registration, assets and placement. Placement: FACING is the horizontal direction whose orientation maps the geometry's front point (model (16, 16) on a floor, (0, 0) on a ceiling) to the block corner on the player's side (quadrant of the player's eye relative to the block centre); FACE from the clicked face, refusing WALL. `SHORT` from whether the click's model-space point lies in the short square of that kind (floor OUTER: x,z∈[0,8]; floor INNER: x,z∈[8,16]; on a ceiling both turned 180°; read the square from `CornerGeometry.of(kind, SHORT, shape, turned).planPolygon` rather than hard-coding). `fitShape` for a corner keeps depth 16 / offset 0 in the stored shape (sides take their spans from `CornerGeometry.sideShape`).
 - [ ] **Step 4: Run** game tests on both versions — Expected: PASS, and the 43 existing ones still pass.
 - [ ] **Step 5: Commit** — `git commit -m "Corner console blocks and their placement"`
 
@@ -166,7 +166,7 @@ git commit -m "Corner geometry: two console faces meeting at a crease"
   - `PanelFaceGeometry.of(BlockState, ConsoleShape, int side)`: for a corner, `CornerGeometry.modelFace(side)` through `ConsoleOrientation`; for anything else `side` is ignored. The 2-arg `of` stays and means side 0.
   - `int PanelElement.side()`, `void PanelElement.setSide(int)`; saved as int tag `"Side"` only when 1.
   - `record CornerKey(CornerKind kind, CornerSize size)` (in `panel/`), saved by `PanelLayout` as compound `"Corner"` (`"Kind"`, `"Size"` strings) only on corners.
-  - `PanelLayout`: `@Nullable CornerKey corner()`, `void setCorner(@Nullable CornerKey key, @Nullable CornerGeometry geometry)`, `boolean fits(int side, float x, float y, float w, float d, float height)`, `boolean isAreaFree(int side, float x, float y, float w, float d, float height, UUID ignoreId, boolean movingIsLabel)` (overlaps only within the same side), `FacePaint paint(int side)` (`paint()` stays and is side 0; side 1 saved as `"Paint1"`), `boolean fitsShape(CornerGeometry geometry)` (every element `boxClear` on its side). The old `fits(x,y,w,d)` / `isAreaFree(x,y,w,d,id,label)` remain and mean side 0, height 0.
+  - `PanelLayout`: `@Nullable CornerKey corner()`, `void setCorner(@Nullable CornerKey key, @Nullable CornerGeometry geometry)`, `boolean fits(int side, float x, float y, float w, float d, float height)`, `boolean isAreaFree(int side, float x, float y, float w, float d, float height, UUID ignoreId, boolean movingIsLabel)` (overlaps only within the same side), `FacePaint paint(int side)` (`paint()` stays and is side 0; side 1 saved as `"Paint1"`), `boolean fitsShape(CornerGeometry geometry)` (every element `boxClear` on its side; per the Task 1 ruling `boxClear` reduces to the crease check for perpendicular parts but stays as the guard). The old `fits(x,y,w,d)` / `isAreaFree(x,y,w,d,id,label)` remain and mean side 0, height 0.
   - Edit op key `PanelEditOps.KEY_SIDE = "Side"` (int, default 0).
 
 - [ ] **Step 1: Write the failing unit tests** in `CornerLayoutTest`:
