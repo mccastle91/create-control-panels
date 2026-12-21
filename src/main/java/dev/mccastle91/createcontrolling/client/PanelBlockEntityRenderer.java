@@ -178,7 +178,8 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
      * A side's paint, flat on the plate under every part: runs of one
      * colour along a row go down as one quad. Paint on the frame shows only
      * on the edges joined to another console, where plate lies over the frame;
-     * on a corner, a cell the crease cuts is not drawn and a run stops there.
+     * on a corner, paint stops exactly on the crease (a run through cells the
+     * crease cuts is drawn clipped to the side's half), as the plate does.
      */
     private void paint(ComponentPainter p, dev.mccastle91.createcontrolling.panel.PanelLayout layout, int side,
                        dev.mccastle91.createcontrolling.panel.FacePaint.Edges edges,
@@ -194,16 +195,22 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
             while (x < n) {
                 net.minecraft.world.item.DyeColor color = paint.get(x, y);
                 if (color == null || !dev.mccastle91.createcontrolling.panel.FacePaint.paintable(x, y, depth)
-                        || !edges.shows(x, y, depth) || !dev.mccastle91.createcontrolling.panel.FacePaint.onSide(crease, x, y)) {
+                        || !edges.shows(x, y, depth) || dev.mccastle91.createcontrolling.panel.FacePaint.cut(crease, x, y)
+                        == dev.mccastle91.createcontrolling.panel.FacePaint.Cut.OUT) {
                     x++;
                     continue;
                 }
                 int end = x + 1;
                 while (end < n && paint.get(end, y) == color && edges.shows(end, y, depth)
-                        && dev.mccastle91.createcontrolling.panel.FacePaint.onSide(crease, end, y))
+                        && dev.mccastle91.createcontrolling.panel.FacePaint.cut(crease, end, y)
+                        != dev.mccastle91.createcontrolling.panel.FacePaint.Cut.OUT)
                     end++;
-                p.plate(x * cell, y * cell, end * cell, (y + 1) * cell, LIFT * 0.5f, component,
-                        0xFF000000 | McCompat.dyeRgb(color), light);
+                int argb = 0xFF000000 | McCompat.dyeRgb(color);
+                if (crease == null)
+                    p.plate(x * cell, y * cell, end * cell, (y + 1) * cell, LIFT * 0.5f, component, argb, light);
+                else
+                    p.polygon(dev.mccastle91.createcontrolling.panel.FacePaint.clip(crease, x * cell, y * cell, end * cell, (y + 1) * cell),
+                            LIFT * 0.5f, component, argb, light);
                 x = end;
             }
         }

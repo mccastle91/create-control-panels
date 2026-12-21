@@ -199,32 +199,82 @@ class CornerLayoutTest {
         assertEquals(tag, loaded.save(registries));
     }
 
-    @Test
-    void paintStopsAtTheCrease() {
-        for (CornerKind kind : CornerKind.values())
-            for (float angle : new float[] { 0f, 15f, 45f }) {
-                CornerGeometry g = geometry(kind, CornerSize.FULL, angle);
-                for (int side = 0; side < CornerGeometry.SIDES; side++) {
-                    float[] c = g.creaseLine(side);
-                    int shown = 0, hidden = 0;
-                    for (int y = 0; y < FacePaint.CELLS; y++)
-                        for (int x = 0; x < FacePaint.CELLS; x++) {
-                            float x0 = x * FacePaint.CELL_PX, y0 = y * FacePaint.CELL_PX, x1 = x0 + FacePaint.CELL_PX, y1 = y0 + FacePaint.CELL_PX;
-                            boolean allOn = true;
-                            for (float[] p : new float[][] { { x0, y0 }, { x1, y0 }, { x0, y1 }, { x1, y1 } })
-                                allOn &= c[0] * p[0] + c[1] * p[1] + c[2] >= -1e-3f;
-                            assertEquals(allOn, FacePaint.onSide(c, x, y),
-                                    kind + " " + angle + " side " + side + " cell " + x + "," + y);
-                            if (allOn)
-                                shown++;
-                            else
-                                hidden++;
-                        }
-                    assertTrue(shown > 0 && hidden > 0, kind + " " + angle + " side " + side + ": the crease cuts the face");
-                }
+    /** Area of a polygon, px squared (shoelace). */
+    private static double area(float[][] poly) {
+        double a = 0;
+        for (int i = 0; i < poly.length; i++) {
+            float[] p = poly[i], q = poly[(i + 1) % poly.length];
+            a += p[0] * q[1] - q[0] * p[1];
+        }
+        return Math.abs(a) / 2;
+    }
+
+    /** The share of a rectangle on the crease's side, by sampling a fine grid: independent of the clipping code. */
+    private static double sampledArea(float[] c, float x0, float y0, float x1, float y1) {
+        int n = 128;
+        double on = 0;
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++) {
+                double px = x0 + (i + 0.5) * (x1 - x0) / n, py = y0 + (j + 0.5) * (y1 - y0) / n;
+                double value = c[0] * px + c[1] * py + c[2];
+                // a sample on the crease (a crease through the cells' corners) is half on each side
+                on += Math.abs(value) < 1e-6 ? 0.5 : value > 0 ? 1 : 0;
             }
-        // no crease: every cell is on the face
-        assertTrue(FacePaint.onSide(null, 0, 0));
-        assertTrue(FacePaint.onSide(null, FacePaint.CELLS - 1, FacePaint.CELLS - 1));
+        return on / (n * n) * (x1 - x0) * (y1 - y0);
+    }
+
+    @Test
+    void paintIsClippedAtTheCrease() {
+        float cell = FacePaint.CELL_PX;
+        for (CornerKind kind : CornerKind.values())
+            for (CornerSize size : new CornerSize[] { CornerSize.FULL, CornerSize.LONG })
+                for (float angle : new float[] { 0f, 15f, 45f }) {
+                    CornerGeometry g = geometry(kind, size, angle);
+                    for (int side = 0; side < CornerGeometry.SIDES; side++) {
+                        String what = kind + " " + size + " " + angle + " side " + side;
+                        float[] c = g.creaseLine(side);
+                        int cut = 0, out = 0;
+                        double drawn = 0, wanted = 0;
+                        for (int y = 0; y < FacePaint.CELLS; y++)
+                            for (int x = 0; x < FacePaint.CELLS; x++) {
+                                float x0 = x * cell, y0 = y * cell;
+                                double expected = sampledArea(c, x0, y0, x0 + cell, y0 + cell);
+                                wanted += expected;
+                                FacePaint.Cut state = FacePaint.cut(c, x, y);
+                                if (state == FacePaint.Cut.OUT) {
+                                    out++;
+                                    assertEquals(0, expected, cell * cell / 32, what + ": out cell " + x + "," + y + " has area on the side");
+                                    continue;
+                                }
+                                if (state == FacePaint.Cut.CUT)
+                                    cut++;
+                                float[][] piece = FacePaint.clip(c, x0, y0, x0 + cell, y0 + cell);
+                                for (float[] p : piece) {
+                                    assertTrue(c[0] * p[0] + c[1] * p[1] + c[2] >= -1e-3f, what + ": a piece goes past the crease");
+                                    assertTrue(p[0] >= x0 - 1e-4f && p[0] <= x0 + cell + 1e-4f && p[1] >= y0 - 1e-4f && p[1] <= y0 + cell + 1e-4f,
+                                            what + ": a piece leaves its cell");
+                                }
+                                double a = area(piece);
+                                drawn += a;
+                                assertEquals(expected, a, cell * cell / 32, what + ": cell " + x + "," + y + " drawn area");
+                                if (state == FacePaint.Cut.IN)
+                                    assertEquals(cell * cell, a, 1e-5, what + ": a whole cell drawn short");
+                            }
+                        assertTrue(cut > 0 && out > 0, what + ": the crease cuts the face");
+                        assertEquals(wanted, drawn, 0.1, what + ": the pieces cover the side's half of the face");
+                        // a run of cells clipped at once is the same as its cells clipped one by one
+                        for (int y = 0; y < FacePaint.CELLS; y++) {
+                            double cells = 0;
+                            for (int x = 0; x < FacePaint.CELLS; x++)
+                                if (FacePaint.cut(c, x, y) != FacePaint.Cut.OUT)
+                                    cells += area(FacePaint.clip(c, x * cell, y * cell, (x + 1) * cell, (y + 1) * cell));
+                            float[][] run = FacePaint.clip(c, 0, y * cell, 16, (y + 1) * cell);
+                            assertEquals(cells, run.length == 0 ? 0 : area(run), 1e-4, what + ": row " + y + " as one run");
+                        }
+                    }
+                }
+        // no crease: every cell is whole
+        assertEquals(FacePaint.Cut.IN, FacePaint.cut(null, 0, 0));
+        assertEquals(4, FacePaint.clip(null, 0, 0, 1, 1).length);
     }
 }

@@ -46,22 +46,67 @@ public final class FacePaint {
         return x >= 0 && x < CELLS && y >= 0 && y < rows(faceDepth);
     }
 
+    /** How a corner side's crease meets a cell: wholly on the side, cut by it, or wholly beyond it. */
+    public enum Cut { IN, CUT, OUT }
+
+    private static final float CREASE_EPS = 1e-3f;
+
     /**
-     * Whether all of cell ({@code x}, {@code y}) lies on a corner side's half
-     * of its crease, {@code crease} being {@link CornerGeometry#creaseLine}
-     * (a·x + b·y + c >= 0 on the side, design px); a cell the crease cuts is
-     * not drawn, so paint never runs over onto the other side. With no crease
-     * (not a corner) every cell is.
+     * Where cell ({@code x}, {@code y}) lies against a corner side's crease,
+     * {@code crease} being {@link CornerGeometry#creaseLine} (a·x + b·y + c >= 0
+     * on the side, design px). With no crease (not a corner) every cell is IN.
+     * A cell that only touches the crease is OUT.
      */
-    public static boolean onSide(@org.jetbrains.annotations.Nullable float[] crease, int x, int y) {
+    public static Cut cut(@org.jetbrains.annotations.Nullable float[] crease, int x, int y) {
         if (crease == null)
-            return true;
+            return Cut.IN;
+        boolean allOn = true, anyOn = false;
         for (int corner = 0; corner < 4; corner++) {
             float px = (x + (corner & 1)) * CELL_PX, py = (y + (corner >> 1)) * CELL_PX;
-            if (crease[0] * px + crease[1] * py + crease[2] < -1e-3f)
-                return false;
+            float value = crease[0] * px + crease[1] * py + crease[2];
+            allOn &= value >= -CREASE_EPS;
+            anyOn |= value > CREASE_EPS;
         }
-        return true;
+        return allOn ? Cut.IN : anyOn ? Cut.CUT : Cut.OUT;
+    }
+
+    /**
+     * The part of the rectangle ({@code x0}, {@code y0})-({@code x1}, {@code y1})
+     * (design px) on the side's half of {@code crease}: a convex polygon of
+     * 3 to 5 points {x, y}, in order round it, or none if nothing is left. With
+     * no crease the rectangle itself. A side's pieces end exactly on the
+     * crease, as the plate does, so paint meets the other side's there.
+     */
+    public static float[][] clip(@org.jetbrains.annotations.Nullable float[] crease, float x0, float y0, float x1, float y1) {
+        float[][] rect = { { x0, y0 }, { x1, y0 }, { x1, y1 }, { x0, y1 } };
+        if (crease == null)
+            return rect;
+        java.util.List<float[]> kept = new java.util.ArrayList<>(5);
+        for (int i = 0; i < 4; i++) {
+            float[] p = rect[i], q = rect[(i + 1) % 4];
+            float vp = crease[0] * p[0] + crease[1] * p[1] + crease[2];
+            float vq = crease[0] * q[0] + crease[1] * q[1] + crease[2];
+            boolean pOn = vp >= -CREASE_EPS, qOn = vq >= -CREASE_EPS;
+            if (pOn)
+                add(kept, p);
+            // the edge crosses the crease: keep the crossing point
+            if (pOn != qOn && Math.abs(vp - vq) > 1e-9f) {
+                float t = vp / (vp - vq);
+                add(kept, new float[] { p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1]) });
+            }
+        }
+        if (kept.size() > 1 && close(kept.get(0), kept.get(kept.size() - 1)))
+            kept.remove(kept.size() - 1);
+        return kept.size() < 3 ? new float[0][] : kept.toArray(new float[0][]);
+    }
+
+    private static void add(java.util.List<float[]> points, float[] p) {
+        if (points.isEmpty() || !close(points.get(points.size() - 1), p))
+            points.add(p);
+    }
+
+    private static boolean close(float[] a, float[] b) {
+        return Math.abs(a[0] - b[0]) < 1e-5f && Math.abs(a[1] - b[1]) < 1e-5f;
     }
 
     /** The rows of cells a face {@code faceDepth} px down has. */
