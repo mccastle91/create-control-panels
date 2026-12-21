@@ -37,8 +37,18 @@ public record PanelFaceGeometry(Vec3 origin, Vec3 u, Vec3 v, Vec3 normal) {
         return new PanelFaceGeometry(origin, u, v, v.cross(u));
     }
 
+    /** The face of the console {@code state} in block-local space; a corner's side 0. */
     public static PanelFaceGeometry of(BlockState state, ConsoleShape shape) {
-        PanelFaceGeometry model = model(shape);
+        return of(state, shape, 0);
+    }
+
+    /**
+     * The face of that side of a corner console ({@link CornerGeometry#modelFace})
+     * in block-local space; on any other console {@code side} is ignored.
+     */
+    public static PanelFaceGeometry of(BlockState state, ConsoleShape shape, int side) {
+        CornerGeometry corner = PanelBlock.corner(state, shape);
+        PanelFaceGeometry model = corner != null ? corner.modelFace(side) : model(shape);
         ConsoleOrientation orientation = ConsoleOrientation.of(state);
         return new PanelFaceGeometry(orientation.apply(model.origin), orientation.rotate(model.u),
                 orientation.rotate(model.v), orientation.rotate(model.normal));

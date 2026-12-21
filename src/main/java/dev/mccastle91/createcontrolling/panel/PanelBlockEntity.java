@@ -107,6 +107,7 @@ public class PanelBlockEntity extends BlockEntity {
         super(type, pos, state);
         shape = PanelBlock.defaultShape(state);
         layout.setFaceDepth(shape.depth());
+        syncCorner();
         ConsoleCasing fixed = fixedCasing();
         if (fixed != null)
             casing = fixed;
@@ -155,6 +156,7 @@ public class PanelBlockEntity extends BlockEntity {
     public void setLayout(PanelLayout layout) {
         this.layout = layout;
         layout.setFaceDepth(shape.depth());
+        syncCorner();
         markLayoutChanged();
     }
 
@@ -162,9 +164,16 @@ public class PanelBlockEntity extends BlockEntity {
         return shape;
     }
 
+    /** Tells the layout which corner this console is, and its faces at the present shape (nothing, if not a corner). */
+    private void syncCorner() {
+        CornerGeometry corner = PanelBlock.corner(getBlockState(), shape);
+        layout.setCorner(corner == null ? null : new CornerKey(corner.kind(), corner.size()), corner);
+    }
+
     /**
      * Sets the shape as this console's placement allows it (see
      * {@link ConsoleShape#forFace}). Returns true if the shape changed (caller syncs).
+     * A corner refuses a shape that would put one of its parts over the crease.
      */
     public boolean setShape(ConsoleShape newShape) {
         if (cabinet() != null)
@@ -172,8 +181,12 @@ public class PanelBlockEntity extends BlockEntity {
         ConsoleShape target = PanelBlock.fitShape(getBlockState(), newShape);
         if (target.equals(shape))
             return false;
+        CornerGeometry corner = PanelBlock.corner(getBlockState(), target);
+        if (corner != null && !layout.fitsShape(corner))
+            return false;
         shape = target;
         layout.setFaceDepth(shape.depth());
+        syncCorner();
         invalidateShapes();
         refreshNeighbourConnections();
         return true;
@@ -503,6 +516,7 @@ public class PanelBlockEntity extends BlockEntity {
     @SuppressWarnings("deprecation")
     public void setBlockState(BlockState state) {
         super.setBlockState(state);
+        syncCorner();
         invalidateShapes();
     }
 
@@ -1120,6 +1134,7 @@ public class PanelBlockEntity extends BlockEntity {
         if (tag.contains(TAG_LAYOUT))
             layout = PanelLayout.load(tag.getCompound(TAG_LAYOUT), registries);
         layout.setFaceDepth(shape.depth());
+        syncCorner();
         // every full save and update tag carries the name when there is one
         name = cleanName(tag.getString(TAG_NAME));
         invalidateShapes();

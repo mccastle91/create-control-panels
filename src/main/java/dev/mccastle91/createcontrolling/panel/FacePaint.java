@@ -127,15 +127,24 @@ public final class FacePaint {
 
     /** Writes the grid into {@code tag}, only if anything is painted. */
     public void save(CompoundTag tag) {
+        save(tag, TAG);
+    }
+
+    /** As {@link #save(CompoundTag)}, under {@code key} (a corner's second side is saved as its own grid). */
+    public void save(CompoundTag tag, String key) {
         if (!isEmpty())
-            tag.putByteArray(TAG, cells.clone());
+            tag.putByteArray(key, cells.clone());
     }
 
     public void load(CompoundTag tag) {
+        load(tag, TAG);
+    }
+
+    public void load(CompoundTag tag, String key) {
         Arrays.fill(cells, (byte) 0);
-        if (!tag.contains(TAG))
+        if (!tag.contains(key))
             return;
-        byte[] saved = tag.getByteArray(TAG);
+        byte[] saved = tag.getByteArray(key);
         for (int i = 0; i < Math.min(saved.length, cells.length); i++) {
             int value = saved[i];
             // anything past the 16 dyes is dropped rather than drawn wrong

@@ -30,6 +30,14 @@ import java.util.UUID;
  *
  * A console sets the depth from its shape; a blueprint saves the one it was
  * drawn or copied for. Parts keep 1 px clear of the face's edge either way.
+ *
+ * <b>Corners.</b> A corner console's layout has two sides (see
+ * {@link CornerGeometry}), each its own design area {@link #faceDepth(int)} px
+ * down, with its own paint. Every part is on one side ({@link PanelElement#side()})
+ * and parts only collide with parts on their own side; a part fits only where
+ * it stays clear of the crease, standing up to its {@link PanelElement#reach()}.
+ * The corner's kind and size are saved ({@link CornerKey}); its geometry, which
+ * follows the console's shape, is set by the console (see {@link #setCorner}).
  */
 public class PanelLayout {
 
@@ -38,15 +46,83 @@ public class PanelLayout {
     public static final String TAG_VERSION = "Version";
     public static final String TAG_ELEMENTS = "Elements";
     public static final String TAG_FACE_DEPTH = "FaceDepth";
+    public static final String TAG_CORNER = "Corner";
+    public static final String TAG_PAINT_SIDE_1 = "Paint1";
 
     private final List<PanelElement> elements = new ArrayList<>();
     /** How far down the design the face runs, px: 16, or 8 on a half panel. */
     private float faceDepth = ConsoleShape.BLOCK_PX;
     /** The drawing under the parts (see {@link FacePaint}). */
     private final FacePaint paint = new FacePaint();
+    /** A corner's second side's drawing. */
+    private final FacePaint paintSide1 = new FacePaint();
+    /** The corner this layout is for, or null for any other console. */
+    @org.jetbrains.annotations.Nullable
+    private CornerKey corner;
+    /** The corner's faces at the console's present shape; null when not known (a blueprint) or not a corner. */
+    @org.jetbrains.annotations.Nullable
+    private CornerGeometry cornerGeometry;
 
+    /** The drawing on the face (a corner's side 0). */
     public FacePaint paint() {
         return paint;
+    }
+
+    /** The drawing on that side of a corner; side 0 is {@link #paint()}. */
+    public FacePaint paint(int side) {
+        return side == 1 ? paintSide1 : paint;
+    }
+
+    /** The corner this layout was drawn for, or null if it is not a corner's. */
+    @org.jetbrains.annotations.Nullable
+    public CornerKey corner() {
+        return corner;
+    }
+
+    /** The corner's geometry at the console's shape, if known. */
+    @org.jetbrains.annotations.Nullable
+    public CornerGeometry cornerGeometry() {
+        return cornerGeometry;
+    }
+
+    /**
+     * Makes this a corner's layout (or, with null, an ordinary one). The
+     * geometry is the corner's at the console's present shape, used to keep
+     * parts off the crease; a blueprint has the key without it.
+     */
+    public void setCorner(@org.jetbrains.annotations.Nullable CornerKey key, @org.jetbrains.annotations.Nullable CornerGeometry geometry) {
+        corner = key;
+        cornerGeometry = key == null ? null : geometry;
+    }
+
+    /** How many sides parts can go on: 2 on a corner, else 1. */
+    public int sides() {
+        return corner == null ? 1 : CornerGeometry.SIDES;
+    }
+
+    /** Whether {@code side} is one this layout has. */
+    public boolean hasSide(int side) {
+        return side >= 0 && side < sides();
+    }
+
+    /** How far down that side's design runs, px: a corner's side has its own (8 on a half corner). */
+    public float faceDepth(int side) {
+        if (corner == null)
+            return faceDepth;
+        if (cornerGeometry != null)
+            return cornerGeometry.sideShape(side).depth();
+        return corner.size() == CornerSize.FULL ? ConsoleShape.BLOCK_PX : ConsoleShape.HALF_DEPTH;
+    }
+
+    /** The lowest a part's near edge may lie on that side, design px. */
+    public float areaMaxY(int side) {
+        return faceDepth(side) - PanelElement.AREA_MIN;
+    }
+
+    /** As {@link #clampY(PanelElement, float)}, on that side. */
+    public float clampY(int side, PanelElement element, float y) {
+        return Mth.clamp(element.clampY(y), PanelElement.AREA_MIN,
+                Math.max(PanelElement.AREA_MIN, areaMaxY(side) - element.depth()));
     }
 
     public float faceDepth() {
@@ -72,10 +148,43 @@ public class PanelLayout {
         return Mth.clamp(element.clampY(y), PanelElement.AREA_MIN, Math.max(PanelElement.AREA_MIN, areaMaxY() - element.depth()));
     }
 
-    /** Whether a footprint lies inside this face's design area (the x bounds are the same on every face). */
+    /** Whether a footprint lies inside this face's design area (the x bounds are the same on every face); side 0, flat. */
     public boolean fits(float x, float y, float width, float depth) {
+        return fits(0, x, y, width, depth, 0f);
+    }
+
+    /**
+     * Whether a part of that footprint, standing {@code height} px off the
+     * face, may sit on that side: inside the side's design area and, on a
+     * corner, clear of the crease (see {@link CornerGeometry#boxClear}).
+     */
+    public boolean fits(int side, float x, float y, float width, float depth, float height) {
+        if (!hasSide(side) || !inBounds(x, y, width, depth, areaMaxY(side)))
+            return false;
+        return cornerGeometry == null || cornerGeometry.boxClear(side, x, y, width, depth, height);
+    }
+
+    private static boolean inBounds(float x, float y, float width, float depth, float maxY) {
         return x >= PanelElement.AREA_MIN - 1e-3f && x + width <= PanelElement.AREA_MAX + 1e-3f
-                && y >= PanelElement.AREA_MIN - 1e-3f && y + depth <= areaMaxY() + 1e-3f;
+                && y >= PanelElement.AREA_MIN - 1e-3f && y + depth <= maxY + 1e-3f;
+    }
+
+    /**
+     * Whether every part would still fit with the corner's faces as
+     * {@code geometry} has them: a slope change that would cut a part into
+     * the crease, or stand it into the other side, is refused with this.
+     */
+    public boolean fitsShape(CornerGeometry geometry) {
+        for (PanelElement element : elements) {
+            int side = element.side();
+            if (side < 0 || side >= CornerGeometry.SIDES)
+                return false;
+            float maxY = geometry.sideShape(side).depth() - PanelElement.AREA_MIN;
+            if (!inBounds(element.x(), element.y(), element.width(), element.depth(), maxY)
+                    || !geometry.boxClear(side, element.x(), element.y(), element.width(), element.depth(), element.reach()))
+                return false;
+        }
+        return true;
     }
 
     /** Whether every part on this layout fits a face {@code depth} px down: a blueprint on a half panel, say. */
@@ -97,6 +206,13 @@ public class PanelLayout {
         if (isHalf())
             tag.putFloat(TAG_FACE_DEPTH, faceDepth);
         paint.save(tag);
+        if (corner != null) {
+            CompoundTag cornerTag = new CompoundTag();
+            cornerTag.putString("Kind", corner.kind().name());
+            cornerTag.putString("Size", corner.size().name());
+            tag.put(TAG_CORNER, cornerTag);
+            paintSide1.save(tag, TAG_PAINT_SIDE_1);
+        }
         return tag;
     }
 
@@ -109,6 +225,9 @@ public class PanelLayout {
         if (tag.contains(TAG_FACE_DEPTH))
             layout.setFaceDepth(tag.getFloat(TAG_FACE_DEPTH));
         layout.paint.load(tag);
+        layout.corner = loadCorner(tag);
+        if (layout.corner != null)
+            layout.paintSide1.load(tag, TAG_PAINT_SIDE_1);
         ListTag list = tag.getList(TAG_ELEMENTS, Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag elementTag = list.getCompound(i);
@@ -126,6 +245,18 @@ public class PanelLayout {
             layout.elements.add(element);
         }
         return layout;
+    }
+
+    @org.jetbrains.annotations.Nullable
+    private static CornerKey loadCorner(CompoundTag tag) {
+        if (!tag.contains(TAG_CORNER, Tag.TAG_COMPOUND))
+            return null;
+        CompoundTag cornerTag = tag.getCompound(TAG_CORNER);
+        try {
+            return new CornerKey(CornerKind.valueOf(cornerTag.getString("Kind")), CornerSize.valueOf(cornerTag.getString("Size")));
+        } catch (IllegalArgumentException unknown) {
+            return null;
+        }
     }
 
     public static int maxElements() {
@@ -174,13 +305,22 @@ public class PanelLayout {
      * nothing and controls ignore labels.
      */
     public boolean isAreaFree(float x, float y, float width, float depth, UUID ignoreId, boolean movingIsLabel) {
-        // nothing goes past the face's frame (a half panel's is closer)
-        if (!fits(x, y, width, depth))
+        return isAreaFree(0, x, y, width, depth, 0f, ignoreId, movingIsLabel);
+    }
+
+    /**
+     * As above, for a part {@code height} px tall on that side: it must
+     * {@link #fits fit} there, and it collides only with parts on the same side.
+     */
+    public boolean isAreaFree(int side, float x, float y, float width, float depth, float height,
+                              @org.jetbrains.annotations.Nullable UUID ignoreId, boolean movingIsLabel) {
+        // nothing goes past the face's frame (a half panel's is closer), nor over a corner's crease
+        if (!fits(side, x, y, width, depth, height))
             return false;
         if (movingIsLabel)
             return true;
         for (PanelElement element : elements) {
-            if (element.id().equals(ignoreId) || element instanceof LabelElement)
+            if (element.id().equals(ignoreId) || element instanceof LabelElement || element.side() != side)
                 continue;
             if (element.overlaps(x, y, width, depth))
                 return false;
@@ -219,6 +359,6 @@ public class PanelLayout {
 
     /** Nothing on the face at all: no parts and no paint. */
     public boolean isBlank() {
-        return elements.isEmpty() && paint.isEmpty();
+        return elements.isEmpty() && paint.isEmpty() && paintSide1.isEmpty();
     }
 }

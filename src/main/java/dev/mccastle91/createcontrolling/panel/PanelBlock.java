@@ -632,13 +632,25 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     /**
      * Wrench: steps the console through the angle presets; a wall
      * console runs through them with its top edge raised, then its bottom.
+     * A preset the console refuses (a corner whose parts it would cut into
+     * the crease) is skipped for the next one, until the cycle comes round.
      */
     public InteractionResult cycleShapePreset(BlockState state, Level level, BlockPos pos) {
         if (!(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
             return InteractionResult.PASS;
         boolean bothWays = state.getValue(FACE) == AttachFace.WALL;
-        if (!level.isClientSide && panel.setShape(panel.shape().nextPreset(bothWays)))
-            panel.markLayoutChanged();
+        if (!level.isClientSide) {
+            ConsoleShape current = panel.shape();
+            ConsoleShape next = current.nextPreset(bothWays);
+            // a whole cycle at most: both ways round, and back to flat
+            for (int step = 0; step <= 2 * ConsoleShape.PRESETS.length && !next.equals(current); step++) {
+                if (panel.setShape(next)) {
+                    panel.markLayoutChanged();
+                    break;
+                }
+                next = next.nextPreset(bothWays);
+            }
+        }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 

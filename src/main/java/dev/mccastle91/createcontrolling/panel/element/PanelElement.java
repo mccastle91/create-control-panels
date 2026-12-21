@@ -30,6 +30,8 @@ public abstract class PanelElement {
     public static final String TAG_PAID = "Paid";
     public static final String TAG_INVERTED = "Inverted";
     public static final String TAG_NAME = "PartName";
+    /** Which side of a corner console the part is on; saved only when it is side 1. */
+    public static final String TAG_SIDE = "Side";
     public static final int MAX_NAME_LENGTH = 32;
 
     /** Side length of the design area, px. */
@@ -50,6 +52,8 @@ public abstract class PanelElement {
     private boolean inverted;
     /** What computers can find this part by, set in the designer; empty for none. */
     private String name = "";
+    /** The side of a corner console the part is on (see {@code CornerGeometry}); 0 on any other console. */
+    private int side;
     /** The sound of the last change, until the console plays it. Never saved or synced. */
     private PartSound pendingSound;
 
@@ -89,6 +93,8 @@ public abstract class PanelElement {
             tag.putBoolean(TAG_INVERTED, true);
         if (!name.isEmpty())
             tag.putString(TAG_NAME, name);
+        if (side != 0)
+            tag.putInt(TAG_SIDE, side);
         saveOptions(tag, registries);
         return tag;
     }
@@ -108,6 +114,7 @@ public abstract class PanelElement {
         paid = List.copyOf(loaded);
         inverted = invertible() && tag.getBoolean(TAG_INVERTED);
         name = cleanName(tag.getString(TAG_NAME));
+        side = tag.getInt(TAG_SIDE) == 1 ? 1 : 0;
         loadOptions(tag, registries);
         // after options: a label's width depends on them
         setPos(tag.getFloat(TAG_X), tag.getFloat(TAG_Y));
@@ -118,6 +125,16 @@ public abstract class PanelElement {
 
     public UUID id() {
         return id;
+    }
+
+    /** The side of a corner console the part is on: 0 or 1; always 0 on any other console. */
+    public int side() {
+        return side;
+    }
+
+    /** Puts the part on a side of a corner console (0 or 1). A part never moves between sides once placed. */
+    public void setSide(int side) {
+        this.side = side == 1 ? 1 : 0;
     }
 
     public float x() {

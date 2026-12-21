@@ -29,6 +29,12 @@ import java.util.function.Consumer;
 public final class PanelEditOps {
 
     public static final String KEY_OP = "Op";
+    /**
+     * Which side of a corner console an {@code add}, {@code paint} or
+     * {@code clear_paint} is for (int, default 0). A part keeps its side: no
+     * op moves it to the other one.
+     */
+    public static final String KEY_SIDE = "Side";
     public static final String OP_ADD = "add";
     public static final String OP_MOVE = "move";
     public static final String OP_DELETE = "delete";
@@ -188,25 +194,26 @@ public final class PanelEditOps {
                         ? FrequencyPair.of(stack, current.second())
                         : FrequencyPair.of(current.first(), stack));
             });
-            case OP_SET_OPTION -> setOption(layout, op);
+            case OP_SET_OPTION -> setOption(layout, op, registries);
             case OP_PAINT -> paint(layout, op);
-            case OP_CLEAR_PAINT -> layout.paint().clear();
+            case OP_CLEAR_PAINT -> layout.hasSide(op.getInt(KEY_SIDE)) && layout.paint(op.getInt(KEY_SIDE)).clear();
             default -> false;
         };
     }
 
     private static boolean paint(PanelLayout layout, CompoundTag op) {
         int colorId = op.getInt("Color");
-        if (colorId < -1 || colorId > 15)
+        int side = op.getInt(KEY_SIDE);
+        if (colorId < -1 || colorId > 15 || !layout.hasSide(side))
             return false;
         DyeColor color = colorId < 0 ? null : DyeColor.byId(colorId);
         int[] cells = op.getIntArray("Cells");
         boolean changed = false;
         for (int i = 0; i < Math.min(cells.length, FacePaint.CELLS * FacePaint.CELLS); i++) {
             int x = Math.floorMod(cells[i], FacePaint.CELLS), y = Math.floorDiv(cells[i], FacePaint.CELLS);
-            // a half panel's paint stays on its face
-            if (FacePaint.paintable(x, y, layout.faceDepth()))
-                changed |= layout.paint().set(x, y, color);
+            // a half panel's paint stays on its face (and a half corner's on its side's)
+            if (FacePaint.paintable(x, y, layout.faceDepth(side)))
+                changed |= layout.paint(side).set(x, y, color);
         }
         return changed;
     }
@@ -215,7 +222,11 @@ public final class PanelEditOps {
         PanelElementType<?> type = PanelElementType.byId(op.getString("Type"));
         if (type == null || layout.elementCount() >= PanelLayout.maxElements())
             return false;
+        int side = op.getInt(KEY_SIDE);
+        if (!layout.hasSide(side))
+            return false;
         PanelElement element = type.create();
+        element.setSide(side);
         boolean isLabel = element instanceof LabelElement;
         float[] spot = findFreeSpot(layout, element, op.getFloat("X"), op.getFloat("Y"), isLabel);
         if (spot == null)
@@ -238,16 +249,36 @@ public final class PanelEditOps {
         PanelElement element = elementFor(layout, op);
         if (element == null)
             return false;
+        // a part stays on its own side
         float x = element.clampX(op.getFloat("X"));
-        float y = layout.clampY(element, op.getFloat("Y"));
-        if (!layout.isAreaFree(x, y, element.width(), element.depth(), element.id(), element instanceof LabelElement))
+        float y = layout.clampY(element.side(), element, op.getFloat("Y"));
+        if (!layout.isAreaFree(element.side(), x, y, element.width(), element.depth(), element.reach(), element.id(),
+                element instanceof LabelElement))
             return false;
         element.setPos(x, y);
         return true;
     }
 
-    private static boolean setOption(PanelLayout layout, CompoundTag op) {
+    /**
+     * On a corner, an option that changes a part's footprint or height (a bar
+     * meter's length, a label's width or lines, an add-on part's size) is
+     * refused when the part would no longer fit its side: it would cross the
+     * crease. The part is put back as it was.
+     */
+    private static boolean setOption(PanelLayout layout, CompoundTag op, HolderLookup.Provider registries) {
         PanelElement element = elementFor(layout, op);
+        if (element == null || layout.cornerGeometry() == null)
+            return setOptionOn(layout, element, op);
+        CompoundTag before = element.save(registries);
+        if (!setOptionOn(layout, element, op))
+            return false;
+        if (layout.fits(element.side(), element.x(), element.y(), element.width(), element.depth(), element.reach()))
+            return true;
+        element.load(before, registries);
+        return false;
+    }
+
+    private static boolean setOptionOn(PanelLayout layout, PanelElement element, CompoundTag op) {
         String key = op.getString("Key");
         if (element instanceof BarMeterElement bar && key.equals("length"))
             return resizeBar(layout, bar, op.getFloat("Value"));
@@ -274,8 +305,8 @@ public final class PanelEditOps {
         return withElement(layout, op, target -> {
             applyOption(target, op);
             // an option that makes a part deeper (a label's lines) keeps it on a half panel's face
-            if (layout.isHalf())
-                target.setPos(target.x(), layout.clampY(target, target.y()));
+            if (layout.isHalf() || layout.corner() != null)
+                target.setPos(target.x(), layout.clampY(target.side(), target, target.y()));
         });
     }
 
@@ -283,12 +314,13 @@ public final class PanelEditOps {
                                      dev.mccastle91.createcontrolling.api.PartSize size, String key, int value) {
         float w = size.width(), d = size.depth();
         float room = PanelElement.AREA_MAX - PanelElement.AREA_MIN;
-        if (w <= 0 || d <= 0 || w > room || d > layout.areaMaxY() - PanelElement.AREA_MIN)
+        float maxY = layout.areaMaxY(element.side());
+        if (w <= 0 || d <= 0 || w > room || d > maxY - PanelElement.AREA_MIN)
             return false;
         float x = Math.min(element.x(), PanelElement.AREA_MAX - w);
-        float y = Math.min(element.y(), layout.areaMaxY() - d);
+        float y = Math.min(element.y(), maxY - d);
         if ((w != element.width() || d != element.depth())
-                && !layout.isAreaFree(x, y, w, d, element.id(), element instanceof LabelElement))
+                && !layout.isAreaFree(element.side(), x, y, w, d, element.reach(), element.id(), element instanceof LabelElement))
             return false;
         if (!element.setOption(key, value))
             return false;
@@ -308,8 +340,8 @@ public final class PanelEditOps {
         float width = bar.isVertical() ? bar.thickness() : length;
         float depth = bar.isVertical() ? length : bar.thickness();
         float x = Math.min(bar.x(), PanelElement.AREA_MAX - width);
-        float y = Math.max(PanelElement.AREA_MIN, Math.min(bar.y(), layout.areaMaxY() - depth));
-        if (!layout.isAreaFree(x, y, width, depth, bar.id(), false))
+        float y = Math.max(PanelElement.AREA_MIN, Math.min(bar.y(), layout.areaMaxY(bar.side()) - depth));
+        if (!layout.isAreaFree(bar.side(), x, y, width, depth, bar.reach(), bar.id(), false))
             return false;
         bar.setLength(length);
         bar.setPos(x, y);
@@ -324,7 +356,7 @@ public final class PanelEditOps {
         float width = readout.widthFor(size);
         float x = Mth.clamp(PanelElement.snap(readout.x() - (width - readout.width()) / 2),
                 PanelElement.AREA_MIN, PanelElement.AREA_MAX - width);
-        if (!layout.isAreaFree(x, readout.y(), width, readout.depth(), readout.id(), false))
+        if (!layout.isAreaFree(readout.side(), x, readout.y(), width, readout.depth(), readout.reach(), readout.id(), false))
             return false;
         readout.setSize(size);
         readout.setPos(x, readout.y());
@@ -333,15 +365,16 @@ public final class PanelEditOps {
 
     /** The requested spot if free, else the first free spot scanning rows; null if none. */
     private static float[] findFreeSpot(PanelLayout layout, PanelElement element, float preferX, float preferY, boolean isLabel) {
+        int side = element.side();
         float x = element.clampX(preferX);
-        float y = layout.clampY(element, preferY);
-        if (layout.isAreaFree(x, y, element.width(), element.depth(), null, isLabel))
+        float y = layout.clampY(side, element, preferY);
+        if (layout.isAreaFree(side, x, y, element.width(), element.depth(), element.reach(), null, isLabel))
             return new float[] { x, y };
         float maxX = PanelElement.AREA_MAX - element.width();
-        float maxY = layout.areaMaxY() - element.depth();
+        float maxY = layout.areaMaxY(side) - element.depth();
         for (float sy = PanelElement.AREA_MIN; sy <= maxY + 1e-3f; sy += PanelElement.SNAP)
             for (float sx = PanelElement.AREA_MIN; sx <= maxX + 1e-3f; sx += PanelElement.SNAP)
-                if (layout.isAreaFree(sx, sy, element.width(), element.depth(), null, isLabel))
+                if (layout.isAreaFree(side, sx, sy, element.width(), element.depth(), element.reach(), null, isLabel))
                     return new float[] { sx, sy };
         return null;
     }
