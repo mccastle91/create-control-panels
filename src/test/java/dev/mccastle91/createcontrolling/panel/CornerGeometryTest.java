@@ -205,4 +205,24 @@ class CornerGeometryTest {
         assertEquals(CornerKind.INNER, CornerKind.OUTER.other());
         assertEquals(CornerKind.OUTER, CornerKind.INNER.other());
     }
+
+    @Test
+    void theLeftSideIsOnThePlayersLeft() {
+        // worked out by hand from the plans, standing at the front point facing the block:
+        // a floor outer corner's side 0 is the south-west half (facing north-west, that is the left),
+        // an inner corner's side 0 the north-east half; a ceiling's plan is turned and seen mirrored
+        for (net.minecraft.core.Direction facing : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            for (AttachFace face : new AttachFace[] { AttachFace.FLOOR, AttachFace.CEILING }) {
+                boolean ceiling = face == AttachFace.CEILING;
+                ConsoleOrientation orientation = ConsoleOrientation.of(face, facing);
+                for (CornerSize size : CornerSize.values()) {
+                    String label = face + " " + facing + " " + size;
+                    CornerGeometry outer = CornerGeometry.of(CornerKind.OUTER, size, shape(face, 15f, 2f), ceiling);
+                    CornerGeometry inner = CornerGeometry.of(CornerKind.INNER, size, shape(face, 15f, 2f), ceiling);
+                    assertEquals(ceiling ? 1 : 0, outer.leftSide(orientation), "outer " + label);
+                    assertEquals(ceiling ? 0 : 1, inner.leftSide(orientation), "inner " + label);
+                }
+            }
+        }
+    }
 }

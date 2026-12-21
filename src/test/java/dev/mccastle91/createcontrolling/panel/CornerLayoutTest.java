@@ -111,6 +111,67 @@ class CornerLayoutTest {
         assertTrue(layout.fitsShape(geometry(CornerKind.INNER, CornerSize.FULL, 15f)));
     }
 
+    private static boolean fitsAt(PanelLayout layout, CornerKind kind, CornerSize size, boolean ceiling, float angle) {
+        return layout.fitsShape(CornerGeometry.of(kind, size, ConsoleShape.of(angle, 2f, ceiling), ceiling));
+    }
+
+    @Test
+    void theSliderStopsWhereAPartWouldCutIn() {
+        for (boolean ceiling : new boolean[] { false, true }) {
+            String what = ceiling ? "ceiling" : "floor";
+            ConsoleShape from = ConsoleShape.of(15f, 2f, ceiling);
+            PanelLayout layout = new PanelLayout();
+            layout.setCorner(new CornerKey(CornerKind.INNER, CornerSize.FULL),
+                    CornerGeometry.of(CornerKind.INNER, CornerSize.FULL, from, ceiling));
+            // a tall part near the crease (on a floor where aSlopeChangeThatWouldCutAPartInIsRefused has it;
+            // a ceiling's crease lies elsewhere in the design, so there the first spot that fits at 15 and not at 45)
+            PanelElement latch = PanelElements.LARGE_LATCHING_BUTTON.create();
+            latch.setPos(6.5f, 1f);
+            assertTrue(layout.addElement(latch));
+            for (float y = 1f; ceiling && y < 11f; y += 0.5f)
+                for (float x = 1f; x < 11f; x += 0.5f) {
+                    latch.setPos(x, y);
+                    if (fitsAt(layout, CornerKind.INNER, CornerSize.FULL, ceiling, 15f)
+                            && !fitsAt(layout, CornerKind.INNER, CornerSize.FULL, ceiling, 45f)) {
+                        y = 11f;
+                        break;
+                    }
+                }
+            assertTrue(fitsAt(layout, CornerKind.INNER, CornerSize.FULL, ceiling, 15f), what);
+
+            // the real limit, found in fine steps without limitAngle
+            float edge = 15f;
+            while (edge + 0.01f <= ConsoleShape.MAX_ANGLE && fitsAt(layout, CornerKind.INNER, CornerSize.FULL, ceiling, edge + 0.01f))
+                edge += 0.01f;
+            assertTrue(edge < ConsoleShape.MAX_ANGLE - 1f, what + ": the part cuts in before 45");
+
+            float limit = PanelLayout.limitAngle(layout, CornerKind.INNER, CornerSize.FULL, ceiling, from, 45f);
+            assertTrue(limit <= edge + 1e-3f && limit >= edge - 0.5f - 1e-3f, what + ": stopped at " + limit + ", limit " + edge);
+            assertTrue(fitsAt(layout, CornerKind.INNER, CornerSize.FULL, ceiling, limit), what);
+            assertFalse(fitsAt(layout, CornerKind.INNER, CornerSize.FULL, ceiling, limit + 1f), what);
+            // with nothing in the way the wanted angle itself, and never past the range
+            assertEquals(3.3f, PanelLayout.limitAngle(layout, CornerKind.INNER, CornerSize.FULL, ceiling, from, 3.3f), 1e-6f, what);
+            assertEquals(0f, PanelLayout.limitAngle(layout, CornerKind.INNER, CornerSize.FULL, ceiling, from, -5f), 1e-6f, what);
+            // the front moves both halves together, so nothing stops it inside its own range
+            assertEquals(6f, PanelLayout.limitFront(layout, CornerKind.INNER, CornerSize.FULL, ceiling, from, 6f), 1e-6f, what);
+            assertEquals(ConsoleShape.maxFront(15f), PanelLayout.limitFront(layout, CornerKind.INNER, CornerSize.FULL, ceiling, from, 16f),
+                    1e-4f, what);
+        }
+    }
+
+    @Test
+    void aLayoutThatDoesNotFitStaysWhereItIs() {
+        ConsoleShape from = ConsoleShape.of(15f, 2f);
+        PanelLayout layout = corner(CornerKind.OUTER, CornerSize.FULL, 15f);
+        // put straight across the crease (no edit op would)
+        PanelElement button = PanelElements.BUTTON.create();
+        button.setPos(7f, 7f);
+        assertTrue(layout.addElement(button));
+        assertFalse(layout.fitsShape(geometry(CornerKind.OUTER, CornerSize.FULL, 15f)));
+        assertEquals(15f, PanelLayout.limitAngle(layout, CornerKind.OUTER, CornerSize.FULL, false, from, 30f), 1e-6f);
+        assertEquals(2f, PanelLayout.limitFront(layout, CornerKind.OUTER, CornerSize.FULL, false, from, 6f), 1e-6f);
+    }
+
     @Test
     void aResizeAcrossTheCreaseIsRefused() {
         PanelLayout layout = corner(CornerKind.OUTER, CornerSize.FULL, 15f);

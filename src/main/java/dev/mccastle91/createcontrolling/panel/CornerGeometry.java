@@ -109,6 +109,29 @@ public final class CornerGeometry {
         return turned ? new float[] { 0f, 0f } : new float[] { B, B };
     }
 
+    /**
+     * The side on the left of a player standing at the front point and facing
+     * the block (under a ceiling, looking up at it), with the corner placed as
+     * {@code orientation} says. Which side that is depends on the kind and the
+     * turn (a floor outer corner's side 0, an inner corner's side 1, and the
+     * other way round on a ceiling), so it is worked out, never assumed.
+     */
+    public int leftSide(ConsoleOrientation orientation) {
+        float[] f = frontPoint();
+        Vec3 front = orientation.apply(new Vec3(f[0] / B, 0, f[1] / B));
+        Vec3 centre = orientation.apply(new Vec3(0.5, 0, 0.5));
+        double forwardX = centre.x - front.x, forwardZ = centre.z - front.z;
+        double sx = 0, sz = 0;
+        for (float[] p : polygons[0]) {
+            sx += p[0];
+            sz += p[1];
+        }
+        Vec3 middle = orientation.apply(new Vec3(sx / polygons[0].length / B, 0, sz / polygons[0].length / B));
+        // the player's left, seen from above (x east, z south): up × forward = (forwardZ, 0, -forwardX)
+        double left = (middle.x - front.x) * forwardZ - (middle.z - front.z) * forwardX;
+        return left > 0 ? 0 : 1;
+    }
+
     /** Whether the plan is turned 180° (a ceiling corner). */
     public boolean turned() {
         return turned;

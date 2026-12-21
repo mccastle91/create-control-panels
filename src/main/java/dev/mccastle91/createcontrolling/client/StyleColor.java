@@ -33,6 +33,9 @@ public enum StyleColor {
     // --- Designer: the face and the parts drawn flat on it ---
     FACE_BORDER("face_border", 0xFF000000),
     FACE_SHADOW("face_shadow", 0x70000000),
+    /** A corner's crease on the designer's face, and the other side's half of the face beyond it. */
+    CREASE("crease", 0xFFE0C080),
+    CREASE_BEYOND("crease_beyond", 0xA0101010),
     GRID_MAJOR("grid_major", 0x30FFFFFF),
     GRID_MINOR("grid_minor", 0x14FFFFFF),
     BLUEPRINT_FRAME("blueprint_frame", 0xFF284B85),

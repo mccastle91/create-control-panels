@@ -82,6 +82,7 @@ Each theme has two colours: `title_text` (the window title) and `accent` (sectio
 |---|---|---|
 | `face_border` | `#000000` | The line round the face |
 | `face_shadow` | `#70000000` | The shadow where the plate sits below its frame |
+| `crease`, `crease_beyond` | `#E0C080`, `#A0101010` | A corner console's crease, and the shade over the other side's half of the face |
 | `grid_major`, `grid_minor` | `#30FFFFFF`, `#14FFFFFF` | Grid lines: every fourth, and the rest |
 | `blueprint_frame`, `blueprint_paper` | `#284B85`, `#335F9E` | A blueprint's drafting paper: its edge, and where parts go |
 | `part_outline` | `#2A2724` | The edge of every part's rectangle |

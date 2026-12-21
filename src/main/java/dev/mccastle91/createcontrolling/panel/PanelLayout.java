@@ -187,6 +187,59 @@ public class PanelLayout {
         return true;
     }
 
+    /** The steps the shape sliders' limits are searched in: half a degree, half a pixel. */
+    public static final float ANGLE_STEP = 0.5f, FRONT_STEP = 0.5f;
+
+    /**
+     * The angle nearest {@code wanted} that a corner's slope can be turned to
+     * from {@code from} without cutting a part into the crease: walking from
+     * {@code from.angle()} towards {@code wanted} in steps of
+     * {@link #ANGLE_STEP}, the last angle at which {@link #fitsShape} still
+     * holds (or {@code wanted} itself, if it is reached). {@code turned} is the
+     * corner's plan turn ({@link CornerGeometry#of}: true on a ceiling), which
+     * also raises the other edge, as a ceiling console does. Used by the
+     * designer's angle slider, which stops there instead of sending a shape
+     * the console would refuse.
+     */
+    public static float limitAngle(PanelLayout layout, CornerKind kind, CornerSize size, boolean turned, ConsoleShape from,
+                                   float wanted) {
+        float target = Mth.clamp(wanted, 0f, ConsoleShape.MAX_ANGLE);
+        return limit(from.angle(), target, ANGLE_STEP,
+                angle -> layout.fitsShape(CornerGeometry.of(kind, size, ConsoleShape.of(angle, from.frontHeight(), turned,
+                        from.depth(), from.offset()), turned)));
+    }
+
+    /** As {@link #limitAngle}, for the front edge's height at {@code from}'s angle, in steps of {@link #FRONT_STEP}. */
+    public static float limitFront(PanelLayout layout, CornerKind kind, CornerSize size, boolean turned, ConsoleShape from,
+                                   float wantedFront) {
+        float target = Mth.clamp(wantedFront, ConsoleShape.minFront(from.angle()), ConsoleShape.maxFront(from.angle(), from.depth()));
+        return limit(from.frontHeight(), target, FRONT_STEP,
+                front -> layout.fitsShape(CornerGeometry.of(kind, size, ConsoleShape.of(from.angle(), front, turned,
+                        from.depth(), from.offset()), turned)));
+    }
+
+    /** Walks from {@code start} to {@code target} in {@code step}s; the last value {@code fits} holds at. */
+    private static float limit(float start, float target, float step, FloatTest fits) {
+        float direction = Math.signum(target - start);
+        float last = start;
+        for (int i = 1; direction != 0; i++) {
+            float next = start + direction * step * i;
+            boolean done = direction > 0 ? next >= target : next <= target;
+            if (done)
+                next = target;
+            if (!fits.test(next))
+                return last;
+            last = next;
+            if (done)
+                break;
+        }
+        return last;
+    }
+
+    private interface FloatTest {
+        boolean test(float value);
+    }
+
     /** Whether every part on this layout fits a face {@code depth} px down: a blueprint on a half panel, say. */
     public boolean fitsDepth(float depth) {
         float maxY = depth - PanelElement.AREA_MIN;
