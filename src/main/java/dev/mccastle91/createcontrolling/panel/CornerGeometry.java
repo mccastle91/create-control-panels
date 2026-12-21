@@ -1,0 +1,276 @@
+package dev.mccastle91.createcontrolling.panel;
+
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * A corner console in corner model space (a floor corner facing north as
+ * {@link ConsoleOrientation} defines it; px 0-16 for x, z and height): two
+ * <em>sides</em>, each an ordinary console face (a {@link ConsoleShape} frame,
+ * turned a quarter for side 1) cut to a plan polygon by the crease where the
+ * two planes cross. Side 0's plane runs along x (it continues a run beside the
+ * block's west or east edge), side 1's along z (a run beside its north or south
+ * edge). An outer corner's surface is the lower of the two planes (a hip), an
+ * inner corner's the higher (a valley); the crease is the plan line x = z.
+ *
+ * <b>Ceilings.</b> A ceiling's shape is reversed in model space (it rises
+ * towards z = 1), so side 0's plane is f + z·s and side 1's f + x·s. Keeping
+ * "outer = lower plane" then forces every region onto the other side of the
+ * crease, so for a reversed corner the whole plan is turned 180° about the
+ * block centre: the regions, strip offsets (offset' = 16 - offset - depth) and
+ * joined edges (n/s, w/e swapped) are mirrored, and the front point is (0, 0)
+ * instead of (16, 16), which is again the point nearest the player (who stands
+ * at model z = 0 under a ceiling). Each side still equals its run's face along
+ * the joined edge. A flat shape is never reversed (see {@link ConsoleShape}),
+ * so {@link #of(CornerKind, CornerSize, ConsoleShape)} would put a flat
+ * ceiling corner on the floor plan; the four-argument {@code of} lets the
+ * caller fix the turn by the block's face so a corner does not jump when its
+ * angle goes through 0.
+ */
+public final class CornerGeometry {
+
+    public static final int SIDES = 2;
+
+    private static final float B = ConsoleShape.BLOCK_PX;
+    private static final double EPS = 1e-3;
+    /** Plan-membership tolerance, px. */
+    private static final double PLAN_EPS = 1e-4;
+    /** Model edge indices, in {@code PanelBlock}'s EDGES order. */
+    private static final int N = 0, S = 1, W = 2, E = 3;
+
+    private final CornerKind kind;
+    private final CornerSize size;
+    private final boolean turned;
+    private final ConsoleShape[] sideShapes = new ConsoleShape[SIDES];
+    private final PanelFaceGeometry[] faces = new PanelFaceGeometry[SIDES];
+    /** Strip start along the side's own z (px) and its depth. */
+    private final float[] stripStart = new float[SIDES];
+    private final float stripDepth;
+    private final int[] edges = new int[SIDES];
+    /** +1/-1: the side owns the points with sign * (z - x) >= 0 (side 0) or sign * (x - z) >= 0 (side 1). */
+    private final int sign;
+    private final float[][][] polygons = new float[SIDES][][];
+    private final float[][] creases = new float[SIDES][];
+
+    private CornerGeometry(CornerKind kind, CornerSize size, ConsoleShape shape, boolean turned) {
+        this.kind = kind;
+        this.size = size;
+        this.turned = turned;
+        boolean outer = kind == CornerKind.OUTER;
+        this.stripDepth = size == CornerSize.FULL ? B : ConsoleShape.HALF_DEPTH;
+        // untouched plan: which half-block the strip takes (px from the side's own far edge)
+        float start;
+        switch (size) {
+            case FULL:
+                start = 0f;
+                break;
+            case LONG:
+                start = outer ? ConsoleShape.HALF_DEPTH : 0f;
+                break;
+            default:
+                start = outer ? 0f : ConsoleShape.HALF_DEPTH;
+                break;
+        }
+        if (turned)
+            start = B - start - stripDepth;
+        int k = outer ? 1 : -1;
+        this.sign = turned ? -k : k;
+        int first = outer ? W : E;
+        int second = outer ? N : S;
+        edges[0] = turned ? first ^ 1 : first;
+        edges[1] = turned ? second ^ 1 : second;
+        for (int side = 0; side < SIDES; side++) {
+            stripStart[side] = start;
+            sideShapes[side] = shape.withSpan(stripDepth, start);
+            PanelFaceGeometry local = PanelFaceGeometry.model(sideShapes[side]);
+            faces[side] = new PanelFaceGeometry(sideToModel(side, local.origin()), sideDirToModel(side, local.u()),
+                    sideDirToModel(side, local.v()), sideDirToModel(side, local.normal()));
+        }
+        for (int side = 0; side < SIDES; side++) {
+            polygons[side] = buildPolygon(side);
+            creases[side] = buildCrease(side);
+        }
+    }
+
+    /** The corner whose shape decides which way it turns: a reversed shape is a ceiling's. */
+    public static CornerGeometry of(CornerKind kind, CornerSize size, ConsoleShape shape) {
+        return of(kind, size, shape, shape.reversed());
+    }
+
+    /**
+     * As {@link #of(CornerKind, CornerSize, ConsoleShape)} with the 180° turn
+     * given by the caller: true on a ceiling, also when the shape is flat (and so
+     * never reversed). A reversed shape must be turned and an unreversed one not,
+     * or the sides stop being their run's faces.
+     */
+    public static CornerGeometry of(CornerKind kind, CornerSize size, ConsoleShape shape, boolean turned) {
+        return new CornerGeometry(kind, size, shape, turned);
+    }
+
+    public CornerKind kind() {
+        return kind;
+    }
+
+    public CornerSize size() {
+        return size;
+    }
+
+    /** The shape of that side's strip, in that side's own frame. */
+    public ConsoleShape sideShape(int side) {
+        return sideShapes[side];
+    }
+
+    /** A point of side {@code side}'s own model space (blocks) in corner model space. Side 1 is turned a quarter: north becomes west. */
+    public Vec3 sideToModel(int side, Vec3 p) {
+        return side == 0 ? p : new Vec3(p.z, p.y, 1 - p.x);
+    }
+
+    public Vec3 sideDirToModel(int side, Vec3 d) {
+        return side == 0 ? d : new Vec3(d.z, d.y, -d.x);
+    }
+
+    /** That side's face frame in corner model space. */
+    public PanelFaceGeometry modelFace(int side) {
+        return faces[side];
+    }
+
+    /** The side's plan region, px {x, z}, counter-clockwise seen from above (north up, east right). */
+    public float[][] planPolygon(int side) {
+        float[][] copy = new float[polygons[side].length][];
+        for (int i = 0; i < copy.length; i++)
+            copy[i] = polygons[side][i].clone();
+        return copy;
+    }
+
+    /** {a, b, c} with {@code a·x + b·y + c >= 0} for design points (design px) on this side. */
+    public float[] creaseLine(int side) {
+        return creases[side].clone();
+    }
+
+    /** The model edge (0 n, 1 s, 2 w, 3 e) this side shares with the run it continues. */
+    public int joinedEdge(int side) {
+        return edges[side];
+    }
+
+    /** The side that owns this model edge as a joined edge, or -1. */
+    public int sideTouching(int edge) {
+        for (int side = 0; side < SIDES; side++)
+            if (edges[side] == edge)
+                return side;
+        return -1;
+    }
+
+    /** Height of the face at a plan point (px), NaN outside the body. */
+    public float surfaceHeight(float x, float z) {
+        for (int side = 0; side < SIDES; side++)
+            if (inRegion(side, x, z))
+                return (float) planeHeight(side, x, z);
+        return Float.NaN;
+    }
+
+    /** Whether the footprint (design px) stays on this side of the crease, touching allowed. */
+    public boolean footprintClear(int side, float x, float y, float w, float d) {
+        float[] c = creases[side];
+        float[] xs = { x, x + w }, ys = { y, y + d };
+        for (float px : xs)
+            for (float py : ys)
+                if (c[0] * px + c[1] * py + c[2] < -EPS)
+                    return false;
+        return true;
+    }
+
+    /**
+     * Footprint clear, and no corner of the box (the footprint up to {@code height}
+     * px off the face) that stands over the body is below the surface there.
+     */
+    public boolean boxClear(int side, float x, float y, float w, float d, float height) {
+        if (!footprintClear(side, x, y, w, d))
+            return false;
+        PanelFaceGeometry face = faces[side];
+        float[] xs = { x, x + w }, ys = { y, y + d }, ls = { 0f, height };
+        for (float px : xs)
+            for (float py : ys)
+                for (float lift : ls) {
+                    Vec3 p = face.point(px, py, lift);
+                    double mx = p.x * B, mz = p.z * B, my = p.y * B;
+                    float surface = surfaceHeight((float) mx, (float) mz);
+                    if (!Float.isNaN(surface) && my < surface - EPS)
+                        return false;
+                }
+        return true;
+    }
+
+    private double planeHeight(int side, double x, double z) {
+        PanelFaceGeometry f = faces[side];
+        Vec3 o = f.origin(), n = f.normal();
+        return (o.y - (n.x * (x / B - o.x) + n.z * (z / B - o.z)) / n.y) * B;
+    }
+
+    /** The signed distance-like value that is >= 0 on this side of the crease. */
+    private double creaseValue(int side, double x, double z) {
+        return side == 0 ? sign * (z - x) : sign * (x - z);
+    }
+
+    private boolean inRegion(int side, double x, double z) {
+        if (creaseValue(side, x, z) < -PLAN_EPS)
+            return false;
+        double t = side == 0 ? z : x;
+        double across = side == 0 ? x : z;
+        return t >= stripStart[side] - PLAN_EPS && t <= stripStart[side] + stripDepth + PLAN_EPS
+                && across >= -PLAN_EPS && across <= B + PLAN_EPS;
+    }
+
+    private float[][] buildPolygon(int side) {
+        float s0 = stripStart[side], s1 = s0 + stripDepth;
+        double[][] rect = side == 0
+                ? new double[][] { { 0, s0 }, { B, s0 }, { B, s1 }, { 0, s1 } }
+                : new double[][] { { s0, 0 }, { s1, 0 }, { s1, B }, { s0, B } };
+        List<double[]> out = new ArrayList<>();
+        for (int i = 0; i < rect.length; i++) {
+            double[] a = rect[i], b = rect[(i + 1) % rect.length];
+            double va = creaseValue(side, a[0], a[1]), vb = creaseValue(side, b[0], b[1]);
+            if (va >= 0)
+                out.add(a);
+            if ((va > 0 && vb < 0) || (va < 0 && vb > 0)) {
+                double t = va / (va - vb);
+                out.add(new double[] { a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t });
+            }
+        }
+        // drop repeated vertices
+        List<double[]> clean = new ArrayList<>();
+        for (double[] p : out)
+            if (clean.isEmpty() || !same(clean.get(clean.size() - 1), p))
+                clean.add(p);
+        while (clean.size() > 1 && same(clean.get(0), clean.get(clean.size() - 1)))
+            clean.remove(clean.size() - 1);
+        double area = 0;
+        for (int i = 0; i < clean.size(); i++) {
+            double[] a = clean.get(i), b = clean.get((i + 1) % clean.size());
+            area += a[0] * b[1] - b[0] * a[1];
+        }
+        // seen from above with north (-z) up, counter-clockwise is a negative sum in (x, z)
+        if (area > 0)
+            java.util.Collections.reverse(clean);
+        float[][] result = new float[clean.size()][];
+        for (int i = 0; i < result.length; i++)
+            result[i] = new float[] { (float) clean.get(i)[0], (float) clean.get(i)[1] };
+        return result;
+    }
+
+    private static boolean same(double[] a, double[] b) {
+        return Math.abs(a[0] - b[0]) < PLAN_EPS && Math.abs(a[1] - b[1]) < PLAN_EPS;
+    }
+
+    private float[] buildCrease(int side) {
+        PanelFaceGeometry f = faces[side];
+        Vec3 p0 = f.point(0, 0, 0), px = f.point(1, 0, 0), py = f.point(0, 1, 0);
+        double ux = (px.x - p0.x) * B, uz = (px.z - p0.z) * B;
+        double vx = (py.x - p0.x) * B, vz = (py.z - p0.z) * B;
+        double ox = p0.x * B, oz = p0.z * B;
+        // creaseValue as ax*x + az*z
+        double ax = side == 0 ? -sign : sign, az = side == 0 ? sign : -sign;
+        return new float[] { (float) (ax * ux + az * uz), (float) (ax * vx + az * vz), (float) (ax * ox + az * oz) };
+    }
+}
