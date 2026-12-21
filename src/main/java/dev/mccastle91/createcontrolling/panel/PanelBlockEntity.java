@@ -975,6 +975,14 @@ public class PanelBlockEntity extends BlockEntity {
             saveToItem(stack, level.registryAccess());
     }
 
+    /** The design a console item carries (see {@link #writeToItem}), or null if it carries none. */
+    @org.jetbrains.annotations.Nullable
+    public static CompoundTag readFromItem(net.minecraft.world.item.ItemStack stack) {
+        net.minecraft.world.item.component.CustomData data =
+                stack.get(net.minecraft.core.component.DataComponents.BLOCK_ENTITY_DATA);
+        return data == null ? null : data.copyTag();
+    }
+
     @Override
     public void saveToItem(net.minecraft.world.item.ItemStack stack, HolderLookup.Provider registries) {
         savingToItem = true;
@@ -1004,6 +1012,12 @@ public class PanelBlockEntity extends BlockEntity {
 
     public void writeToItem(net.minecraft.world.item.ItemStack stack) {
         saveToItem(stack);
+    }
+
+    @org.jetbrains.annotations.Nullable
+    public static CompoundTag readFromItem(net.minecraft.world.item.ItemStack stack) {
+        CompoundTag data = net.minecraft.world.item.BlockItem.getBlockEntityData(stack);
+        return data == null ? null : data.copy();
     }
 
     @Override

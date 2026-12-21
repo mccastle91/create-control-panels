@@ -28,12 +28,14 @@ import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RegisterItemDecorationsEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RenderHighlightEvent;
 import net.neoforged.neoforge.client.event.sound.PlaySoundEvent;
 import net.neoforged.neoforge.common.NeoForge;
 //?} else {
 /*import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.client.event.RegisterItemDecorationsEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.ModelEvent;
@@ -74,6 +76,7 @@ public final class CreateControllingClient {
         modEventBus.addListener(CreateControllingClient::registerItemColors);
         modEventBus.addListener(CreateControllingClient::registerReloadListeners);
         modEventBus.addListener(CreateControllingClient::registerKeys);
+        modEventBus.addListener(CreateControllingClient::registerItemDecorations);
         //? if neoforge {
         HeldDrag.register();
         NeoForge.EVENT_BUS.addListener(CreateControllingClient::onMouseScroll);
@@ -157,6 +160,13 @@ public final class CreateControllingClient {
     /** The Operate Console Part key: listed under Controls, bound to nothing until the player picks a key. */
     private static void registerKeys(RegisterKeyMappingsEvent event) {
         event.register(OperatePart.KEY);
+    }
+
+    /** The mark on a console item's icon that says it isn't blank (cabinets have none). */
+    private static void registerItemDecorations(RegisterItemDecorationsEvent event) {
+        for (PanelBlock console : CCContent.consoles())
+            if (console.asItem() instanceof dev.mccastle91.createcontrolling.item.ConsoleBlockItem)
+                event.register(console, ConsoleItemDecorator.INSTANCE);
     }
 
     /** Colours and window textures a resource pack may have changed are read again on every reload. */

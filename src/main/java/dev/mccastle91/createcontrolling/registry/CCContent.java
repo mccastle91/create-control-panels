@@ -17,6 +17,7 @@ import dev.mccastle91.createcontrolling.compat.create.contraption.ConsoleMovingI
 //? if neoforge {
 import dev.mccastle91.createcontrolling.compat.drivebysable.DriveBySableCompat;
 //?}
+import dev.mccastle91.createcontrolling.item.ConsoleBlockItem;
 import dev.mccastle91.createcontrolling.item.PanelBlueprintItem;
 import dev.mccastle91.createcontrolling.panel.CCTypes;
 import dev.mccastle91.createcontrolling.panel.CabinetKind;
@@ -82,7 +83,7 @@ public final class CCContent {
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
                     .noOcclusion())
-            .simpleItem()
+            .item(ConsoleBlockItem::new).build()
             .register();
 
     /** A console that takes the look of a block applied to it; everything else is the same console. */
@@ -92,7 +93,7 @@ public final class CCContent {
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
                     .noOcclusion())
-            .simpleItem()
+            .item(ConsoleBlockItem::new).build()
             .register();
 
     /**
@@ -106,7 +107,7 @@ public final class CCContent {
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
                     .noOcclusion())
-            .simpleItem()
+            .item(ConsoleBlockItem::new).build()
             .register();
 
     public static final BlockEntry<CopycatConsoleBlock> COPYCAT_HALF_CONTROL_PANEL = REGISTRATE
@@ -115,7 +116,7 @@ public final class CCContent {
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
                     .noOcclusion())
-            .simpleItem()
+            .item(ConsoleBlockItem::new).build()
             .register();
 
     // --- Corner consoles: two faces meeting at a crease (see CornerGeometry) ---
@@ -126,7 +127,7 @@ public final class CCContent {
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
                     .noOcclusion())
-            .simpleItem()
+            .item(ConsoleBlockItem::new).build()
             .register();
 
     public static final BlockEntry<CopycatConsoleBlock> COPYCAT_OUTER_CORNER_PANEL = REGISTRATE
@@ -135,7 +136,7 @@ public final class CCContent {
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
                     .noOcclusion())
-            .simpleItem()
+            .item(ConsoleBlockItem::new).build()
             .register();
 
     public static final BlockEntry<WrenchablePanelBlock> INNER_CORNER_PANEL = REGISTRATE
@@ -144,7 +145,7 @@ public final class CCContent {
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
                     .noOcclusion())
-            .simpleItem()
+            .item(ConsoleBlockItem::new).build()
             .register();
 
     public static final BlockEntry<CopycatConsoleBlock> COPYCAT_INNER_CORNER_PANEL = REGISTRATE
@@ -153,7 +154,7 @@ public final class CCContent {
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
                     .noOcclusion())
-            .simpleItem()
+            .item(ConsoleBlockItem::new).build()
             .register();
 
     public static final BlockEntry<WrenchablePanelBlock> HALF_OUTER_CORNER_PANEL = REGISTRATE
@@ -162,7 +163,7 @@ public final class CCContent {
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
                     .noOcclusion())
-            .simpleItem()
+            .item(ConsoleBlockItem::new).build()
             .register();
 
     public static final BlockEntry<CopycatConsoleBlock> COPYCAT_HALF_OUTER_CORNER_PANEL = REGISTRATE
@@ -171,7 +172,7 @@ public final class CCContent {
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
                     .noOcclusion())
-            .simpleItem()
+            .item(ConsoleBlockItem::new).build()
             .register();
 
     public static final BlockEntry<WrenchablePanelBlock> HALF_INNER_CORNER_PANEL = REGISTRATE
@@ -180,7 +181,7 @@ public final class CCContent {
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
                     .noOcclusion())
-            .simpleItem()
+            .item(ConsoleBlockItem::new).build()
             .register();
 
     public static final BlockEntry<CopycatConsoleBlock> COPYCAT_HALF_INNER_CORNER_PANEL = REGISTRATE
@@ -189,7 +190,7 @@ public final class CCContent {
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
                     .noOcclusion())
-            .simpleItem()
+            .item(ConsoleBlockItem::new).build()
             .register();
 
     /** A console in a recess behind doors, half a block deep (see {@link CabinetKind}). */

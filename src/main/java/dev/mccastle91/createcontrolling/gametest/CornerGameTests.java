@@ -416,4 +416,78 @@ public class CornerGameTests {
     public void aClickLandsOnAPartOnEachSideOfAnInnerCorner(GameTestHelper helper) {
         clicksLandOnEachSide(helper, CCContent.INNER_CORNER_PANEL.get());
     }
+
+    // --- The item remembers its size --------------------------------------------
+
+    /** A lamp put at the first spot on either side of the corner where it fits (a short half corner has little room). */
+    private static void lampOnEitherSide(PanelBlockEntity console) {
+        var layout = console.getLayout();
+        for (int side = 0; side < layout.sides(); side++) {
+            var lamp = dev.mccastle91.createcontrolling.panel.element.PanelElements.LAMP.create();
+            lamp.setSide(side);
+            float w = lamp.width(), d = lamp.depth();
+            for (float y = 0; y + d <= layout.faceDepth(side); y += 0.5f)
+                for (float x = 0; x + w <= 16; x += 0.5f)
+                    if (layout.fits(side, x, y, w, d, lamp.reach())) {
+                        lamp.setPos(x, y);
+                        check(layout.addElement(lamp), "The lamp was not added to side " + side);
+                        return;
+                    }
+        }
+        throw new GameTestAssertException("No room for a lamp on the corner");
+    }
+
+    /**
+     * Places {@code stack} through the item, as a player does, on the floor at
+     * {@link #CORNER} with the click on the long area of a half outer corner.
+     */
+    private static BlockState placeOnTheLongArea(GameTestHelper helper, net.minecraft.world.entity.player.Player player, ItemStack stack) {
+        PanelBlock block = CCContent.HALF_OUTER_CORNER_PANEL.get();
+        BlockPos abs = helper.absolutePos(CORNER);
+        // the facing is the one the placement chooses, so read it from a first placement
+        BlockState probe = place(helper, player, block, abs, Direction.UP, new Vec3(abs.getX() + 0.5, abs.getY(), abs.getZ() + 0.5));
+        check(probe != null, "No placement for a half outer corner");
+        // model (12, 12) px is outside an outer corner's short square (see aHalfCornerTakesTheSizeAimedAt)
+        Vec3 local = ConsoleOrientation.of(probe).apply(new Vec3(12 / 16.0, 0, 12 / 16.0));
+        Vec3 at = new Vec3(abs.getX() + local.x, abs.getY(), abs.getZ() + local.z);
+        BlockHitResult hit = new BlockHitResult(at, Direction.UP, abs.below(), false);
+        var result = ((net.minecraft.world.item.BlockItem) stack.getItem())
+                .place(new BlockPlaceContext(helper.getLevel(), player, InteractionHand.MAIN_HAND, stack, hit));
+        check(result.consumesAction(), "The corner item was not placed: " + result);
+        return helper.getBlockState(CORNER);
+    }
+
+    @GameTest(template = EMPTY)
+    public void aDesignedHalfCornerKeepsItsSize(GameTestHelper helper) {
+        floor(helper);
+        var player = player(helper);
+        BlockPos abs = helper.absolutePos(CORNER);
+        player.setPos(abs.getX() + 3.0, abs.getY(), abs.getZ() + 3.0);
+        PanelBlock block = CCContent.HALF_OUTER_CORNER_PANEL.get();
+        put(helper, CORNER, placed(block.defaultBlockState(), AttachFace.FLOOR, Direction.NORTH).setValue(PanelBlock.SHORT, true), 15);
+        PanelBlockEntity console = console(helper, CORNER);
+        check(PanelBlock.cornerSize(console.getBlockState()) == CornerSize.SHORT, "The corner was not set short");
+        lampOnEitherSide(console);
+
+        ItemStack dropped = ItemStack.EMPTY;
+        for (ItemStack drop : net.minecraft.world.level.block.Block.getDrops(helper.getBlockState(CORNER),
+                helper.getLevel(), abs, console))
+            if (drop.is(block.asItem()))
+                dropped = drop;
+        check(!dropped.isEmpty(), "The half corner dropped no item");
+        helper.setBlock(CORNER, Blocks.AIR.defaultBlockState());
+
+        // the designed one comes down short, whatever the aim says, with its part
+        BlockState state = placeOnTheLongArea(helper, player, dropped);
+        check(state.is(block) && PanelBlock.cornerSize(state) == CornerSize.SHORT,
+                "A designed short half corner aimed at the long area came down " + state);
+        check(console(helper, CORNER).getLayout().elementCount() == 1,
+                "The designed half corner lost its part: " + console(helper, CORNER).getLayout().elementCount());
+
+        // a blank one goes by the aim
+        helper.setBlock(CORNER, Blocks.AIR.defaultBlockState());
+        BlockState blank = placeOnTheLongArea(helper, player, new ItemStack(block));
+        check(PanelBlock.cornerSize(blank) == CornerSize.LONG, "A blank half corner aimed at the long area came down " + blank);
+        helper.succeed();
+    }
 }

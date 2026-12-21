@@ -337,7 +337,8 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      * A corner goes on a floor or ceiling only, turned so that its front point
      * (the corner of the plan nearest the player, see
      * {@link CornerGeometry#frontPoint}) is the block corner on the player's
-     * side; a half corner is short when the click landed in its short square.
+     * side; a half corner is short when the click landed in its short square,
+     * unless its item has parts or paint: then it keeps the size it carries.
      */
     private BlockState cornerPlacement(BlockState state, BlockPlaceContext context) {
         Direction clicked = context.getClickedFace();
@@ -365,8 +366,14 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         if (placed == null)
             return null;
         if (halfCorner) {
-            Vec3 local = context.getClickLocation().subtract(Vec3.atLowerCornerOf(pos));
-            placed = placed.setValue(SHORT, inShortSquare(placed, local));
+            // one with parts or paint keeps the size they were laid out at; any other goes by the aim
+            CornerSize remembered = ConsoleItemContents.of(context.getItemInHand(), null).rememberedSize();
+            if (remembered != null) {
+                placed = placed.setValue(SHORT, remembered == CornerSize.SHORT);
+            } else {
+                Vec3 local = context.getClickLocation().subtract(Vec3.atLowerCornerOf(pos));
+                placed = placed.setValue(SHORT, inShortSquare(placed, local));
+            }
         }
         return withConnections(placed, context.getLevel(), pos);
     }

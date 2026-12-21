@@ -301,7 +301,7 @@ public class PanelLayout {
     }
 
     @org.jetbrains.annotations.Nullable
-    private static CornerKey loadCorner(CompoundTag tag) {
+    static CornerKey loadCorner(CompoundTag tag) {
         if (!tag.contains(TAG_CORNER, Tag.TAG_COMPOUND))
             return null;
         CompoundTag cornerTag = tag.getCompound(TAG_CORNER);
