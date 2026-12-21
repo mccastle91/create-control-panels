@@ -2,8 +2,11 @@ package dev.mccastle91.createcontrolling.gametest;
 
 import dev.mccastle91.createcontrolling.CreateControlling;
 import dev.mccastle91.createcontrolling.panel.ConsoleOrientation;
+import dev.mccastle91.createcontrolling.panel.ConsoleShape;
+import dev.mccastle91.createcontrolling.panel.PanelBlockEntity;
 import dev.mccastle91.createcontrolling.panel.CornerKind;
 import dev.mccastle91.createcontrolling.panel.CornerSize;
+import dev.mccastle91.createcontrolling.panel.FacePaint;
 import dev.mccastle91.createcontrolling.panel.PanelBlock;
 import dev.mccastle91.createcontrolling.registry.CCContent;
 import net.minecraft.core.BlockPos;
@@ -18,6 +21,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 //? if neoforge {
@@ -134,6 +139,214 @@ public class CornerGameTests {
             BlockState state = block.getStateForPlacement(new BlockPlaceContext(helper.getLevel(), player, InteractionHand.MAIN_HAND, new ItemStack(block), hit));
             check(state == null, "A corner was placed on a wall: " + state);
         }
+        helper.succeed();
+    }
+
+    // --- Joining the runs -----------------------------------------------------
+
+    private static final BlockPos CORNER = new BlockPos(2, 1, 2);
+
+    private static BlockState placed(BlockState state, AttachFace face, Direction facing) {
+        return state.setValue(FaceAttachedHorizontalDirectionalBlock.FACE, face)
+                .setValue(FaceAttachedHorizontalDirectionalBlock.FACING, facing);
+    }
+
+    private static PanelBlockEntity console(GameTestHelper helper, BlockPos pos) {
+        if (!(helper.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+            throw new GameTestAssertException("Console block entity missing at " + pos);
+        return panel;
+    }
+
+    /** Sets a fresh console at {@code pos} with a slope of {@code angle} degrees (fitted to its block). */
+    private static void put(GameTestHelper helper, BlockPos pos, BlockState state, float angle) {
+        helper.setBlock(pos, Blocks.AIR.defaultBlockState());
+        helper.setBlock(pos, state);
+        console(helper, pos).setShape(ConsoleShape.of(angle, 2f));
+    }
+
+    private static void refresh(GameTestHelper helper, BlockPos... positions) {
+        for (BlockPos pos : positions)
+            PanelBlock.refreshConnections(helper.getLevel(), helper.absolutePos(pos));
+    }
+
+    private static boolean flag(GameTestHelper helper, BlockPos pos, BooleanProperty property) {
+        return helper.getBlockState(pos).getValue(property);
+    }
+
+    /** The four edge flags of the console at {@code pos} are n, s, w, e; every diagonal flag is false. */
+    private static void edges(GameTestHelper helper, BlockPos pos, String what, boolean n, boolean s, boolean w, boolean e) {
+        BlockState state = helper.getBlockState(pos);
+        String seen = "n " + state.getValue(PanelBlock.CONNECT_N) + ", s " + state.getValue(PanelBlock.CONNECT_S)
+                + ", w " + state.getValue(PanelBlock.CONNECT_W) + ", e " + state.getValue(PanelBlock.CONNECT_E);
+        check(state.getValue(PanelBlock.CONNECT_N) == n && state.getValue(PanelBlock.CONNECT_S) == s
+                && state.getValue(PanelBlock.CONNECT_W) == w && state.getValue(PanelBlock.CONNECT_E) == e,
+                what + ": edges " + seen + ", wanted n " + n + ", s " + s + ", w " + w + ", e " + e);
+        check(!state.getValue(PanelBlock.DIAG_NE) && !state.getValue(PanelBlock.DIAG_NW)
+                && !state.getValue(PanelBlock.DIAG_SE) && !state.getValue(PanelBlock.DIAG_SW), what + ": a diagonal joined");
+    }
+
+    /*
+     * A floor corner facing north has side 0 continuing a run that faces north
+     * too, and side 1 a run facing west (the side's quarter turn: model north
+     * becomes west). An outer corner's runs are west and north of it, an inner
+     * corner's east and south. Worked out by hand from ConsoleOrientation, not
+     * from the code under test.
+     */
+
+    @GameTest(template = EMPTY)
+    public void anOuterCornerJoinsBothRuns(GameTestHelper helper) {
+        floor(helper);
+        BlockPos west = CORNER.west(), north = CORNER.north();
+        put(helper, CORNER, placed(CCContent.OUTER_CORNER_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH), 15);
+        put(helper, west, placed(CCContent.CONTROL_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH), 15);
+        put(helper, north, placed(CCContent.CONTROL_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.WEST), 15);
+        refresh(helper, CORNER, west, north);
+        edges(helper, CORNER, "Outer corner", true, false, true, false);
+        // the west run faces north: the corner is on its east; the north run faces west: the corner is on its model west (world south)
+        edges(helper, west, "Run west of the corner", false, false, false, true);
+        edges(helper, north, "Run north of the corner", false, false, true, false);
+        // paint over the frame: side 0 shows it on its left edge (model west), side 1 on its right (its own east, model north)
+        BlockState corner = helper.getBlockState(CORNER);
+        check(FacePaint.Edges.forSide(corner, 0).equals(new FacePaint.Edges(false, false, true, false, false, false, false, false)),
+                "Side 0's paint edges: " + FacePaint.Edges.forSide(corner, 0));
+        check(FacePaint.Edges.forSide(corner, 1).equals(new FacePaint.Edges(false, false, false, true, false, false, false, false)),
+                "Side 1's paint edges: " + FacePaint.Edges.forSide(corner, 1));
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void anInnerCornerJoinsBothRuns(GameTestHelper helper) {
+        floor(helper);
+        BlockPos east = CORNER.east(), south = CORNER.south();
+        put(helper, CORNER, placed(CCContent.INNER_CORNER_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH), 15);
+        put(helper, east, placed(CCContent.CONTROL_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH), 15);
+        put(helper, south, placed(CCContent.CONTROL_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.WEST), 15);
+        refresh(helper, CORNER, east, south);
+        edges(helper, CORNER, "Inner corner", false, true, false, true);
+        // facing west, model east is world north: the corner
+        edges(helper, east, "Run east of the corner", false, false, true, false);
+        edges(helper, south, "Run south of the corner", false, false, false, true);
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void aHalfCornerJoinsOnlyRunsInTheMatchingHalf(GameTestHelper helper) {
+        floor(helper);
+        BlockPos west = CORNER.west(), north = CORNER.north();
+        for (boolean isShort : new boolean[] { false, true })
+            for (Half half : Half.values()) {
+                // a long outer corner keeps the front half of its runs (BOTTOM on a floor), a short one the back half
+                boolean joined = isShort == (half == Half.TOP);
+                put(helper, CORNER, placed(CCContent.HALF_OUTER_CORNER_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH)
+                        .setValue(PanelBlock.SHORT, isShort), 15);
+                put(helper, west, placed(CCContent.HALF_CONTROL_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH)
+                        .setValue(PanelBlock.HALF, half), 15);
+                put(helper, north, placed(CCContent.HALF_CONTROL_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.WEST)
+                        .setValue(PanelBlock.HALF, half), 15);
+                refresh(helper, CORNER, west, north);
+                String what = (isShort ? "Short" : "Long") + " outer corner with " + half + " halves";
+                edges(helper, CORNER, what, joined, false, joined, false);
+                edges(helper, west, what + ", west run", false, false, false, joined);
+                edges(helper, north, what + ", north run", false, false, joined, false);
+            }
+        // a whole console never joins a half corner
+        put(helper, west, placed(CCContent.CONTROL_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH), 15);
+        refresh(helper, west);
+        check(!flag(helper, west, PanelBlock.CONNECT_E) && !flag(helper, CORNER, PanelBlock.CONNECT_W), "A whole console joined a half corner");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void aCornerWithAnotherSlopeDoesNotJoin(GameTestHelper helper) {
+        floor(helper);
+        BlockPos west = CORNER.west(), north = CORNER.north();
+        put(helper, CORNER, placed(CCContent.OUTER_CORNER_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH), 30);
+        put(helper, west, placed(CCContent.CONTROL_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH), 15);
+        put(helper, north, placed(CCContent.CONTROL_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.WEST), 15);
+        refresh(helper, CORNER, west, north);
+        edges(helper, CORNER, "Corner at 30 degrees", false, false, false, false);
+        edges(helper, west, "Run west at 15 degrees", false, false, false, false);
+        edges(helper, north, "Run north at 15 degrees", false, false, false, false);
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void twoCornersJoinWhereTheirFacesMeet(GameTestHelper helper) {
+        floor(helper);
+        // an outer corner's side 0 runs on west, an inner corner's side 0 on east: side by side they make an S
+        BlockPos inner = CORNER.west();
+        put(helper, CORNER, placed(CCContent.OUTER_CORNER_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH), 15);
+        put(helper, inner, placed(CCContent.INNER_CORNER_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH), 15);
+        refresh(helper, CORNER, inner);
+        edges(helper, CORNER, "Outer corner of the S", false, false, true, false);
+        edges(helper, inner, "Inner corner of the S", false, false, false, true);
+        // two outer corners back to back do not meet with a joined edge each
+        put(helper, inner, placed(CCContent.OUTER_CORNER_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH), 15);
+        refresh(helper, CORNER, inner);
+        edges(helper, CORNER, "Outer corner beside an outer corner", false, false, false, false);
+        helper.succeed();
+    }
+
+    /*
+     * A ceiling corner facing north turns its plan 180 degrees: an outer
+     * corner's runs are east and north of it; side 0's run faces north on the
+     * ceiling, side 1's faces east (a ceiling console's model -z is the
+     * opposite of its FACING, so a floor-style guess would say west).
+     */
+    @GameTest(template = EMPTY)
+    public void ceilingCornerJoinsItsRuns(GameTestHelper helper) {
+        floor(helper);
+        BlockPos east = CORNER.east(), north = CORNER.north();
+        put(helper, CORNER, placed(CCContent.OUTER_CORNER_PANEL.getDefaultState(), AttachFace.CEILING, Direction.NORTH), 15);
+        put(helper, east, placed(CCContent.CONTROL_PANEL.getDefaultState(), AttachFace.CEILING, Direction.NORTH), 15);
+        put(helper, north, placed(CCContent.CONTROL_PANEL.getDefaultState(), AttachFace.CEILING, Direction.EAST), 15);
+        refresh(helper, CORNER, east, north);
+        // ceiling north: model +x is world east, model +z world north
+        edges(helper, CORNER, "Ceiling outer corner", false, true, false, true);
+        edges(helper, east, "Ceiling run east of the corner", false, false, true, false);
+        // facing east on a ceiling, model +x is world south: the corner
+        edges(helper, north, "Ceiling run north of the corner", false, false, false, true);
+        // turned plan: side 0's run is on its right (model east), side 1's on its left (its own west, model south)
+        BlockState corner = helper.getBlockState(CORNER);
+        check(FacePaint.Edges.forSide(corner, 0).equals(new FacePaint.Edges(false, false, false, true, false, false, false, false)),
+                "Ceiling side 0's paint edges: " + FacePaint.Edges.forSide(corner, 0));
+        check(FacePaint.Edges.forSide(corner, 1).equals(new FacePaint.Edges(false, false, true, false, false, false, false, false)),
+                "Ceiling side 1's paint edges: " + FacePaint.Edges.forSide(corner, 1));
+        // the facing a floor would give is not a run of this corner
+        put(helper, north, placed(CCContent.CONTROL_PANEL.getDefaultState(), AttachFace.CEILING, Direction.WEST), 15);
+        refresh(helper, north);
+        check(!flag(helper, CORNER, PanelBlock.CONNECT_S), "A ceiling corner joined a run facing the floor's way");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void aPartedCornerEdgeStaysParted(GameTestHelper helper) {
+        floor(helper);
+        BlockPos west = CORNER.west(), north = CORNER.north();
+        put(helper, CORNER, placed(CCContent.OUTER_CORNER_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH), 15);
+        put(helper, west, placed(CCContent.CONTROL_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH), 15);
+        put(helper, north, placed(CCContent.CONTROL_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.WEST), 15);
+        refresh(helper, CORNER, west, north);
+        var level = helper.getLevel();
+        BlockPos corner = helper.absolutePos(CORNER);
+        check(flag(helper, CORNER, PanelBlock.CONNECT_W), "The corner did not join its west run");
+        // near the corner's west edge, halfway along it
+        Vec3 nearWest = Vec3.atLowerCornerOf(corner).add(0.5 / 16, 0.2, 0.5);
+        check(CCContent.OUTER_CORNER_PANEL.get().toggleEdge(level, corner, null, nearWest), "The corner's edge was not parted");
+        check(!flag(helper, CORNER, PanelBlock.CONNECT_W) && !flag(helper, west, PanelBlock.CONNECT_E), "The parted edge is still joined");
+        check(flag(helper, CORNER, PanelBlock.CONNECT_N) && flag(helper, north, PanelBlock.CONNECT_W), "Parting one edge parted the other side");
+        level.blockUpdated(corner, level.getBlockState(corner).getBlock());
+        level.blockUpdated(helper.absolutePos(west), level.getBlockState(helper.absolutePos(west)).getBlock());
+        refresh(helper, CORNER, west);
+        check(!flag(helper, CORNER, PanelBlock.CONNECT_W) && !flag(helper, west, PanelBlock.CONNECT_E), "A parted edge joined again by itself");
+        // joined again from the run's side, near its east edge
+        BlockPos run = helper.absolutePos(west);
+        check(CCContent.CONTROL_PANEL.get().toggleEdge(level, run, null, Vec3.atLowerCornerOf(run).add(15.5 / 16, 0.2, 0.5)),
+                "The run's edge toward the corner was not joined again");
+        check(flag(helper, CORNER, PanelBlock.CONNECT_W) && flag(helper, west, PanelBlock.CONNECT_E), "The edge did not join again");
+        // a free edge of the corner has nothing to part
+        check(!CCContent.OUTER_CORNER_PANEL.get().toggleEdge(level, corner, null, Vec3.atLowerCornerOf(corner).add(15.5 / 16, 0.2, 0.5)),
+                "A free edge of the corner was toggled");
         helper.succeed();
     }
 }

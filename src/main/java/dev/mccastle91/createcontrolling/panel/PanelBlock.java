@@ -470,6 +470,8 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         Vec3 d = orientation.rotate(new Vec3(mx, 0, mz));
         BlockPos other = pos.offset((int) Math.round(d.x), (int) Math.round(d.y), (int) Math.round(d.z));
         BlockState neighbor = level.getBlockState(other);
+        if (cornerKind != null || isCorner(neighbor))
+            return cornerJoins(state, level, pos, other, neighbor, mx, mz, d);
         if (!neighbor.is(this) || neighbor.getValue(FACE) != state.getValue(FACE)
                 || neighbor.getValue(FACING) != state.getValue(FACING))
             return false;
@@ -496,6 +498,102 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
             return false;
         return shape.equals(shapeAt(level, other, neighbor)) && casingAt(level, pos) == casingAt(level, other)
                 && materialAt(level, pos) == materialAt(level, other);
+    }
+
+    private static boolean isCorner(BlockState state) {
+        return state.getBlock() instanceof PanelBlock block && block.cornerKind() != null;
+    }
+
+    /**
+     * {@link #joins} where either console is a corner: side by side only (a
+     * corner has no diagonal joins), with a console of the same kind (both
+     * copycat or both not, neither a cabinet) whose face meets this one's
+     * along the edge between them (see {@link #edgeFace}), the edge not parted
+     * on either side, and the same casing and copied block.
+     */
+    private boolean cornerJoins(BlockState state, BlockGetter level, BlockPos pos, BlockPos other, BlockState neighbor,
+            int mx, int mz, Vec3 d) {
+        if (mx != 0 && mz != 0)
+            return false;
+        if (!(neighbor.getBlock() instanceof PanelBlock block) || block.getClass() != getClass()
+                || cabinet() != null || block.cabinet() != null)
+            return false;
+        Direction towards = Direction.getNearest(d.x, d.y, d.z);
+        EdgeFace mine = edgeFace(level, pos, state, towards);
+        if (mine == null || !mine.equals(edgeFace(level, other, neighbor, towards.getOpposite())))
+            return false;
+        if (sealedToward(level, pos, state, towards) || sealedToward(level, other, neighbor, towards.getOpposite()))
+            return false;
+        return casingAt(level, pos) == casingAt(level, other) && materialAt(level, pos) == materialAt(level, other);
+    }
+
+    /**
+     * The face that meets the side of the console at {@code pos} towards the
+     * world direction {@code towards}, or null where nothing may join it. An
+     * ordinary console offers its own facing, face and shape on its
+     * side-by-side edges, and on its front and back edges only when flat and
+     * whole (today's rule: sloped neighbours there make a sawtooth, and half a
+     * console's front or back meets nothing). A corner offers the side whose
+     * joined edge is there, with that side's world facing and span, and
+     * nothing on its free edges.
+     */
+    @org.jetbrains.annotations.Nullable
+    public static EdgeFace edgeFace(BlockGetter level, BlockPos pos, BlockState state, Direction towards) {
+        if (!(state.getBlock() instanceof PanelBlock block))
+            return null;
+        int edge = modelEdge(state, towards);
+        if (edge < 0)
+            return null;
+        ConsoleShape shape = shapeAt(level, pos, state);
+        AttachFace face = state.getValue(FACE);
+        if (block.cornerKind() == null) {
+            if (edge < 2 && (!shape.isFlat() || shape.isPartial()))
+                return null;
+            return new EdgeFace(state.getValue(FACING), face, shape);
+        }
+        CornerGeometry corner = corner(state, shape);
+        int side = corner.sideTouching(edge);
+        if (side < 0)
+            return null;
+        Direction facing = sideFacing(state, corner, side);
+        return facing == null ? null : new EdgeFace(facing, face, corner.sideShape(side));
+    }
+
+    /**
+     * The FACING an ordinary console with the same FACE would need for its
+     * model space to be this corner side's own frame: the placement whose
+     * model x and z land where the side's do, read from
+     * {@link ConsoleOrientation} rather than worked out (a ceiling's FACING is
+     * the opposite of its model north, so a floor-style quarter turn would be
+     * wrong there).
+     */
+    @org.jetbrains.annotations.Nullable
+    private static Direction sideFacing(BlockState state, CornerGeometry corner, int side) {
+        ConsoleOrientation orientation = ConsoleOrientation.of(state);
+        Vec3 u = orientation.rotate(corner.sideDirToModel(side, new Vec3(1, 0, 0)));
+        Vec3 v = orientation.rotate(corner.sideDirToModel(side, new Vec3(0, 0, 1)));
+        AttachFace face = state.getValue(FACE);
+        for (Direction facing : Direction.Plane.HORIZONTAL) {
+            ConsoleOrientation candidate = ConsoleOrientation.of(face, facing);
+            if (candidate.rotate(new Vec3(1, 0, 0)).distanceToSqr(u) < 1e-6 && candidate.rotate(new Vec3(0, 0, 1)).distanceToSqr(v) < 1e-6)
+                return facing;
+        }
+        return null;
+    }
+
+    /** The index in {@link #EDGES} of this console's model edge on the world side {@code towards}, or -1 for its face or back. */
+    private static int modelEdge(BlockState state, Direction towards) {
+        Vec3 m = ConsoleOrientation.of(state).unrotate(Vec3.atLowerCornerOf(towards.getNormal()));
+        int mx = (int) Math.round(m.x), mz = (int) Math.round(m.z);
+        if (Math.abs(mx) + Math.abs(mz) != 1)
+            return -1;
+        return edgeIndex(mx, mz);
+    }
+
+    /** Whether the console at {@code pos} has parted its edge on the world side {@code towards}. */
+    private static boolean sealedToward(BlockGetter level, BlockPos pos, BlockState state, Direction towards) {
+        int edge = modelEdge(state, towards);
+        return edge >= 0 && level.getBlockEntity(pos) instanceof PanelBlockEntity panel && panel.edgeSealed(edge);
     }
 
     /**
@@ -584,8 +682,16 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         BlockState state = level.getBlockState(pos);
         if (level.isClientSide || !state.is(this) || !(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
             return false;
-        Vec3 onFace = PanelFaceGeometry.of(state, panel.shape()).toFace(hitLocation.subtract(Vec3.atLowerCornerOf(pos)));
-        double[] toEdge = { onFace.y, 16 - onFace.y, onFace.x, 16 - onFace.x };
+        Vec3 local = hitLocation.subtract(Vec3.atLowerCornerOf(pos));
+        double[] toEdge;
+        if (cornerKind != null) {
+            // a corner's two faces turn apart: go by the plan, whose edges are the model edges
+            Vec3 model = ConsoleOrientation.of(state).unapply(local).scale(ConsoleShape.BLOCK_PX);
+            toEdge = new double[] { model.z, 16 - model.z, model.x, 16 - model.x };
+        } else {
+            Vec3 onFace = PanelFaceGeometry.of(state, panel.shape()).toFace(local);
+            toEdge = new double[] { onFace.y, 16 - onFace.y, onFace.x, 16 - onFace.x };
+        }
         int edge = 0;
         for (int i = 1; i < toEdge.length; i++)
             if (toEdge[i] < toEdge[edge])
@@ -593,20 +699,39 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         Vec3 d = ConsoleOrientation.of(state).rotate(new Vec3(EDGE_STEPS[edge][0], 0, EDGE_STEPS[edge][1]));
         BlockPos other = pos.offset((int) Math.round(d.x), (int) Math.round(d.y), (int) Math.round(d.z));
         BlockState neighbor = level.getBlockState(other);
-        if (!neighbor.is(this) || neighbor.getValue(FACE) != state.getValue(FACE)
-                || neighbor.getValue(FACING) != state.getValue(FACING)
+        Direction towards = Direction.getNearest(d.x, d.y, d.z);
+        // the neighbour's own edge back towards this console (the same edge turned round, unless one is a corner)
+        int back = neighbor.getBlock() instanceof PanelBlock ? modelEdge(neighbor, towards.getOpposite()) : -1;
+        if (!canPartFrom(state, level, pos, neighbor, other, towards) || back < 0
                 || !(level.getBlockEntity(other) instanceof PanelBlockEntity beside)) {
             tell(player, "edge_none");
             return false;
         }
-        boolean parted = panel.edgeSealed(edge) || beside.edgeSealed(edge ^ 1);
+        boolean parted = panel.edgeSealed(edge) || beside.edgeSealed(back);
         panel.setEdgeSealed(edge, !parted);
-        beside.setEdgeSealed(edge ^ 1, false);
+        beside.setEdgeSealed(back, false);
         refreshConnections(level, pos);
         level.playSound(null, pos, net.minecraft.sounds.SoundEvents.ITEM_FRAME_ROTATE_ITEM,
                 net.minecraft.sounds.SoundSource.BLOCKS, 0.8f, parted ? 1.1f : 0.8f);
         tell(player, parted ? "edge_joined" : "edge_parted");
         return true;
+    }
+
+    /**
+     * Whether the console at {@code other} is one {@link #toggleEdge} may part
+     * this one from: of the same kind and placement. Where a corner is one of
+     * them, placement means their faces meet in the same facing and face along
+     * that edge (the shapes may differ, as two ordinary consoles' may).
+     */
+    private boolean canPartFrom(BlockState state, BlockGetter level, BlockPos pos, BlockState neighbor, BlockPos other, Direction towards) {
+        if (cornerKind == null && !isCorner(neighbor))
+            return neighbor.is(this) && neighbor.getValue(FACE) == state.getValue(FACE)
+                    && neighbor.getValue(FACING) == state.getValue(FACING);
+        if (!(neighbor.getBlock() instanceof PanelBlock block) || block.getClass() != getClass()
+                || cabinet() != null || block.cabinet() != null)
+            return false;
+        EdgeFace mine = edgeFace(level, pos, state, towards), theirs = edgeFace(level, other, neighbor, towards.getOpposite());
+        return mine != null && theirs != null && mine.facing() == theirs.facing() && mine.face() == theirs.face();
     }
 
     protected static void tell(@org.jetbrains.annotations.Nullable Player player, String key) {

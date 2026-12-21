@@ -73,6 +73,36 @@ public final class FacePaint {
                     state.getValue(PanelBlock.DIAG_SE), state.getValue(PanelBlock.DIAG_SW));
         }
 
+        /**
+         * The joined edges of one side of a console's face, in that side's own
+         * design terms. A console that is not a corner has one side, and this
+         * is {@link #of}. On a corner a side has only the edge it shares with
+         * its run, which shows frame paint when that edge is joined; its free
+         * edges and the crease show none (the crease clips the paint, it
+         * shows no frame), and it has no diagonals.
+         */
+        public static Edges forSide(@org.jetbrains.annotations.Nullable net.minecraft.world.level.block.state.BlockState state, int side) {
+            CornerGeometry corner = state == null ? null : PanelBlock.corner(state, ConsoleShape.FLAT);
+            if (corner == null)
+                return of(state);
+            int joined = corner.joinedEdge(side);
+            if (!state.getValue(EDGE_FLAGS[joined]))
+                return NONE;
+            // the side's own edge (n, s, w, e) that lands on the joined model edge
+            boolean[] mine = new boolean[4];
+            for (int edge = 0; edge < 4; edge++) {
+                net.minecraft.world.phys.Vec3 d = corner.sideDirToModel(side, new net.minecraft.world.phys.Vec3(STEPS[edge][0], 0, STEPS[edge][1]));
+                if (Math.round(d.x) == STEPS[joined][0] && Math.round(d.z) == STEPS[joined][1])
+                    mine[edge] = true;
+            }
+            return new Edges(mine[0], mine[1], mine[2], mine[3], false, false, false, false);
+        }
+
+        /** Model edges in {@code PanelBlock}'s order (n, s, w, e) and their steps along model x, z. */
+        private static final net.minecraft.world.level.block.state.properties.BooleanProperty[] EDGE_FLAGS = {
+                PanelBlock.CONNECT_N, PanelBlock.CONNECT_S, PanelBlock.CONNECT_W, PanelBlock.CONNECT_E };
+        private static final int[][] STEPS = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
+
         /** Whether paint at cell ({@code x}, {@code y}) of a face {@code faceDepth} px down shows. */
         public boolean shows(int x, int y, float faceDepth) {
             boolean l = x < MIN, r = x >= MAX, t = y < MIN, b = y >= rows(faceDepth) - MIN;
