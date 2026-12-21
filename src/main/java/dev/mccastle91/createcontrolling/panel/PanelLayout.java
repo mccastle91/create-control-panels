@@ -36,7 +36,7 @@ import java.util.UUID;
  * down, with its own paint. Every part is on one side ({@link PanelElement#side()})
  * and parts only collide with parts on their own side; a part fits only where
  * it stays clear of the crease, standing up to its {@link PanelElement#reach()}.
- * The corner's kind and size are saved ({@link CornerKey}); its geometry, which
+ * The corner's kind, size and floor or ceiling are saved ({@link CornerKey}); its geometry, which
  * follows the console's shape, is set by the console (see {@link #setCorner}).
  */
 public class PanelLayout {
@@ -90,7 +90,10 @@ public class PanelLayout {
      * geometry is the corner's at the console's present shape, used to keep
      * parts off the crease (a blueprint's is {@link CornerGeometry#drawn}).
      * With no corner there is no second side, so its parts and paint go:
-     * nothing is kept that no one could see or reach.
+     * nothing is kept that no one could see or reach. Nothing is refunded for
+     * them; that is safe because only layouts that never had a second side
+     * reach this with null (a console that isn't a corner, on every load and
+     * sync): a corner's layout always gets its key back.
      */
     public void setCorner(@org.jetbrains.annotations.Nullable CornerKey key, @org.jetbrains.annotations.Nullable CornerGeometry geometry) {
         corner = key;
@@ -269,6 +272,8 @@ public class PanelLayout {
             CompoundTag cornerTag = new CompoundTag();
             cornerTag.putString("Kind", corner.kind().name());
             cornerTag.putString("Size", corner.size().name());
+            if (corner.ceiling())
+                cornerTag.putBoolean("Ceiling", true);
             tag.put(TAG_CORNER, cornerTag);
             paintSide1.save(tag, TAG_PAINT_SIDE_1);
         }
@@ -312,7 +317,8 @@ public class PanelLayout {
             return null;
         CompoundTag cornerTag = tag.getCompound(TAG_CORNER);
         try {
-            return new CornerKey(CornerKind.valueOf(cornerTag.getString("Kind")), CornerSize.valueOf(cornerTag.getString("Size")));
+            return new CornerKey(CornerKind.valueOf(cornerTag.getString("Kind")), CornerSize.valueOf(cornerTag.getString("Size")),
+                    cornerTag.getBoolean("Ceiling"));
         } catch (IllegalArgumentException unknown) {
             return null;
         }

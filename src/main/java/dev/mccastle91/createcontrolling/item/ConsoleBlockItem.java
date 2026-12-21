@@ -48,7 +48,8 @@ public class ConsoleBlockItem extends BlockItem {
         }
         List<Component> pieces = new ArrayList<>();
         if (contents.parts() > 0)
-            pieces.add(Component.translatable("tooltip.create_controlling.parts", contents.parts()));
+            pieces.add(contents.parts() == 1 ? Component.translatable("tooltip.create_controlling.part")
+                    : Component.translatable("tooltip.create_controlling.parts", contents.parts()));
         if (contents.painted())
             pieces.add(Component.translatable("tooltip.create_controlling.painted"));
         if (!contents.standardCasing())
@@ -71,6 +72,11 @@ public class ConsoleBlockItem extends BlockItem {
         if (size != null)
             lines.add(Component.translatable(size == CornerSize.SHORT
                     ? "tooltip.create_controlling.size.short" : "tooltip.create_controlling.size.long")
+                    .withStyle(ChatFormatting.GRAY));
+        // a designed corner goes back only on the face it was designed on (see PanelBlock.cornerPlacement)
+        Boolean ceiling = contents.rememberedCeiling();
+        if (ceiling != null)
+            lines.add(Component.translatable(ceiling ? "tooltip.create_controlling.for_ceiling" : "tooltip.create_controlling.for_floor")
                     .withStyle(ChatFormatting.GRAY));
         return lines;
     }

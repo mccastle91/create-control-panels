@@ -106,12 +106,15 @@ public final class CornerGeometry {
 
     /**
      * A corner with no console under it, as a blueprint's design is drawn and
-     * kept: a floor corner of that kind and size at the default slope
-     * ({@link ConsoleShape#DEFAULT}). Pasted, the design must also fit the
-     * console's own slope.
+     * kept: a corner of that kind and size, on a floor or ceiling as the key
+     * says, at that face's default slope ({@link ConsoleShape#defaultFor}).
+     * Pasted, the design must also fit the console's own slope.
      */
     public static CornerGeometry drawn(CornerKey key) {
-        return of(key.kind(), key.size(), ConsoleShape.DEFAULT, false);
+        net.minecraft.world.level.block.state.properties.AttachFace face = key.ceiling()
+                ? net.minecraft.world.level.block.state.properties.AttachFace.CEILING
+                : net.minecraft.world.level.block.state.properties.AttachFace.FLOOR;
+        return of(key.kind(), key.size(), ConsoleShape.defaultFor(face), key.ceiling());
     }
 
     /** The plan's front point {x, z} in px: the corner nearest the player, (16, 16) on a floor and (0, 0) on a ceiling. */

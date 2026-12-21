@@ -669,9 +669,9 @@ public class PanelDesignerScreen extends Screen {
 
     /**
      * The corner being designed, at the console's shape, or null if it is not
-     * a corner. A blueprint has a corner's kind and size but no shape: its
-     * crease is drawn, and kept to on the server, as on a floor corner at the
-     * default slope ({@link CornerGeometry#drawn}).
+     * a corner. A blueprint has a corner's kind, size and floor or ceiling but
+     * no shape: its crease is drawn, and kept to on the server, as on such a
+     * corner at the default slope ({@link CornerGeometry#drawn}).
      */
     @org.jetbrains.annotations.Nullable
     private CornerGeometry corner() {
@@ -711,8 +711,11 @@ public class PanelDesignerScreen extends Screen {
     private Component sideName() {
         CornerGeometry corner = corner();
         PanelBlockEntity panel = panel();
+        // a blueprint has no block: its sides are named as on a corner facing north, on the floor or ceiling it was drawn for
+        PanelLayout layout = layout();
+        boolean ceiling = layout != null && layout.corner() != null && layout.corner().ceiling();
         ConsoleOrientation orientation = panel != null ? ConsoleOrientation.of(panel.getBlockState())
-                : ConsoleOrientation.of(AttachFace.FLOOR, net.minecraft.core.Direction.NORTH);
+                : ConsoleOrientation.of(ceiling ? AttachFace.CEILING : AttachFace.FLOOR, net.minecraft.core.Direction.NORTH);
         boolean left = corner != null && corner.leftSide(orientation) == side();
         return Component.translatable("gui.create_controlling.side",
                 Component.translatable(left ? "gui.create_controlling.side.left" : "gui.create_controlling.side.right"));

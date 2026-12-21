@@ -12,7 +12,10 @@ import java.util.function.Predicate;
  * face space, against each clickable component's 3D boxes (for most, one:
  * footprint × its height off the face). The nearest hit wins, so you press
  * the raised cap you see rather than a cell of the face behind it. On a
- * corner each part is tested in the face of its own side.
+ * corner each part is tested in the face of its own side, and a side the eye
+ * is behind is skipped: an outer corner is convex, so a shallow ray coming in
+ * over one side could otherwise pass the ridge and reach a part on the other
+ * side that the player cannot see (its face is turned away from them).
  */
 public final class ConsolePicker {
 
@@ -61,6 +64,9 @@ public final class ConsolePicker {
             if (!pickable.test(element) || element.side() >= sides)
                 continue;
             Vec3 o = origins[element.side()], d = directions[element.side()];
+            // the side's face points away from the eye: nothing on it can be seen (face z is the lift off the face)
+            if (sides > 1 && o.z < 0)
+                continue;
             float[][] boxes = element.pickBoxes();
             for (int zone = 0; zone < boxes.length; zone++) {
                 float[] local = boxes[zone];

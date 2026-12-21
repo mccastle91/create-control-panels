@@ -69,6 +69,19 @@ public record ConsoleItemContents(int parts, boolean painted, ConsoleCasing casi
         return new ConsoleItemContents(parts, painted, casing, plate, copiedBlock, corner);
     }
 
+    /**
+     * Whether a corner item has to go on a ceiling (true), a floor (false), or
+     * either (null): one with parts or paint keeps to the face its layout was
+     * drawn on, since a ceiling corner's plan is the floor's turned round (see
+     * {@link CornerKey}); a blank one, or any other console, goes by the click.
+     */
+    @Nullable
+    public Boolean rememberedCeiling() {
+        if ((parts == 0 && !painted) || corner == null)
+            return null;
+        return corner.ceiling();
+    }
+
     /** Whether the casing is the block's own: andesite, or the copycat casing a copycat always wears. */
     public boolean standardCasing() {
         return casing == ConsoleCasing.DEFAULT || casing == ConsoleCasing.COPYCAT;

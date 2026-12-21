@@ -167,7 +167,7 @@ public class PanelBlockEntity extends BlockEntity {
     /** Tells the layout which corner this console is, and its faces at the present shape (nothing, if not a corner). */
     private void syncCorner() {
         CornerGeometry corner = PanelBlock.corner(getBlockState(), shape);
-        layout.setCorner(corner == null ? null : new CornerKey(corner.kind(), corner.size()), corner);
+        layout.setCorner(corner == null ? null : new CornerKey(corner.kind(), corner.size(), corner.turned()), corner);
     }
 
     /**

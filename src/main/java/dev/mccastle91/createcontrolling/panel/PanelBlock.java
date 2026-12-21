@@ -339,35 +339,31 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      * {@link CornerGeometry#frontPoint}) is the block corner on the player's
      * side; a half corner is short when the click landed in its short square,
      * unless its item has parts or paint: then it keeps the size it carries.
+     * An item with parts or paint also goes only on the face (floor or
+     * ceiling) it was designed on: the ceiling's plan is the floor's turned
+     * round, so its parts would cross the crease of the other.
      */
     private BlockState cornerPlacement(BlockState state, BlockPlaceContext context) {
         Direction clicked = context.getClickedFace();
         if (clicked.getAxis() != Direction.Axis.Y)
             return null;
         AttachFace face = clicked == Direction.UP ? AttachFace.FLOOR : AttachFace.CEILING;
+        ConsoleItemContents carried = ConsoleItemContents.of(context.getItemInHand(), null);
+        Boolean ceiling = carried.rememberedCeiling();
+        if (ceiling != null && ceiling != (face == AttachFace.CEILING))
+            return null;
         BlockPos pos = context.getClickedPos();
         Vec3 eye = context.getPlayer() != null ? context.getPlayer().getEyePosition()
                 : context.getClickLocation();
         // the quadrant of the block the player is in: the block corner on their side
         double cx = eye.x - (pos.getX() + 0.5) >= 0 ? 1 : 0;
         double cz = eye.z - (pos.getZ() + 0.5) >= 0 ? 1 : 0;
-        CornerGeometry plan = CornerGeometry.of(cornerKind, halfCorner ? CornerSize.LONG : CornerSize.FULL,
-                ConsoleShape.defaultFor(face), face == AttachFace.CEILING);
-        float[] front = plan.frontPoint();
-        BlockState placed = null;
-        for (Direction facing : Direction.Plane.HORIZONTAL) {
-            BlockState candidate = state.setValue(FACE, face).setValue(FACING, facing);
-            Vec3 at = ConsoleOrientation.of(candidate).apply(new Vec3(front[0] / 16.0, 0.5, front[1] / 16.0));
-            if (Math.abs(at.x - cx) < 1e-6 && Math.abs(at.z - cz) < 1e-6) {
-                placed = candidate;
-                break;
-            }
-        }
+        BlockState placed = withFrontAt(state.setValue(FACE, face), cx, cz);
         if (placed == null)
             return null;
         if (halfCorner) {
             // one with parts or paint keeps the size they were laid out at; any other goes by the aim
-            CornerSize remembered = ConsoleItemContents.of(context.getItemInHand(), null).rememberedSize();
+            CornerSize remembered = carried.rememberedSize();
             if (remembered != null) {
                 placed = placed.setValue(SHORT, remembered == CornerSize.SHORT);
             } else {
@@ -376,6 +372,53 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
             }
         }
         return withConnections(placed, context.getLevel(), pos);
+    }
+
+    /**
+     * {@code state} (a corner on a floor or ceiling) turned to the facing that
+     * puts its front point ({@link CornerGeometry#frontPoint}) on the block
+     * corner ({@code cx}, {@code cz}), each 0 or 1; null if none does.
+     */
+    @org.jetbrains.annotations.Nullable
+    private BlockState withFrontAt(BlockState state, double cx, double cz) {
+        AttachFace face = state.getValue(FACE);
+        // the front point depends only on the plan's turn, not on the size or shape
+        float[] front = CornerGeometry.of(cornerKind, CornerSize.FULL, ConsoleShape.defaultFor(face), face == AttachFace.CEILING)
+                .frontPoint();
+        for (Direction facing : Direction.Plane.HORIZONTAL) {
+            BlockState candidate = state.setValue(FACING, facing);
+            Vec3 at = ConsoleOrientation.of(candidate).apply(new Vec3(front[0] / 16.0, 0.5, front[1] / 16.0));
+            if (Math.abs(at.x - cx) < 1e-6 && Math.abs(at.z - cz) < 1e-6)
+                return candidate;
+        }
+        return null;
+    }
+
+    /**
+     * A mirrored structure (a schematic) mirrors an ordinary console as a
+     * facing block (vanilla's turn by the mirror's rotation). A corner turned
+     * that way would put its front point on the wrong block corner, so it
+     * takes the facing whose front point lands on the mirrored corner. The plan
+     * is symmetric about its crease, so that is the mirror image with the two
+     * sides traded: model x and z swap, and with them the joined edge flags
+     * (west with north, east with south; a corner has no diagonal joins). The
+     * layout is not touched, so each side's design keeps its own left to right
+     * and the two designs trade places.
+     */
+    @Override
+    public BlockState mirror(BlockState state, net.minecraft.world.level.block.Mirror mirror) {
+        if (cornerKind == null || mirror == net.minecraft.world.level.block.Mirror.NONE)
+            return super.mirror(state, mirror);
+        float[] front = CornerGeometry.of(cornerKind, CornerSize.FULL, ConsoleShape.defaultFor(state.getValue(FACE)),
+                state.getValue(FACE) == AttachFace.CEILING).frontPoint();
+        Vec3 at = ConsoleOrientation.of(state).apply(new Vec3(front[0] / 16.0, 0.5, front[1] / 16.0));
+        double cx = mirror.mirror(Direction.EAST) == Direction.WEST ? 1 - at.x : at.x;
+        double cz = mirror.mirror(Direction.SOUTH) == Direction.NORTH ? 1 - at.z : at.z;
+        BlockState mirrored = withFrontAt(state, Math.round(cx), Math.round(cz));
+        if (mirrored == null)
+            return super.mirror(state, mirror);
+        return mirrored.setValue(CONNECT_N, state.getValue(CONNECT_W)).setValue(CONNECT_W, state.getValue(CONNECT_N))
+                .setValue(CONNECT_S, state.getValue(CONNECT_E)).setValue(CONNECT_E, state.getValue(CONNECT_S));
     }
 
     /** Whether a click at {@code local} (within the block) lies in the short square of this half corner placed as {@code state}. */
@@ -469,9 +512,15 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     }
 
     /**
-     * Whether the console one step along model x/z joins this one: same
-     * placement, shape, casing and copied block. Sloped consoles only join side by side —
-     * front-to-back neighbours make a sawtooth, not one surface.
+     * Whether the console one step along model x/z joins this one. Where either
+     * of the two is a corner, {@link #cornerJoins} decides (faces meeting along
+     * the edge, so the facings may differ). Two ordinary consoles join when
+     * they have the same placement (face and facing), shape, casing and copied
+     * block, and the edge between them isn't parted; sloped consoles and half
+     * consoles join only side by side (front-to-back neighbours make a
+     * sawtooth, and half a console's front or back meets nothing), a diagonal
+     * neighbour only when it is joined to both consoles between, and cabinets
+     * only where their doors fit together.
      */
     private boolean joins(BlockState state, ConsoleOrientation orientation, BlockGetter level, BlockPos pos, int mx, int mz) {
         Vec3 d = orientation.rotate(new Vec3(mx, 0, mz));

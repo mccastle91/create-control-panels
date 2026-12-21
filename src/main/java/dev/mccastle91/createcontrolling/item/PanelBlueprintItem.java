@@ -163,7 +163,7 @@ public class PanelBlueprintItem extends Item {
             message(player, "blueprint_mismatch");
             return;
         }
-        // a design goes only on its own kind: a corner's on the same corner (kind and size), a console's on a console
+        // a design goes only on its own kind: a corner's on the same corner (kind, size, floor or ceiling), a console's on a console
         CornerKey corner = design.corner();
         if (!java.util.Objects.equals(corner, panel.getLayout().corner())) {
             message(player, "blueprint_wrong_kind");

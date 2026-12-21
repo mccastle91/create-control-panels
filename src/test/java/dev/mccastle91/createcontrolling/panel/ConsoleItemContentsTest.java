@@ -161,4 +161,57 @@ class ConsoleItemContentsTest {
         data.put(PanelBlockEntity.TAG_LAYOUT, full.save(registries));
         assertNull(ConsoleItemContents.of(data).rememberedSize());
     }
+
+    @Test
+    void aCeilingCornersKeyIsSavedAndKeptToOnlyWithPartsOrPaint() {
+        PanelLayout layout = new PanelLayout();
+        layout.setCorner(new CornerKey(CornerKind.OUTER, CornerSize.FULL, true), null);
+        CompoundTag data = fresh();
+        data.put(PanelBlockEntity.TAG_LAYOUT, layout.save(registries));
+        // blank, it goes on either face
+        assertNull(ConsoleItemContents.of(data).rememberedCeiling());
+
+        PanelElement button = PanelElements.BUTTON.create();
+        button.setPos(1, 1);
+        assertTrue(layout.addElement(button));
+        data.put(PanelBlockEntity.TAG_LAYOUT, layout.save(registries));
+        ConsoleItemContents contents = ConsoleItemContents.of(data);
+        assertEquals(new CornerKey(CornerKind.OUTER, CornerSize.FULL, true), contents.corner());
+        assertEquals(Boolean.TRUE, contents.rememberedCeiling());
+
+        // a floor corner saves no flag at all, as before
+        PanelLayout floor = new PanelLayout();
+        floor.setCorner(new CornerKey(CornerKind.OUTER, CornerSize.FULL), null);
+        assertTrue(floor.addElement(PanelElements.BUTTON.create()));
+        CompoundTag saved = floor.save(registries);
+        assertFalse(saved.getCompound(PanelLayout.TAG_CORNER).contains("Ceiling"));
+        data.put(PanelBlockEntity.TAG_LAYOUT, saved);
+        assertEquals(Boolean.FALSE, ConsoleItemContents.of(data).rememberedCeiling());
+    }
+
+    /** The translation key of the first thing the tooltip's "Carries" line lists. */
+    private static String firstPiece(ConsoleItemContents contents) {
+        var carries = (net.minecraft.network.chat.contents.TranslatableContents)
+                dev.mccastle91.createcontrolling.item.ConsoleBlockItem.lines(contents).get(0).getContents();
+        var list = (net.minecraft.network.chat.Component) carries.getArgs()[0];
+        return ((net.minecraft.network.chat.contents.TranslatableContents) list.getSiblings().get(0).getContents()).getKey();
+    }
+
+    @Test
+    void oneComponentIsNotCountedAsParts() {
+        ConsoleItemContents one = new ConsoleItemContents(1, false, ConsoleCasing.DEFAULT, null, false, null);
+        ConsoleItemContents two = new ConsoleItemContents(2, false, ConsoleCasing.DEFAULT, null, false, null);
+        assertEquals("tooltip.create_controlling.part", firstPiece(one));
+        assertEquals("tooltip.create_controlling.parts", firstPiece(two));
+    }
+
+    @Test
+    void aDesignedCornerSaysWhichFaceItIsFor() {
+        ConsoleItemContents ceiling = new ConsoleItemContents(1, false, ConsoleCasing.DEFAULT, null, false,
+                new CornerKey(CornerKind.INNER, CornerSize.FULL, true));
+        java.util.List<String> keys = new java.util.ArrayList<>();
+        for (var line : dev.mccastle91.createcontrolling.item.ConsoleBlockItem.lines(ceiling))
+            keys.add(((net.minecraft.network.chat.contents.TranslatableContents) line.getContents()).getKey());
+        assertTrue(keys.contains("tooltip.create_controlling.for_ceiling"), keys.toString());
+    }
 }
