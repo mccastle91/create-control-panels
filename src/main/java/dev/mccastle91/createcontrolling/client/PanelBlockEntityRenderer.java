@@ -91,14 +91,25 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
         hanging = attach == AttachFace.CEILING;
         onWall = attach == AttachFace.WALL;
 
-        PanelFaceGeometry face = PanelFaceGeometry.of(state, panel.shape());
-        ComponentPainter p = new ComponentPainter(face, poseStack.last().pose(), buffers);
         Font font = Minecraft.getInstance().font;
+        // a corner is two faces, one per side: each side's paint and parts are drawn in its own
+        dev.mccastle91.createcontrolling.panel.CornerGeometry corner = PanelBlock.corner(state, panel.shape());
+        int sides = corner != null ? dev.mccastle91.createcontrolling.panel.CornerGeometry.SIDES : 1;
+        for (int side = 0; side < sides; side++) {
+            PanelFaceGeometry face = PanelFaceGeometry.of(state, panel.shape(), side);
+            ComponentPainter p = new ComponentPainter(face, poseStack.last().pose(), buffers);
+            paint(p, panel.getLayout(), side, dev.mccastle91.createcontrolling.panel.FacePaint.Edges.forSide(state, side),
+                    corner != null ? corner.creaseLine(side) : null);
+            parts(panel, p, font, side, partialTick);
+        }
+    }
 
-        paint(p, panel.getLayout(), dev.mccastle91.createcontrolling.panel.FacePaint.Edges.of(state));
-
+    /** The parts on that side (every part, on a console that is not a corner), drawn in that side's face. */
+    private void parts(T panel, ComponentPainter p, Font font, int side, float partialTick) {
         PartRenderContext context = null;
         for (PanelElement element : panel.getLayout().elements()) {
+            if (element.side() != side)
+                continue;
             p.push();
             p.translate(element.x(), element.y(), 0);
             float w = element.width(), d = element.depth(), h = element.height();
@@ -164,28 +175,32 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
     }
 
     /**
-     * The face's paint, flat on the plate under every part: runs of one
+     * A side's paint, flat on the plate under every part: runs of one
      * colour along a row go down as one quad. Paint on the frame shows only
-     * on the edges joined to another console, where plate lies over the frame.
+     * on the edges joined to another console, where plate lies over the frame;
+     * on a corner, a cell the crease cuts is not drawn and a run stops there.
      */
-    private void paint(ComponentPainter p, dev.mccastle91.createcontrolling.panel.PanelLayout layout,
-                       dev.mccastle91.createcontrolling.panel.FacePaint.Edges edges) {
-        dev.mccastle91.createcontrolling.panel.FacePaint paint = layout.paint();
+    private void paint(ComponentPainter p, dev.mccastle91.createcontrolling.panel.PanelLayout layout, int side,
+                       dev.mccastle91.createcontrolling.panel.FacePaint.Edges edges,
+                       @org.jetbrains.annotations.Nullable float[] crease) {
+        dev.mccastle91.createcontrolling.panel.FacePaint paint = layout.paint(side);
         if (paint.isEmpty())
             return;
         int n = dev.mccastle91.createcontrolling.panel.FacePaint.CELLS;
         float cell = dev.mccastle91.createcontrolling.panel.FacePaint.CELL_PX;
+        float depth = layout.faceDepth(side);
         for (int y = 0; y < n; y++) {
             int x = 0;
             while (x < n) {
                 net.minecraft.world.item.DyeColor color = paint.get(x, y);
-                if (color == null || !dev.mccastle91.createcontrolling.panel.FacePaint.paintable(x, y, layout.faceDepth())
-                        || !edges.shows(x, y, layout.faceDepth())) {
+                if (color == null || !dev.mccastle91.createcontrolling.panel.FacePaint.paintable(x, y, depth)
+                        || !edges.shows(x, y, depth) || !dev.mccastle91.createcontrolling.panel.FacePaint.onSide(crease, x, y)) {
                     x++;
                     continue;
                 }
                 int end = x + 1;
-                while (end < n && paint.get(end, y) == color && edges.shows(end, y, layout.faceDepth()))
+                while (end < n && paint.get(end, y) == color && edges.shows(end, y, depth)
+                        && dev.mccastle91.createcontrolling.panel.FacePaint.onSide(crease, end, y))
                     end++;
                 p.plate(x * cell, y * cell, end * cell, (y + 1) * cell, LIFT * 0.5f, component,
                         0xFF000000 | McCompat.dyeRgb(color), light);

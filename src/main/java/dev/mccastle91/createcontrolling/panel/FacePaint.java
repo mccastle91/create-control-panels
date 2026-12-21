@@ -46,6 +46,24 @@ public final class FacePaint {
         return x >= 0 && x < CELLS && y >= 0 && y < rows(faceDepth);
     }
 
+    /**
+     * Whether all of cell ({@code x}, {@code y}) lies on a corner side's half
+     * of its crease, {@code crease} being {@link CornerGeometry#creaseLine}
+     * (a·x + b·y + c >= 0 on the side, design px); a cell the crease cuts is
+     * not drawn, so paint never runs over onto the other side. With no crease
+     * (not a corner) every cell is.
+     */
+    public static boolean onSide(@org.jetbrains.annotations.Nullable float[] crease, int x, int y) {
+        if (crease == null)
+            return true;
+        for (int corner = 0; corner < 4; corner++) {
+            float px = (x + (corner & 1)) * CELL_PX, py = (y + (corner >> 1)) * CELL_PX;
+            if (crease[0] * px + crease[1] * py + crease[2] < -1e-3f)
+                return false;
+        }
+        return true;
+    }
+
     /** The rows of cells a face {@code faceDepth} px down has. */
     public static int rows(float faceDepth) {
         return Math.min(CELLS, Math.round(faceDepth * PER_PX));

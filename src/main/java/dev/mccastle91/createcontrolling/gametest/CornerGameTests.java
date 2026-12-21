@@ -349,4 +349,71 @@ public class CornerGameTests {
                 "A free edge of the corner was toggled");
         helper.succeed();
     }
+
+    // --- Parts on both sides ---------------------------------------------------
+
+    /**
+     * A toggle switch put on that side of the corner's layout, at the first
+     * spot (scanning from the side's far left) that fits clear of the crease
+     * with a pixel to spare all round.
+     */
+    private static dev.mccastle91.createcontrolling.panel.element.SwitchElement switchOn(PanelBlockEntity console, int side) {
+        var toggle = dev.mccastle91.createcontrolling.panel.element.PanelElements.TOGGLE_SWITCH.create();
+        toggle.setSide(side);
+        var layout = console.getLayout();
+        float w = toggle.width(), d = toggle.depth();
+        for (float y = 2; y + d <= layout.faceDepth(side) - 2; y += 1)
+            for (float x = 2; x + w <= 14; x += 1)
+                if (layout.fits(side, x - 1, y - 1, w + 2, d + 2, toggle.reach() + 1)) {
+                    toggle.setPos(x, y);
+                    check(layout.addElement(toggle), "The switch was not added to side " + side);
+                    return toggle;
+                }
+        throw new GameTestAssertException("No room for a switch on side " + side);
+    }
+
+    /** A click from in front of that part's centre, along its side's face normal, through the block's use path. */
+    private static void clickPart(GameTestHelper helper, PanelBlockEntity console,
+                                  dev.mccastle91.createcontrolling.panel.element.PanelElement part) {
+        BlockPos abs = console.getBlockPos();
+        Vec3 origin = Vec3.atLowerCornerOf(abs);
+        var face = dev.mccastle91.createcontrolling.panel.PanelFaceGeometry.of(console.getBlockState(), console.shape(), part.side());
+        Vec3 target = origin.add(face.point(part.x() + part.width() / 2, part.y() + part.depth() / 2, part.height()));
+        Vec3 eye = target.add(face.normal().scale(0.6));
+        var player = player(helper);
+        player.setPos(eye.x, eye.y - player.getEyeHeight(), eye.z);
+        BlockHitResult hit = new BlockHitResult(target, Direction.UP, abs, false);
+        //? if >=1.21 {
+        var result = console.getBlockState().useWithoutItem(helper.getLevel(), player, hit);
+        //?} else {
+        /*var result = console.getBlockState().use(helper.getLevel(), player, InteractionHand.MAIN_HAND, hit);
+        *///?}
+        check(result.consumesAction(), "A click on the part on side " + part.side() + " was not taken: " + result);
+    }
+
+    private static void clicksLandOnEachSide(GameTestHelper helper, PanelBlock block) {
+        floor(helper);
+        put(helper, CORNER, placed(block.defaultBlockState(), AttachFace.FLOOR, Direction.NORTH), 15);
+        PanelBlockEntity console = console(helper, CORNER);
+        check(console.getLayout().sides() == 2, "The corner's layout has no second side");
+        var first = switchOn(console, 0);
+        var second = switchOn(console, 1);
+        clickPart(helper, console, first);
+        check(first.isOn() && !second.isOn(), "A click on side 0's switch: side 0 " + first.isOn() + ", side 1 " + second.isOn());
+        clickPart(helper, console, second);
+        check(first.isOn() && second.isOn(), "A click on side 1's switch: side 0 " + first.isOn() + ", side 1 " + second.isOn());
+        clickPart(helper, console, first);
+        check(!first.isOn() && second.isOn(), "A second click on side 0's switch: side 0 " + first.isOn() + ", side 1 " + second.isOn());
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void aClickLandsOnAPartOnEachSide(GameTestHelper helper) {
+        clicksLandOnEachSide(helper, CCContent.OUTER_CORNER_PANEL.get());
+    }
+
+    @GameTest(template = EMPTY)
+    public void aClickLandsOnAPartOnEachSideOfAnInnerCorner(GameTestHelper helper) {
+        clicksLandOnEachSide(helper, CCContent.INNER_CORNER_PANEL.get());
+    }
 }

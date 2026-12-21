@@ -198,4 +198,33 @@ class CornerLayoutTest {
         assertNotNull(loaded.paint(0).get(4, 4));
         assertEquals(tag, loaded.save(registries));
     }
+
+    @Test
+    void paintStopsAtTheCrease() {
+        for (CornerKind kind : CornerKind.values())
+            for (float angle : new float[] { 0f, 15f, 45f }) {
+                CornerGeometry g = geometry(kind, CornerSize.FULL, angle);
+                for (int side = 0; side < CornerGeometry.SIDES; side++) {
+                    float[] c = g.creaseLine(side);
+                    int shown = 0, hidden = 0;
+                    for (int y = 0; y < FacePaint.CELLS; y++)
+                        for (int x = 0; x < FacePaint.CELLS; x++) {
+                            float x0 = x * FacePaint.CELL_PX, y0 = y * FacePaint.CELL_PX, x1 = x0 + FacePaint.CELL_PX, y1 = y0 + FacePaint.CELL_PX;
+                            boolean allOn = true;
+                            for (float[] p : new float[][] { { x0, y0 }, { x1, y0 }, { x0, y1 }, { x1, y1 } })
+                                allOn &= c[0] * p[0] + c[1] * p[1] + c[2] >= -1e-3f;
+                            assertEquals(allOn, FacePaint.onSide(c, x, y),
+                                    kind + " " + angle + " side " + side + " cell " + x + "," + y);
+                            if (allOn)
+                                shown++;
+                            else
+                                hidden++;
+                        }
+                    assertTrue(shown > 0 && hidden > 0, kind + " " + angle + " side " + side + ": the crease cuts the face");
+                }
+            }
+        // no crease: every cell is on the face
+        assertTrue(FacePaint.onSide(null, 0, 0));
+        assertTrue(FacePaint.onSide(null, FacePaint.CELLS - 1, FacePaint.CELLS - 1));
+    }
 }

@@ -11,7 +11,8 @@ import java.util.function.Predicate;
  * Finds which component a player is pointing at: the eye ray, moved into
  * face space, against each clickable component's 3D boxes (for most, one:
  * footprint × its height off the face). The nearest hit wins, so you press
- * the raised cap you see rather than a cell of the face behind it.
+ * the raised cap you see rather than a cell of the face behind it. On a
+ * corner each part is tested in the face of its own side.
  */
 public final class ConsolePicker {
 
@@ -42,17 +43,24 @@ public final class ConsolePicker {
         // behind a cabinet's shut doors there is nothing to aim at
         if (PanelBlock.doorsClosed(state))
             return Optional.empty();
-        PanelFaceGeometry face = PanelFaceGeometry.of(state, shape);
-        Vec3 o = face.toFace(eye);
-        Vec3 d = face.toFaceDirection(direction);
+        // a corner's two sides are two faces: each part is tested in its own side's,
+        // and the ray parameter is the same in both (it scales the block-local ray)
+        int sides = PanelBlock.corner(state, shape) != null ? CornerGeometry.SIDES : 1;
+        Vec3[] origins = new Vec3[sides], directions = new Vec3[sides];
+        for (int side = 0; side < sides; side++) {
+            PanelFaceGeometry face = PanelFaceGeometry.of(state, shape, side);
+            origins[side] = face.toFace(eye);
+            directions[side] = face.toFaceDirection(direction);
+        }
 
         PanelElement best = null;
         float[] bestBox = null;
         int bestZone = 0;
         double bestT = Double.MAX_VALUE;
         for (PanelElement element : layout.elements()) {
-            if (!pickable.test(element))
+            if (!pickable.test(element) || element.side() >= sides)
                 continue;
+            Vec3 o = origins[element.side()], d = directions[element.side()];
             float[][] boxes = element.pickBoxes();
             for (int zone = 0; zone < boxes.length; zone++) {
                 float[] local = boxes[zone];
@@ -71,7 +79,7 @@ public final class ConsolePicker {
         }
         if (best == null)
             return Optional.empty();
-        Vec3 hit = o.add(d.scale(bestT));
+        Vec3 hit = origins[best.side()].add(directions[best.side()].scale(bestT));
         float localX = (float) Math.max(0, Math.min(best.width(), hit.x - best.x()));
         float localY = (float) Math.max(0, Math.min(best.depth(), hit.y - best.y()));
         return Optional.of(new Pick(best, localX, localY, bestZone, bestBox));

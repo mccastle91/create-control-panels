@@ -105,7 +105,7 @@ public final class ConsoleCables {
         PanelElement element = console == null || part == null ? null : CableChannels.of(console.getLayout()).get(part);
         if (element == null)
             return List.of();
-        PanelFaceGeometry face = PanelFaceGeometry.of(console.getBlockState(), console.shape());
+        PanelFaceGeometry face = PanelFaceGeometry.of(console.getBlockState(), console.shape(), element.side());
         Vec3 origin = Vec3.atLowerCornerOf(pos);
         double lift = Math.max(ConsolePicker.MIN_HEIGHT, element.height());
         Vec3[] corners = new Vec3[8];
