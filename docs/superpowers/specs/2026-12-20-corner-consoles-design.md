@@ -50,16 +50,17 @@ Half consoles take the front or back half of the block. Where two runs of halves
 
 **One block per kind, and the item remembers its size (author, "start with the item remembering its size; if that feels odd or cumbersome we can look at the alternative").**
 - A blank half corner takes its size from where it is aimed, as half consoles do: the half of the block clicked picks the corner that joins runs in that half.
-- A half corner picked up with a design keeps its size. It is placed as that size wherever it is clicked, so its parts always fit.
-- Its tooltip says Long or Short. Console items have no tooltip today, so this is a new line, shown only on a half corner that carries a design **(Claude)**.
-- To change a designed corner's size, clear its parts in the designer first.
+- A half corner picked up with parts or paint keeps its size. It is placed as that size wherever it is clicked, so its parts always fit.
+- Its tooltip says Long or Short (see the blank tooltip under Recipes).
+- To change a designed corner's size, clear its parts and paint in the designer first.
 
 The fallback, if the author finds this awkward in play, is separate Long and Short blocks. Keep the size logic in one place, so swapping to that later stays a registry and recipe change.
 
-### Placement (Claude)
+### Placement (Claude's picks, approved by the author)
 
-- An outer corner and an inner corner are each symmetric about their diagonal, so the four horizontal facings cover all four corner positions. FACING comes from the player's look, as for consoles.
-- The corner faces so its fronts are towards the player: the outer point for an outer corner, the inner point for an inside corner.
+- An outer corner and an inner corner are each symmetric about their diagonal, so the four horizontal facings cover all four corner positions.
+- **Facing:** the block corner nearest the player becomes the corner's front point: the outer point of an outer corner, the inner point of an inside corner, so the player places it standing where they would work it. FACING is therefore picked from the player's position relative to the block's centre, by quadrant, not from the straight-on look; how that maps onto the property is the builder's.
+- **Half corner size:** aim at the quarter of the block where a short corner of that kind would sit and it is short; anywhere else it is long (click where the body will be). A half corner item with parts or paint ignores the aim and keeps its size.
 
 ### Joining
 
@@ -72,8 +73,10 @@ The fallback, if the author finds this awkward in play, is separate Long and Sho
 
 ### Parts (author)
 
-- Parts go on either half of the face, never across the crease: the designer refuses a part whose footprint would cross it, and that includes big parts such as the Big Lamp and Big Latch.
+- Parts go on either half of the face, never across the crease: the designer refuses a part whose footprint would cross it, big parts such as the Big Lamp and Big Latch included. This holds on a flat corner too, so the rule never changes with the slope **(Claude)**.
 - Each part sits flat on its half, facing that half's run.
+- **No part may cut into the other half (author: "we shouldn't allow parts to clip through the other side").** On an inside corner the other half rises beside the valley, so a tall part near the crease could poke into it on a steep corner even with its footprint clear. The check is geometric, per part, at the corner's current slope: the part's box (its footprint, up to its height off the face) must stay on its own side of the other half's plane. No fixed zones or wider border: those waste room where nothing could clip (flat or gentle corners, outer corners) and would leave a short half corner almost empty **(Claude, preferred by the author over a wider border)**.
+- **Changing the slope or front height re-checks every part.** The crease's line on the canvas moves with the slope (design y runs along the slope) and the valley deepens, so a change that would leave any part crossing the crease or cutting into the other half is refused: the designer's angle and front sliders stop at the last value where every part fits, as the Min/Max slider's handles stop at each other, and the wrench's angle step skips presets that don't fit. Outer corners need the same crease check; their other half falls away, so the cut-in check never fails there.
 
 ### The designer (author: one side at a time)
 
@@ -96,7 +99,8 @@ The fallback, if the author finds this awkward in play, is separate Long and Sho
   - Outer and inner swap 1 : 1.
   - Copycat versions likewise.
 - **Mechanical saw:** the same cuts as `create:cutting` recipes. Create's saw also runs stonecutter recipes unless a server turns that off, so check in JEI that the saw doesn't list each cut twice. If it does, keep only the `create:cutting` ones.
-- **Only blank consoles go into these recipes, the existing half-console recipe included (Claude, from the author's question).** Today a console item carries its design (`PanelBlockEntity.writeToItem`), and crafting it into halves silently loses its parts. Every recipe above, crafting, stonecutter and saw, must refuse a console or corner item that carries a design. A custom ingredient shared by all three is one way to do it.
+- **Only blank consoles go into these recipes, the existing half-console recipe included (Claude's pick, approved by the author).** A placed-and-mined console's item always carries its data (`PanelBlock.getDrops` → `PanelBlockEntity.writeToItem`: layout, shape, casing, plate colour, name, a copycat's block). **Blank** means: no parts, no paint, the standard andesite casing, the standard plate, no copied block. Shape and name don't count (outputs start with the default shape; a name is dropped). Every recipe above (crafting, stonecutter, saw) refuses anything not blank, so nothing is ever lost; the player strips it first (andesite casing, gray dye, Take Block, clear in the designer). A custom ingredient shared by all three is one way to do it.
+- **The player can see whether a console is blank (author: "it isn't obvious that the panel isn't blank").** Every console, half console and corner item (copycats included) gets a tooltip: "Blank" when it is, otherwise what it carries (for example "4 parts, painted, brass casing, red plate") and a line saying only blank consoles can be crafted into halves or corners. An item that isn't blank also gets a small mark on its inventory icon, so it can be spotted in a crafting grid or JEI without hovering **(Claude; the mark's look is the builder's; item decorators exist on both Forge 47 and NeoForge 21.1)**. A half corner's Long/Short line goes in the same tooltip.
 - Recipes are per-version data files (`src/versioned/<mc>/resources/`): 1.20.1 uses plural folders and `"item"`, 1.21.1 singular folders and `"id"`.
 
 ### Blueprints (Claude)
