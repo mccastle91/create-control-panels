@@ -202,6 +202,10 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     public static ConsoleShape fitShape(BlockState state, ConsoleShape shape) {
         AttachFace face = state.hasProperty(FACE) ? state.getValue(FACE) : AttachFace.FLOOR;
         ConsoleShape fitted = shape.forFace(face);
+        // a half corner's sides are half a block deep (CornerGeometry spans each one itself),
+        // so its slope and front follow a half console's limits, not a whole block's
+        if (state.getBlock() instanceof PanelBlock corner && corner.cornerKind() != null && cornerSize(state) != CornerSize.FULL)
+            return fitted.withSpan(ConsoleShape.HALF_DEPTH, 0f);
         if (!(state.getBlock() instanceof PanelBlock block) || !block.halfPanel())
             return fitted.isPartial() ? fitted.withSpan(ConsoleShape.BLOCK_PX, 0f) : fitted;
         return fitted.withSpan(ConsoleShape.HALF_DEPTH, halfOffset(state));

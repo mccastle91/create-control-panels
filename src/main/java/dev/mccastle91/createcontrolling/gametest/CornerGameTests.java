@@ -297,6 +297,42 @@ public class CornerGameTests {
         helper.succeed();
     }
 
+    /*
+     * A half corner's sides are half a block deep, so it takes the slopes a
+     * half console takes: at 45° its front may stand up to 8 px, where a whole
+     * console's may not rise above its least thickness. Found in the dev
+     * client: the half corner followed the whole block's limits.
+     */
+    @GameTest(template = EMPTY)
+    public void aHalfCornerTakesTheSlopesOfAHalfConsole(GameTestHelper helper) {
+        floor(helper);
+        BlockPos west = CORNER.west(), north = CORNER.north();
+        for (PanelBlock block : new PanelBlock[] { CCContent.HALF_OUTER_CORNER_PANEL.get(), CCContent.HALF_INNER_CORNER_PANEL.get() })
+            for (AttachFace face : new AttachFace[] { AttachFace.FLOOR, AttachFace.CEILING })
+                for (boolean isShort : new boolean[] { false, true }) {
+                    put(helper, CORNER, placed(block.defaultBlockState(), face, Direction.NORTH).setValue(PanelBlock.SHORT, isShort), 45);
+                    PanelBlockEntity console = console(helper, CORNER);
+                    // as the designer sends it: at the console's own depth (PanelEditOps set_shape)
+                    console.setShape(ConsoleShape.of(45f, 8f, false, console.shape().depth(), console.shape().offset()));
+                    String what = block.cornerKind() + (isShort ? " short " : " long ") + face;
+                    check(Math.abs(console.shape().frontHeight() - 8f) < EPS, what + ": front at 45° is " + console.shape().frontHeight());
+                    check(Math.abs(console.shape().depth() - ConsoleShape.HALF_DEPTH) < EPS, what + ": not half deep, " + console.shape());
+                }
+        // and it joins half consoles at that slope (a long outer corner keeps the front half of its runs)
+        put(helper, CORNER, placed(CCContent.HALF_OUTER_CORNER_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH), 45);
+        put(helper, west, placed(CCContent.HALF_CONTROL_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH)
+                .setValue(PanelBlock.HALF, Half.BOTTOM), 45);
+        put(helper, north, placed(CCContent.HALF_CONTROL_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.WEST)
+                .setValue(PanelBlock.HALF, Half.BOTTOM), 45);
+        for (BlockPos pos : new BlockPos[] { CORNER, west, north }) {
+            PanelBlockEntity console = console(helper, pos);
+            console.setShape(ConsoleShape.of(45f, 8f, false, console.shape().depth(), console.shape().offset()));
+        }
+        refresh(helper, CORNER, west, north);
+        edges(helper, CORNER, "Long outer corner at 45°, front 8", true, false, true, false);
+        helper.succeed();
+    }
+
     @GameTest(template = EMPTY)
     public void aCornerWithAnotherSlopeDoesNotJoin(GameTestHelper helper) {
         floor(helper);
