@@ -267,6 +267,12 @@ public final class PanelEditOps {
             String value = textOption.accept(op.getString("Value"));
             return value != null && element.setTextOption(key, value);
         }
+        // a choice only takes one of its own
+        if (element != null && element.options().stream().anyMatch(o -> o.key().equals(key)
+                && o.kind() == dev.mccastle91.createcontrolling.api.PartOption.Kind.CHOICE
+                && (!op.contains("Value", net.minecraft.nbt.Tag.TAG_INT)
+                || op.getInt("Value") < o.min() || op.getInt("Value") > o.max())))
+            return false;
         if (element != null && op.contains("Value", net.minecraft.nbt.Tag.TAG_INT)) {
             dev.mccastle91.createcontrolling.api.PartSize size = element.footprintFor(key, op.getInt("Value"));
             if (size != null)

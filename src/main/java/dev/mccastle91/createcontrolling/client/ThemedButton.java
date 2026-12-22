@@ -21,11 +21,13 @@ public class ThemedButton extends Button {
     public static final int ICON_SIZE = 18;
     /** Room a text button keeps clear at its edges, both sides together. */
     public static final int TEXT_MARGIN = 4;
+    private static final int ARROW_ROOM = 10;
 
     @Nullable
     private final AllIcons icon;
     /** Shown green: the option this button stands for is switched on. */
     private boolean green;
+    private boolean dropdown;
     /** Whose textures the button wears; asked each frame, since a console's casing can change under an open screen. */
     private java.util.function.Supplier<CasingTheme> theme = () -> null;
 
@@ -55,6 +57,10 @@ public class ThemedButton extends Button {
         this.green = green;
     }
 
+    public void setDropdown(boolean dropdown) {
+        this.dropdown = dropdown;
+    }
+
     protected boolean isGreen() {
         return green;
     }
@@ -76,7 +82,13 @@ public class ThemedButton extends Button {
         }
         ConsoleGui.button(graphics, theme.get(), getX(), getY(), width, height, hovered, green, active);
         // a label longer than the button (in another language) is drawn smaller rather than spilling out
-        ConsoleGui.centeredFitted(graphics, Minecraft.getInstance().font, getMessage(), getX() + width / 2,
-                getY() + (height - 8) / 2, width - TEXT_MARGIN, (active ? StyleColor.BUTTON_TEXT : StyleColor.BUTTON_TEXT_DISABLED).argb());
+        int color = (active ? StyleColor.BUTTON_TEXT : StyleColor.BUTTON_TEXT_DISABLED).argb();
+        int room = dropdown ? width - ARROW_ROOM : width;
+        ConsoleGui.centeredFitted(graphics, Minecraft.getInstance().font, getMessage(), getX() + room / 2,
+                getY() + (height - 8) / 2, room - TEXT_MARGIN, color);
+        if (dropdown)
+            for (int row = 0; row < 3; row++)
+                graphics.fill(getX() + room + 1 + row, getY() + height / 2 - 1 + row,
+                        getX() + room + 6 - row, getY() + height / 2 + row, color);
     }
 }

@@ -37,9 +37,9 @@ public final class ConsoleApi {
     /**
      * 1: first release (mod 0.2.8). 2: cabinets, their doors and locks (mod 0.3.0).
      * 3: text, picture and sound options, resizing options, any sound, left clicks that step back,
-     * extra links, world and client ticks.
+     * extra links, world and client ticks. 4: choice options.
      */
-    public static final int VERSION = 3;
+    public static final int VERSION = 4;
 
     private ConsoleApi() {
     }
