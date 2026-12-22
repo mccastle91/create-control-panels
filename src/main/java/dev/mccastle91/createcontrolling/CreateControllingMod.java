@@ -105,21 +105,11 @@ public class CreateControllingMod {
      */
     //? if neoforge {
     private static void onRightClickBlock(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) {
-        if (dev.mccastle91.createcontrolling.panel.PanelBlock.addTwin(event.getLevel(), event.getEntity(), event.getHand(), event.getHitVec())) {
-            event.setCanceled(true);
-            event.setCancellationResult(net.minecraft.world.InteractionResult.sidedSuccess(event.getLevel().isClientSide));
-            return;
-        }
         if (dressesConsole(event.getEntity(), event.getLevel(), event.getItemStack(), event.getHitVec()))
             event.setUseBlock(net.neoforged.neoforge.common.util.TriState.TRUE);
     }
     //?} else {
     /*private static void onRightClickBlock(net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) {
-        if (dev.mccastle91.createcontrolling.panel.PanelBlock.addTwin(event.getLevel(), event.getEntity(), event.getHand(), event.getHitVec())) {
-            event.setCanceled(true);
-            event.setCancellationResult(net.minecraft.world.InteractionResult.sidedSuccess(event.getLevel().isClientSide));
-            return;
-        }
         if (dressesConsole(event.getEntity(), event.getLevel(), event.getItemStack(), event.getHitVec()))
             event.setUseBlock(net.minecraftforge.eventbus.api.Event.Result.ALLOW);
     }

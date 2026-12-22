@@ -73,8 +73,14 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
                        ConsoleMesh.Connections connections, @Nullable BlockState material,
                        @Nullable DyeColor plate, @Nullable RenderType layer, @Nullable ModelData context,
                        @Nullable CabinetKind cabinet, DoorStyle doors, boolean open, boolean windowed,
-                       boolean lock) {
+                       boolean lock, boolean second) {
     }
+
+    /**
+     * Added to the tint indices of a block's second console: the block has
+     * one colour handler, which has to know whose copied block a quad shows.
+     */
+    public static final int SECOND_TINT = 1 << 16;
 
     /**
      * What the copied block's model was told about its surroundings: Create's
@@ -121,12 +127,12 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
     @Override
     public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource rand,
                                     ModelData data, @Nullable RenderType renderType) {
-        List<BakedQuad> own = ownQuads(state, side, data, renderType);
+        List<BakedQuad> own = ownQuads(state, side, data, renderType, false);
         BlockState twinState = data.get(CreatePanelBlockEntity.TWIN_STATE_PROPERTY);
         ModelData twinData = data.get(CreatePanelBlockEntity.TWIN_DATA_PROPERTY);
         if (state == null || twinState == null || twinData == null)
             return own;
-        List<BakedQuad> twin = ownQuads(twinState, side, twinData, renderType);
+        List<BakedQuad> twin = ownQuads(twinState, side, twinData, renderType, true);
         if (twin.isEmpty())
             return own;
         List<BakedQuad> both = new java.util.ArrayList<>(own.size() + twin.size());
@@ -136,8 +142,8 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
     }
 
     private List<BakedQuad> ownQuads(@Nullable BlockState state, @Nullable Direction side, ModelData data,
-                                     @Nullable RenderType renderType) {
-        Key key = keyFor(state, data, renderType);
+                                     @Nullable RenderType renderType, boolean second) {
+        Key key = keyFor(state, data, renderType, second);
         ConsoleMesh.Mesh mesh;
         if (key.context() == null) {
             mesh = cache.computeIfAbsent(key, this::build);
@@ -187,8 +193,13 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
         ModelData wrapped;
         try {
             wrapped = modelOf(material).getModelData(new FilteredBlockAndTintGetter(level,
-                    target -> target.equals(pos) || block.joinedToward(state, self, level, pos, target)),
-                    pos, material, ModelData.EMPTY);
+                    target -> target.equals(pos) || block.joinedToward(state, self, level, pos, target)) {
+                // a block's second console asks its neighbours as itself, not as the first
+                @Override
+                public BlockState getBlockState(net.minecraft.core.BlockPos target) {
+                    return target.equals(pos) ? state : super.getBlockState(target);
+                }
+            }, pos, material, ModelData.EMPTY);
         } catch (RuntimeException e) {
             // another mod's model that can't cope with being asked about a block that isn't there
             return data;
@@ -242,11 +253,11 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
         return List.of(this);
     }
 
-    private Key keyFor(@Nullable BlockState state, ModelData data, @Nullable RenderType layer) {
+    private Key keyFor(@Nullable BlockState state, ModelData data, @Nullable RenderType layer, boolean second) {
         if (state == null) // item: a cabinet is shown shut
             return new Key(ConsoleOrientation.of(AttachFace.FLOOR, Direction.NORTH),
                     itemShape,
-                    defaultCasing, ConsoleMesh.Connections.NONE, null, null, null, null, cabinet, DoorStyle.DEFAULT, false, false, false);
+                    defaultCasing, ConsoleMesh.Connections.NONE, null, null, null, null, cabinet, DoorStyle.DEFAULT, false, false, false, false);
         ConsoleShape shape = cabinet != null ? cabinet.shape() : data.get(CreatePanelBlockEntity.SHAPE_PROPERTY);
         DoorStyle doors = data.get(CreatePanelBlockEntity.DOORS_PROPERTY);
         ConsoleCasing casing = data.get(CreatePanelBlockEntity.CASING_PROPERTY);
@@ -258,7 +269,7 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
                 cabinet, doors == null ? DoorStyle.DEFAULT : doors,
                 state.hasProperty(PanelBlock.OPEN) && state.getValue(PanelBlock.OPEN),
                 cabinet != null && Boolean.TRUE.equals(data.get(CreatePanelBlockEntity.WINDOW_PROPERTY)),
-                cabinet != null && Boolean.TRUE.equals(data.get(CreatePanelBlockEntity.LOCK_PROPERTY)));
+                cabinet != null && Boolean.TRUE.equals(data.get(CreatePanelBlockEntity.LOCK_PROPERTY)), second);
     }
 
     private ConsoleMesh.Mesh build(Key key) {
@@ -269,7 +280,8 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
         boolean glowing = false;
         if (material != null) {
             ModelData context = key.context() == null ? ModelData.EMPTY : key.context();
-            skin = side -> layers(material, side, key.layer(), context);
+            skin = side -> key.second() ? secondTint(layers(material, side, key.layer(), context))
+                    : layers(material, side, key.layer(), context);
             glowing = material.emissiveRendering(net.minecraft.world.level.EmptyBlockGetter.INSTANCE,
                     net.minecraft.core.BlockPos.ZERO);
         } else if (key.casing() == ConsoleCasing.COPYCAT) {
@@ -286,6 +298,14 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
         return ConsoleMesh.build(key.orientation(), key.shape(), key.connections(),
                 casingSprite(key.casing()), connectedTexture(key.casing()), plateSprite(key.plate()), skin, own,
                 glowing, doors);
+    }
+
+    private static List<ConsoleMesh.Layer> secondTint(List<ConsoleMesh.Layer> layers) {
+        List<ConsoleMesh.Layer> marked = new java.util.ArrayList<>(layers.size());
+        for (ConsoleMesh.Layer layer : layers)
+            marked.add(layer.tintIndex() < 0 ? layer
+                    : new ConsoleMesh.Layer(layer.sprite(), layer.tintIndex() + SECOND_TINT, layer.map()));
+        return marked;
     }
 
     private static BakedModel modelOf(BlockState material) {

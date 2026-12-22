@@ -62,8 +62,19 @@ public class CopycatConsoleBlock extends WrenchablePanelBlock {
                                     @Nullable BlockPos queryPos) {
         if (queryState == null || !(queryState.getBlock() instanceof PanelBlock))
             return state;
-        BlockState material = level.getBlockEntity(pos) instanceof PanelBlockEntity panel ? panel.material() : null;
+        if (!(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+            return state;
+        // of two consoles in the block, the one in line with the console that asks
+        BlockState material = panel.material();
+        for (PanelBlockEntity console : panel.consoles())
+            if (samePlacement(console.getBlockState(), queryState))
+                material = console.material();
         return material == null ? state : material;
+    }
+
+    private static boolean samePlacement(BlockState one, BlockState other) {
+        return one.getValue(FACE) == other.getValue(FACE) && one.getValue(FACING) == other.getValue(FACING)
+                && one.hasProperty(HALF) && other.hasProperty(HALF) && one.getValue(HALF) == other.getValue(HALF);
     }
 
     // A console copying a block that gives off light gives off the same light.

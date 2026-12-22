@@ -137,8 +137,12 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         return state.hasProperty(DOUBLE) && state.getValue(DOUBLE);
     }
 
-    public static BlockState twinState(BlockState state) {
-        if (state.getValue(FACE) == AttachFace.WALL)
+    /**
+     * The state of the second console in the block of {@code state}: in the
+     * other half, and on a floor or ceiling facing the same way or turned round.
+     */
+    public static BlockState twinState(BlockState state, boolean sameWay) {
+        if (sameWay || state.getValue(FACE) == AttachFace.WALL)
             return state.setValue(HALF, state.getValue(HALF) == Half.TOP ? Half.BOTTOM : Half.TOP);
         return state.setValue(FACING, state.getValue(FACING).getOpposite());
     }
@@ -192,11 +196,22 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      * where {@code FACING} points), {@link Half#BOTTOM} the front.
      */
     public static Half aimedHalf(BlockState state, Vec3 local) {
+        return pastMiddle(state, local) >= 0 ? Half.TOP : Half.BOTTOM;
+    }
+
+    /** How far a point within the block is into the {@link Half#TOP} half; negative in the other one. */
+    private static double pastMiddle(BlockState state, Vec3 local) {
         if (state.getValue(FACE) == AttachFace.WALL)
-            return local.y >= 0.5 ? Half.TOP : Half.BOTTOM;
+            return local.y - 0.5;
         Direction facing = state.getValue(FACING);
-        double along = (local.x - 0.5) * facing.getStepX() + (local.z - 0.5) * facing.getStepZ();
-        return along >= 0 ? Half.TOP : Half.BOTTOM;
+        return (local.x - 0.5) * facing.getStepX() + (local.z - 0.5) * facing.getStepZ();
+    }
+
+    /** How near the line between the halves counts as on it: a click's position is rounded on its way to the server. */
+    static final double BETWEEN = 1e-3;
+
+    static boolean betweenHalves(BlockState state, Vec3 local) {
+        return Math.abs(pastMiddle(state, local)) < BETWEEN;
     }
 
     /**
@@ -271,7 +286,7 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
             VoxelShape shape = ConsoleShapes.collision(state, fitShape(state, ConsoleShape.FLAT));
             if (!isDouble(state))
                 return shape;
-            BlockState twin = twinState(state);
+            BlockState twin = twinState(state, false); // either way it fills the other half
             return net.minecraft.world.phys.shapes.Shapes.or(shape, ConsoleShapes.collision(twin, fitShape(twin, ConsoleShape.FLAT)));
         }
         return cabinet == null ? FALLBACK_SHAPE : ConsoleShapes.collision(state, cabinet.shape());
@@ -705,6 +720,11 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
             return false;
         if (level.isClientSide)
             return true;
+        // it faces as one placed on its own would, the way the player looks, along the line the halves allow
+        Vec3 look = dev.mccastle91.createcontrolling.util.BlockSpace.direction(level, pos,
+                Vec3.directionFromRotation(0, player.getYRot()));
+        Direction facing = state.getValue(FACING);
+        panel.setTwinSameWay(look.x * facing.getStepX() + look.z * facing.getStepZ() > 0);
         level.setBlock(pos, block.withConnections(state.setValue(DOUBLE, true), level, pos), Block.UPDATE_ALL);
         PanelBlockEntity twin = panel.twin();
         if (twin == null)
@@ -741,6 +761,8 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         BlockState state = level.getBlockState(pos);
         if (taken == panel.twin()) {
             level.setBlock(pos, withConnections(state.setValue(DOUBLE, false), level, pos), Block.UPDATE_ALL);
+            // the block it copied may have been what lit the place
+            panel.updateMaterialLight();
         } else {
             PanelBlockEntity kept = panel.twin();
             CompoundTag data = kept.saveConsole(level.registryAccess());

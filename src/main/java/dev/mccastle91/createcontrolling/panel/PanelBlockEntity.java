@@ -103,6 +103,9 @@ public class PanelBlockEntity extends BlockEntity {
     private PanelBlockEntity twin;
     @org.jetbrains.annotations.Nullable
     private PanelBlockEntity owner;
+    /** Whether the second console on a floor or ceiling faces as this one does; otherwise it is turned round. */
+    private boolean twinSameWay;
+    public static final String TAG_SAME_WAY = "SameWay";
 
     /** Text Display Links last sent, by line number. Saved with the console, but not on its item. */
     private final Map<Integer, Component> displayLines = new HashMap<>();
@@ -153,6 +156,11 @@ public class PanelBlockEntity extends BlockEntity {
         return twin;
     }
 
+    /** Set before the block is made double: which way its second console will face. */
+    void setTwinSameWay(boolean sameWay) {
+        twinSameWay = sameWay;
+    }
+
     public boolean isTwin() {
         return owner != null;
     }
@@ -167,7 +175,36 @@ public class PanelBlockEntity extends BlockEntity {
         if (second == null)
             return this;
         BlockState state = getBlockState();
+        // on the line between the halves stands the back wall of the taller console: the point is
+        // on whichever body reaches it
+        if (PanelBlock.betweenHalves(state, local)) {
+            boolean here = reaches(local), there = second.reaches(local);
+            if (here != there)
+                return here ? this : second;
+        }
         return PanelBlock.aimedHalf(state, local) == state.getValue(PanelBlock.HALF) ? this : second;
+    }
+
+    /** Whether a point (within the block) is in or on this console's own body. */
+    private boolean reaches(net.minecraft.world.phys.Vec3 local) {
+        for (net.minecraft.world.phys.AABB box : ConsoleShapes.collision(getBlockState(), shape).toAabbs())
+            if (box.inflate(PanelBlock.BETWEEN).contains(local))
+                return true;
+        return false;
+    }
+
+    /**
+     * Gives the parts here that share an id with one of the block's other
+     * console an id of their own (one design can be used for both): clicks
+     * and edits find a part, and its console, by its id.
+     */
+    private void keepPartsApart() {
+        PanelBlockEntity other = owner != null ? owner : twin();
+        if (other == null || level == null || level.isClientSide)
+            return;
+        for (PanelElement element : layout.elements())
+            if (other.layout.elementById(element.id()).isPresent())
+                element.renewId();
     }
 
     public PanelBlockEntity holding(UUID elementId) {
@@ -187,7 +224,7 @@ public class PanelBlockEntity extends BlockEntity {
 
     @org.jetbrains.annotations.Nullable
     private PanelBlockEntity makeTwin() {
-        BlockState state = PanelBlock.withJoins(PanelBlock.twinState(getBlockState()), 0);
+        BlockState state = PanelBlock.withJoins(PanelBlock.twinState(getBlockState(), twinSameWay), 0);
         if (!(getType().create(worldPosition, state) instanceof PanelBlockEntity made))
             return null;
         made.owner = this;
@@ -255,6 +292,7 @@ public class PanelBlockEntity extends BlockEntity {
     public void setLayout(PanelLayout layout) {
         this.layout = layout;
         layout.setFaceDepth(shape.depth());
+        keepPartsApart();
         markLayoutChanged();
     }
 
@@ -626,15 +664,19 @@ public class PanelBlockEntity extends BlockEntity {
     @Override
     @SuppressWarnings("deprecation")
     public void setBlockState(BlockState state) {
+        boolean wasDouble = PanelBlock.isDouble(getBlockState());
         super.setBlockState(state);
         invalidateShapes();
+        // the body is drawn from this console's model data, which holds the second one: it came or went
+        if (owner == null && level != null && level.isClientSide && wasDouble != PanelBlock.isDouble(state))
+            requestModelDataUpdate();
         if (owner != null || twin == null)
             return;
         if (!PanelBlock.isDouble(state)) {
             twin.setRemoved();
             twin = null;
         } else {
-            twin.setBlockState(PanelBlock.withJoins(PanelBlock.twinState(state), PanelBlock.joinMask(twin.getBlockState())));
+            twin.setBlockState(PanelBlock.withJoins(PanelBlock.twinState(state, twinSameWay), PanelBlock.joinMask(twin.getBlockState())));
         }
     }
 
@@ -690,6 +732,9 @@ public class PanelBlockEntity extends BlockEntity {
         if (level == null || level.isClientSide || CCLink.PLATFORM == null)
             return;
         portsInitialized = true;
+        // runs after every load; the first console's ids are left alone, cables may be on them
+        if (owner != null)
+            keepPartsApart();
         // Signals a computer is sending follow their component's frequency,
         // and end with a component that was removed or unlinked
         drivenStrengths.keySet().removeIf(id -> layout.elementById(id)
@@ -751,6 +796,8 @@ public class PanelBlockEntity extends BlockEntity {
     public void linkPositionChanged() {
         linkPorts.values().forEach(LinkPort::positionChanged);
         inputPorts.forEach(LinkPort::positionChanged);
+        if (twin != null)
+            twin.linkPositionChanged();
     }
 
     private void onStrengthReceived(PanelElement element, int strength) {
@@ -1209,6 +1256,8 @@ public class PanelBlockEntity extends BlockEntity {
         if (second != null) {
             CompoundTag saved = new CompoundTag();
             second.writeData(saved, registries);
+            if (twinSameWay)
+                saved.putBoolean(TAG_SAME_WAY, true);
             saved.putInt(TAG_JOINS, PanelBlock.joinMask(second.getBlockState()));
             tag.put(TAG_TWIN, saved);
         }
@@ -1310,6 +1359,7 @@ public class PanelBlockEntity extends BlockEntity {
                     McCompat.componentFromJson(entry.getString(TAG_DISPLAY_TEXT), registries));
         }
         if (owner == null && tag.contains(TAG_TWIN, Tag.TAG_COMPOUND)) {
+            twinSameWay = tag.getCompound(TAG_TWIN).getBoolean(TAG_SAME_WAY);
             PanelBlockEntity second = twin();
             if (second != null)
                 second.readTwin(tag.getCompound(TAG_TWIN), registries);
@@ -1318,7 +1368,7 @@ public class PanelBlockEntity extends BlockEntity {
 
     private void readTwin(CompoundTag tag, HolderLookup.Provider registries) {
         BlockState before = getBlockState();
-        setBlockState(PanelBlock.withJoins(PanelBlock.twinState(owner.getBlockState()), tag.getInt(TAG_JOINS)));
+        setBlockState(PanelBlock.withJoins(PanelBlock.twinState(owner.getBlockState(), owner.twinSameWay), tag.getInt(TAG_JOINS)));
         readData(tag, registries);
         if (level != null && level.isClientSide && getBlockState() != before) {
             owner.requestModelDataUpdate();

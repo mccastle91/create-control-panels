@@ -120,6 +120,11 @@ public abstract class PanelElement {
         return id;
     }
 
+    /** Gives this part an id of its own: two consoles in one block can come from the same design. */
+    public void renewId() {
+        id = UUID.randomUUID();
+    }
+
     public float x() {
         return x;
     }

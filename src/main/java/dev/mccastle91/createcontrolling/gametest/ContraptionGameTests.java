@@ -458,6 +458,56 @@ public class ContraptionGameTests {
                 .thenSucceed();
     }
 
+    /** Two half consoles of one design in one block, riding: each switch works on its own, and both come back. */
+    @GameTest(template = EMPTY, timeoutTicks = 400)
+    public void twoHalfConsolesRideInOneBlock(GameTestHelper helper) {
+        SwitchElement toggle = PanelElements.TOGGLE_SWITCH.create();
+        toggle.setPos(2, 2);
+        toggle.setFrequency(freq(Items.NAUTILUS_SHELL, Items.FLINT));
+        PanelBlockEntity placed = build(helper, CCContent.HALF_CONTROL_PANEL.getDefaultState()
+                .setValue(dev.mccastle91.createcontrolling.panel.PanelBlock.HALF,
+                        net.minecraft.world.level.block.state.properties.Half.TOP), toggle);
+        ItemStack copy = new ItemStack(CCContent.HALF_CONTROL_PANEL.get());
+        placed.writeToItem(copy);
+        Player builder = playerBeside(helper);
+        builder.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, copy);
+        BlockPos support = helper.absolutePos(CABIN);
+        if (!dev.mccastle91.createcontrolling.panel.PanelBlock.addTwin(helper.getLevel(), builder,
+                net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(
+                        Vec3.atLowerCornerOf(support).add(0.5, 0.25, 1), Direction.SOUTH, support, false)))
+            throw new GameTestAssertException("The free half took no console");
+        java.util.UUID second = placed.twin().getLayout().elements().get(0).id();
+        BlockPos local = CONSOLE.subtract(CABIN);
+
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    if (pulley(helper).getSpeed() == 0)
+                        throw new GameTestAssertException("The motor has not reached the elevator pulley yet");
+                })
+                .thenExecute(() -> pulley(helper).clicked())
+                .thenWaitUntil(() -> {
+                    if (MovingConsole.at(elevator(helper), local) == null)
+                        throw new GameTestAssertException("No running console on the elevator");
+                })
+                .thenExecuteAfter(2, () -> {
+                    AbstractContraptionEntity entity = elevator(helper);
+                    MovingConsole.click(playerBeside(helper), entity.getId(), local, second, 0, 1f, 1f, false);
+                    assertSwitches(MovingConsole.at(entity, local).console(), toggle.id(), second, "riding");
+                })
+                .thenExecuteAfter(2, () -> pulley(helper).clicked())
+                .thenWaitUntil(() -> assertSwitches(console(helper), toggle.id(), second, "back in the world"))
+                .thenSucceed();
+    }
+
+    private static void assertSwitches(PanelBlockEntity console, java.util.UUID off, java.util.UUID on, String where) {
+        if (console.twin() == null)
+            throw new GameTestAssertException("The second console is missing, " + where);
+        if (!(console.getLayout().elementById(off).orElse(null) instanceof SwitchElement first) || first.isOn())
+            throw new GameTestAssertException("The first console's switch should be there and off, " + where);
+        if (!(console.twin().getLayout().elementById(on).orElse(null) instanceof SwitchElement second) || !second.isOn())
+            throw new GameTestAssertException("The second console's switch should be there and on, " + where);
+    }
+
     private static PanelBlockEntity build(GameTestHelper helper, PanelElement... parts) {
         return build(helper, CCContent.CONTROL_PANEL.getDefaultState(), parts);
     }

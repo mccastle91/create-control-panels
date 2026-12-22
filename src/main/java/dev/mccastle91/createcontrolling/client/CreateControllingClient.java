@@ -173,10 +173,14 @@ public final class CreateControllingClient {
 
     private static void registerBlockColors(RegisterColorHandlersEvent.Block event) {
         event.register((state, level, pos, tintIndex) -> {
-            if (level != null && pos != null && level.getBlockEntity(pos) instanceof PanelBlockEntity panel
-                    && panel.material() != null)
-                return Minecraft.getInstance().getBlockColors().getColor(panel.material(), level, pos, tintIndex);
-            return -1;
+            if (level == null || pos == null || !(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+                return -1;
+            boolean second = tintIndex >= ConsoleBakedModel.SECOND_TINT;
+            PanelBlockEntity console = second ? panel.twin() : panel;
+            if (console == null || console.material() == null)
+                return -1;
+            return Minecraft.getInstance().getBlockColors().getColor(console.material(), level, pos,
+                    second ? tintIndex - ConsoleBakedModel.SECOND_TINT : tintIndex);
         }, CCContent.COPYCAT_CONTROL_PANEL.get(), CCContent.COPYCAT_SURFACE_CABINET.get(),
                 CCContent.COPYCAT_EMBEDDED_CABINET.get(), CCContent.COPYCAT_HALF_CONTROL_PANEL.get());
     }
