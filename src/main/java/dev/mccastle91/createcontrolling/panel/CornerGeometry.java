@@ -13,7 +13,10 @@ import java.util.List;
  * two planes cross. Side 0's plane runs along x (it continues a run beside the
  * block's west or east edge), side 1's along z (a run beside its north or south
  * edge). An outer corner's surface is the lower of the two planes (a hip), an
- * inner corner's the higher (a valley); the crease is the plan line x = z.
+ * inner corner's the higher (a valley); the crease is the plan line where the
+ * two planes meet: x = z when both sides' strips start alike (a whole, long
+ * or short corner), moved by the difference when they don't (an offset half
+ * corner, {@link CornerSize#OFFSET}: z - x = side 0's start - side 1's).
  *
  * <b>Ceilings.</b> A ceiling's shape is reversed in model space (it rises
  * towards z = 1), so side 0's plane is f + z·s and side 1's f + x·s. Keeping
@@ -49,8 +52,10 @@ public final class CornerGeometry {
     private final float[] stripStart = new float[SIDES];
     private final float stripDepth;
     private final int[] edges = new int[SIDES];
-    /** +1/-1: the side owns the points with sign * (z - x) >= 0 (side 0) or sign * (x - z) >= 0 (side 1). */
+    /** +1/-1: the side owns the points with sign * (z - x - shift) >= 0 (side 0) or the opposite (side 1). */
     private final int sign;
+    /** Where the crease crosses: side 0's strip start less side 1's, px (0 unless an offset corner). */
+    private final float shift;
     private final float[][][] polygons = new float[SIDES][][];
     private final float[][] creases = new float[SIDES][];
 
@@ -60,21 +65,31 @@ public final class CornerGeometry {
         this.turned = turned;
         boolean outer = kind == CornerKind.OUTER;
         this.stripDepth = size == CornerSize.FULL ? B : ConsoleShape.HALF_DEPTH;
-        // untouched plan: which half-block the strip takes (px from the side's own far edge)
-        float start;
+        // untouched plan: which half-block each side's strip takes (px from the side's own far edge)
+        float longStart = outer ? ConsoleShape.HALF_DEPTH : 0f, shortStart = outer ? 0f : ConsoleShape.HALF_DEPTH;
+        float[] starts;
         switch (size) {
             case FULL:
-                start = 0f;
+                starts = new float[] { 0f, 0f };
                 break;
             case LONG:
-                start = outer ? ConsoleShape.HALF_DEPTH : 0f;
+                starts = new float[] { longStart, longStart };
+                break;
+            case SHORT:
+                starts = new float[] { shortStart, shortStart };
+                break;
+            case OFFSET:
+                starts = new float[] { longStart, shortStart };
                 break;
             default:
-                start = outer ? 0f : ConsoleShape.HALF_DEPTH;
+                starts = new float[] { shortStart, longStart };
                 break;
         }
         if (turned)
-            start = B - start - stripDepth;
+            for (int side = 0; side < SIDES; side++)
+                starts[side] = B - starts[side] - stripDepth;
+        // each side's plane rises from its own strip's near edge, so they meet where z - start0 = x - start1
+        this.shift = starts[0] - starts[1];
         int k = outer ? 1 : -1;
         this.sign = turned ? -k : k;
         int first = outer ? W : E;
@@ -82,8 +97,8 @@ public final class CornerGeometry {
         edges[0] = turned ? first ^ 1 : first;
         edges[1] = turned ? second ^ 1 : second;
         for (int side = 0; side < SIDES; side++) {
-            stripStart[side] = start;
-            sideShapes[side] = shape.withSpan(stripDepth, start);
+            stripStart[side] = starts[side];
+            sideShapes[side] = shape.withSpan(stripDepth, starts[side]);
             PanelFaceGeometry local = PanelFaceGeometry.model(sideShapes[side]);
             faces[side] = new PanelFaceGeometry(sideToModel(side, local.origin()), sideDirToModel(side, local.u()),
                     sideDirToModel(side, local.v()), sideDirToModel(side, local.normal()));
@@ -134,12 +149,17 @@ public final class CornerGeometry {
         Vec3 front = orientation.apply(new Vec3(f[0] / B, 0, f[1] / B));
         Vec3 centre = orientation.apply(new Vec3(0.5, 0, 0.5));
         double forwardX = centre.x - front.x, forwardZ = centre.z - front.z;
+        // side 0's run comes in along its joined edge: the middle of that edge is on side 0's hand
+        // (a polygon's middle would not do: an offset corner's side 0 may be a sliver on the other hand)
         double sx = 0, sz = 0;
-        for (float[] p : polygons[0]) {
-            sx += p[0];
-            sz += p[1];
-        }
-        Vec3 middle = orientation.apply(new Vec3(sx / polygons[0].length / B, 0, sz / polygons[0].length / B));
+        int n = 0;
+        for (float[] p : polygons[0])
+            if (onEdge(edges[0], p[0], p[1])) {
+                sx += p[0];
+                sz += p[1];
+                n++;
+            }
+        Vec3 middle = orientation.apply(new Vec3(sx / n / B, 0, sz / n / B));
         // the player's left, seen from above (x east, z south): up × forward = (forwardZ, 0, -forwardX)
         double left = (middle.x - front.x) * forwardZ - (middle.z - front.z) * forwardX;
         return left > 0 ? 0 : 1;
@@ -261,7 +281,20 @@ public final class CornerGeometry {
 
     /** The signed distance-like value that is >= 0 on this side of the crease. */
     private double creaseValue(int side, double x, double z) {
-        return side == 0 ? sign * (z - x) : sign * (x - z);
+        return side == 0 ? sign * (z - x - shift) : sign * (x - z + shift);
+    }
+
+    private static boolean onEdge(int edge, double x, double z) {
+        switch (edge) {
+            case N:
+                return Math.abs(z) < PLAN_EPS;
+            case S:
+                return Math.abs(z - B) < PLAN_EPS;
+            case W:
+                return Math.abs(x) < PLAN_EPS;
+            default:
+                return Math.abs(x - B) < PLAN_EPS;
+        }
     }
 
     private boolean inRegion(int side, double x, double z) {
@@ -320,8 +353,8 @@ public final class CornerGeometry {
         double ux = (px.x - p0.x) * B, uz = (px.z - p0.z) * B;
         double vx = (py.x - p0.x) * B, vz = (py.z - p0.z) * B;
         double ox = p0.x * B, oz = p0.z * B;
-        // creaseValue as ax*x + az*z
-        double ax = side == 0 ? -sign : sign, az = side == 0 ? sign : -sign;
-        return new float[] { (float) (ax * ux + az * uz), (float) (ax * vx + az * vz), (float) (ax * ox + az * oz) };
+        // creaseValue as ax*x + az*z + a0
+        double ax = side == 0 ? -sign : sign, az = side == 0 ? sign : -sign, a0 = side == 0 ? -sign * shift : sign * shift;
+        return new float[] { (float) (ax * ux + az * uz), (float) (ax * vx + az * vz), (float) (ax * ox + az * oz + a0) };
     }
 }

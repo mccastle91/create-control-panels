@@ -126,6 +126,57 @@ public class CornerGameTests {
         helper.succeed();
     }
 
+    /*
+     * The quarter clicked picks a half corner's size: its short square gives a
+     * short corner, the quarter diagonally across a long one, and each of the
+     * other two the offset corner that runs through it. Model points (px) of a
+     * floor corner, worked out by hand from the plans (see CornerGeometryTest):
+     * an outer corner's offset runs down the west half, its mirror the north
+     * half; an inner corner's the east half and its mirror the south half.
+     */
+    @GameTest(template = EMPTY)
+    public void aHalfCornerTakesTheOffsetAimedAt(GameTestHelper helper) {
+        floor(helper);
+        var player = player(helper);
+        BlockPos abs = helper.absolutePos(new BlockPos(2, 1, 2));
+        player.setPos(abs.getX() + 3.0, abs.getY(), abs.getZ() + 3.0);
+        for (CornerKind kind : CornerKind.values()) {
+            PanelBlock block = kind == CornerKind.OUTER ? CCContent.HALF_OUTER_CORNER_PANEL.get() : CCContent.HALF_INNER_CORNER_PANEL.get();
+            double[][] points = kind == CornerKind.OUTER
+                    ? new double[][] { { 4, 12 }, { 12, 4 }, { 4, 4 }, { 12, 12 } }
+                    : new double[][] { { 12, 4 }, { 4, 12 }, { 12, 12 }, { 4, 4 } };
+            CornerSize[] wanted = { CornerSize.OFFSET, CornerSize.OFFSET_MIRRORED, CornerSize.SHORT, CornerSize.LONG };
+            for (boolean ceiling : new boolean[] { false, true })
+                for (int i = 0; i < points.length; i++) {
+                    Vec3 centre = new Vec3(abs.getX() + 0.5, abs.getY() + (ceiling ? 1 : 0), abs.getZ() + 0.5);
+                    BlockState probe = place(helper, player, block, abs, ceiling ? Direction.DOWN : Direction.UP, centre);
+                    check(probe != null, "No placement for " + kind);
+                    // on a ceiling the plan is the floor's turned 180 degrees
+                    double mx = ceiling ? 16 - points[i][0] : points[i][0], mz = ceiling ? 16 - points[i][1] : points[i][1];
+                    Vec3 local = ConsoleOrientation.of(probe).apply(new Vec3(mx / 16.0, 0, mz / 16.0));
+                    Vec3 at = new Vec3(abs.getX() + local.x, abs.getY() + (ceiling ? 1 : 0), abs.getZ() + local.z);
+                    BlockState state = place(helper, player, block, abs, ceiling ? Direction.DOWN : Direction.UP, at);
+                    check(state != null && PanelBlock.cornerSize(state) == wanted[i],
+                            kind + (ceiling ? " ceiling" : " floor") + " click at model " + points[i][0] + "," + points[i][1]
+                                    + " wanted " + wanted[i] + ": " + state);
+                }
+        }
+        helper.succeed();
+    }
+
+    /** A mirror trades a corner's two sides, so an offset corner becomes its mirror image. */
+    @GameTest(template = EMPTY)
+    public void aMirroredOffsetCornerBecomesItsMirrorImage(GameTestHelper helper) {
+        for (PanelBlock block : new PanelBlock[] { CCContent.HALF_OUTER_CORNER_PANEL.get(), CCContent.HALF_INNER_CORNER_PANEL.get() })
+            for (CornerSize size : new CornerSize[] { CornerSize.OFFSET, CornerSize.OFFSET_MIRRORED, CornerSize.LONG, CornerSize.SHORT }) {
+                BlockState state = placed(block.defaultBlockState(), AttachFace.FLOOR, Direction.NORTH).setValue(PanelBlock.SIZE, size);
+                CornerSize after = PanelBlock.cornerSize(state.mirror(net.minecraft.world.level.block.Mirror.LEFT_RIGHT));
+                CornerSize want = size == CornerSize.OFFSET ? CornerSize.OFFSET_MIRRORED : size == CornerSize.OFFSET_MIRRORED ? CornerSize.OFFSET : size;
+                check(after == want, block + " " + size + " mirrored to " + after);
+            }
+        helper.succeed();
+    }
+
     /** Where the corner's front point is in the block, block-local (x and z each 0 or 1). */
     private static Vec3 frontOf(BlockState state) {
         PanelBlock block = (PanelBlock) state.getBlock();
@@ -279,7 +330,7 @@ public class CornerGameTests {
                 // a long outer corner keeps the front half of its runs (BOTTOM on a floor), a short one the back half
                 boolean joined = isShort == (half == Half.TOP);
                 put(helper, CORNER, placed(CCContent.HALF_OUTER_CORNER_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH)
-                        .setValue(PanelBlock.SHORT, isShort), 15);
+                        .setValue(PanelBlock.SIZE, isShort ? CornerSize.SHORT : CornerSize.LONG), 15);
                 put(helper, west, placed(CCContent.HALF_CONTROL_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH)
                         .setValue(PanelBlock.HALF, half), 15);
                 put(helper, north, placed(CCContent.HALF_CONTROL_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.WEST)
@@ -310,7 +361,7 @@ public class CornerGameTests {
         for (PanelBlock block : new PanelBlock[] { CCContent.HALF_OUTER_CORNER_PANEL.get(), CCContent.HALF_INNER_CORNER_PANEL.get() })
             for (AttachFace face : new AttachFace[] { AttachFace.FLOOR, AttachFace.CEILING })
                 for (boolean isShort : new boolean[] { false, true }) {
-                    put(helper, CORNER, placed(block.defaultBlockState(), face, Direction.NORTH).setValue(PanelBlock.SHORT, isShort), 45);
+                    put(helper, CORNER, placed(block.defaultBlockState(), face, Direction.NORTH).setValue(PanelBlock.SIZE, isShort ? CornerSize.SHORT : CornerSize.LONG), 45);
                     PanelBlockEntity console = console(helper, CORNER);
                     // as the designer sends it: at the console's own depth (PanelEditOps set_shape)
                     console.setShape(ConsoleShape.of(45f, 8f, false, console.shape().depth(), console.shape().offset()));
@@ -603,7 +654,7 @@ public class CornerGameTests {
         BlockPos abs = helper.absolutePos(CORNER);
         player.setPos(abs.getX() + 3.0, abs.getY(), abs.getZ() + 3.0);
         PanelBlock block = CCContent.HALF_OUTER_CORNER_PANEL.get();
-        put(helper, CORNER, placed(block.defaultBlockState(), AttachFace.FLOOR, Direction.NORTH).setValue(PanelBlock.SHORT, true), 15);
+        put(helper, CORNER, placed(block.defaultBlockState(), AttachFace.FLOOR, Direction.NORTH).setValue(PanelBlock.SIZE, CornerSize.SHORT), 15);
         PanelBlockEntity console = console(helper, CORNER);
         check(PanelBlock.cornerSize(console.getBlockState()) == CornerSize.SHORT, "The corner was not set short");
         lampOnEitherSide(console);
@@ -865,7 +916,7 @@ public class CornerGameTests {
         lampOnEitherSide(console(helper, source));
         ItemStack halfBlueprint = new ItemStack(CCContent.PANEL_BLUEPRINT.get());
         dev.mccastle91.createcontrolling.item.PanelBlueprintItem.useOnPanel(halfBlueprint, helper.getLevel(), helper.absolutePos(source), null);
-        put(helper, target, half.setValue(PanelBlock.SHORT, true), 15);
+        put(helper, target, half.setValue(PanelBlock.SIZE, CornerSize.SHORT), 15);
         check(!paste(helper, halfBlueprint, target), "A long half corner's blueprint was pasted on a short one");
         put(helper, target, half, 15);
         check(paste(helper, halfBlueprint, target), "A long half corner's blueprint was refused on a long one");

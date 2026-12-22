@@ -70,8 +70,7 @@ public class ConsoleBlockItem extends BlockItem {
         lines.add(Component.translatable("tooltip.create_controlling.blank_only").withStyle(ChatFormatting.GRAY));
         CornerSize size = contents.rememberedSize();
         if (size != null)
-            lines.add(Component.translatable(size == CornerSize.SHORT
-                    ? "tooltip.create_controlling.size.short" : "tooltip.create_controlling.size.long")
+            lines.add(Component.translatable("tooltip.create_controlling.size." + size.getSerializedName())
                     .withStyle(ChatFormatting.GRAY));
         // a designed corner goes back only on the face it was designed on (see PanelBlock.cornerPlacement)
         Boolean ceiling = contents.rememberedCeiling();

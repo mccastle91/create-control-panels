@@ -47,6 +47,8 @@
   "tooltip.create_controlling.blank_only": "Seules les consoles vierges peuvent être transformées en demi-consoles ou en coins",
   "tooltip.create_controlling.size.long": "Longue",
   "tooltip.create_controlling.size.short": "Courte",
+  "tooltip.create_controlling.size.offset": "Décalée",
+  "tooltip.create_controlling.size.offset_mirrored": "Décalée, inversée",
   "tooltip.create_controlling.for_floor": "Conçue pour un sol : elle ne se repose que sur un sol",
   "tooltip.create_controlling.for_ceiling": "Conçue pour un plafond : elle ne se repose que sur un plafond",
   "subtitles.create_controlling.part.button": "Bouton de console actionné",

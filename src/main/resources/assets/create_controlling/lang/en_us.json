@@ -75,6 +75,8 @@
   "tooltip.create_controlling.blank_only": "Only blank consoles can be crafted into halves or corners",
   "tooltip.create_controlling.size.long": "Long",
   "tooltip.create_controlling.size.short": "Short",
+  "tooltip.create_controlling.size.offset": "Offset",
+  "tooltip.create_controlling.size.offset_mirrored": "Offset, mirrored",
   "tooltip.create_controlling.for_floor": "Designed for a floor: it goes back only on a floor",
   "tooltip.create_controlling.for_ceiling": "Designed for a ceiling: it goes back only on a ceiling",
   "subtitles.create_controlling.part.button": "Console button clicks",

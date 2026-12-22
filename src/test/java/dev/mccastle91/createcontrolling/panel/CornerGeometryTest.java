@@ -187,7 +187,8 @@ class CornerGeometryTest {
     void polygonsAreCounterClockwiseFromAbove() {
         for (CornerKind kind : CornerKind.values())
             for (CornerSize size : CornerSize.values())
-                for (boolean turned : new boolean[] { false, true })
+                for (boolean turned : new boolean[] { false, true }) {
+                    double total = 0;
                     for (int side = 0; side < 2; side++) {
                         float[][] p = CornerGeometry.of(kind, size, ConsoleShape.of(15f, 2f, turned), turned).planPolygon(side);
                         double area = 0;
@@ -196,7 +197,64 @@ class CornerGeometryTest {
                             area += a[0] * -b[1] - b[0] * -a[1]; // x right, north (-z) up
                         }
                         assertTrue(area > 0, kind + " " + size + " " + side);
-                        assertEquals(size == CornerSize.FULL ? 128 : size == CornerSize.SHORT ? 32 : 96, area / 2, 1e-3);
+                        total += area / 2;
+                    }
+                    // the whole block, three quarters (an L), a quarter, or half (an offset corner)
+                    double wanted = size == CornerSize.FULL ? 256 : size == CornerSize.LONG ? 192 : size == CornerSize.SHORT ? 64 : 128;
+                    assertEquals(wanted, total, 1e-3, kind + " " + size + (turned ? " turned" : ""));
+                }
+    }
+
+    /*
+     * An offset half corner joins one run on its front half and the other on
+     * its back half: one arm runs the length of the block, half a block wide,
+     * and the other turns off in the quarter at one end. Worked out by hand
+     * for a floor corner facing north (front point (16, 16)): an outer corner
+     * joins runs west and north of it, an inner one runs east and south.
+     */
+    @Test
+    void offsetCornersHaveTheirFootprint() {
+        // {size, kind}: points inside, then points outside
+        assertFootprint(CornerKind.OUTER, CornerSize.OFFSET, new float[][] { { 4, 12 }, { 4, 4 } }, new float[][] { { 12, 12 }, { 12, 4 } });
+        assertFootprint(CornerKind.OUTER, CornerSize.OFFSET_MIRRORED, new float[][] { { 12, 4 }, { 4, 4 } }, new float[][] { { 12, 12 }, { 4, 12 } });
+        assertFootprint(CornerKind.INNER, CornerSize.OFFSET, new float[][] { { 12, 4 }, { 12, 12 } }, new float[][] { { 4, 4 }, { 4, 12 } });
+        assertFootprint(CornerKind.INNER, CornerSize.OFFSET_MIRRORED, new float[][] { { 4, 12 }, { 12, 12 } }, new float[][] { { 4, 4 }, { 12, 4 } });
+    }
+
+    private static void assertFootprint(CornerKind kind, CornerSize size, float[][] in, float[][] out) {
+        for (float angle : ANGLES) {
+            CornerGeometry floor = corner(kind, size, angle, 2f);
+            CornerGeometry ceiling = CornerGeometry.of(kind, size, shape(AttachFace.CEILING, angle, 2f), true);
+            for (float[] p : in) {
+                assertFalse(Float.isNaN(floor.surfaceHeight(p[0], p[1])), kind + " " + size + " " + angle + " has " + p[0] + "," + p[1]);
+                // a ceiling's plan is the floor's turned 180 degrees
+                assertFalse(Float.isNaN(ceiling.surfaceHeight(16 - p[0], 16 - p[1])), kind + " " + size + " ceiling " + angle);
+            }
+            for (float[] p : out) {
+                assertTrue(Float.isNaN(floor.surfaceHeight(p[0], p[1])), kind + " " + size + " " + angle + " lacks " + p[0] + "," + p[1]);
+                assertTrue(Float.isNaN(ceiling.surfaceHeight(16 - p[0], 16 - p[1])), kind + " " + size + " ceiling " + angle);
+            }
+        }
+    }
+
+    /** The two sides meet without a step: wherever their plans touch, both planes stand at the same height. */
+    @Test
+    void theSidesMeetAtTheCrease() {
+        for (CornerKind kind : CornerKind.values())
+            for (CornerSize size : CornerSize.values())
+                for (AttachFace face : new AttachFace[] { AttachFace.FLOOR, AttachFace.CEILING })
+                    for (float angle : ANGLES) {
+                        CornerGeometry corner = CornerGeometry.of(kind, size, shape(face, angle, 2f), face == AttachFace.CEILING);
+                        int shared = 0;
+                        for (float[] a : corner.planPolygon(0))
+                            for (float[] b : corner.planPolygon(1))
+                                if (Math.abs(a[0] - b[0]) < 1e-3 && Math.abs(a[1] - b[1]) < 1e-3) {
+                                    shared++;
+                                    assertEquals(corner.sideHeight(0, a[0], a[1]), corner.sideHeight(1, a[0], a[1]), 1e-3,
+                                            kind + " " + size + " " + face + " " + angle + " at " + a[0] + "," + a[1]);
+                                    assertTrue(corner.onCrease(a[0], a[1]), kind + " " + size + " " + face + " crease at " + a[0] + "," + a[1]);
+                                }
+                        assertEquals(2, shared, kind + " " + size + " " + face + " " + angle + ": the sides share the crease's two ends");
                     }
     }
 

@@ -66,8 +66,13 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      */
     public static final EnumProperty<Half> HALF = net.minecraft.world.level.block.state.properties.BlockStateProperties.HALF;
 
-    /** Whether a corner console's half corner is the short one (see {@link CornerSize}); only half corners have it. */
-    public static final BooleanProperty SHORT = BooleanProperty.create("short");
+    /**
+     * A half corner's size: long, short or one of the two offset corners (see
+     * {@link CornerSize}), chosen by where the player aimed when placing it
+     * (see {@link #aimedSize}); only half corners have it.
+     */
+    public static final EnumProperty<CornerSize> SIZE = EnumProperty.create("size", CornerSize.class,
+            size -> size != CornerSize.FULL);
 
     /** How many joined cabinets open and shut as one. */
     private static final int MAX_DOOR_GROUP = 64;
@@ -93,7 +98,7 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     /** The corner this block is, or null. */
     @org.jetbrains.annotations.Nullable
     private final CornerKind cornerKind;
-    /** Whether this is a half corner: it has {@link #SHORT} and not {@link #HALF}. */
+    /** Whether this is a half corner: it has {@link #SIZE} and not {@link #HALF}. */
     private final boolean halfCorner;
     /** Whether this is a half panel: a console half a block deep (see {@link ConsoleShape#depth()}). */
     private final boolean half;
@@ -111,7 +116,7 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     /**
      * Notes that the block about to be constructed with these properties is a
      * corner console. A half corner is {@code asCorner(asHalfPanel(p), kind)}:
-     * it takes {@link #SHORT} where a half panel takes {@link #HALF}, since a
+     * it takes {@link #SIZE} where a half panel takes {@link #HALF}, since a
      * corner's body always fills its block and only its footprint is half.
      */
     public static Properties asCorner(Properties properties, CornerKind kind) {
@@ -164,7 +169,7 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         if (half)
             registerDefaultState(defaultBlockState().setValue(HALF, Half.TOP));
         if (halfCorner)
-            registerDefaultState(defaultBlockState().setValue(SHORT, false));
+            registerDefaultState(defaultBlockState().setValue(SIZE, CornerSize.LONG));
     }
 
     /** The corner this console is, or null if it is not a corner. */
@@ -173,11 +178,11 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         return cornerKind;
     }
 
-    /** A block state's corner size: FULL, or a half corner's LONG or SHORT. */
+    /** A block state's corner size: FULL, or a half corner's own (see {@link #SIZE}). */
     public static CornerSize cornerSize(BlockState state) {
-        if (!state.hasProperty(SHORT))
+        if (!state.hasProperty(SIZE))
             return CornerSize.FULL;
-        return state.getValue(SHORT) ? CornerSize.SHORT : CornerSize.LONG;
+        return state.getValue(SIZE);
     }
 
     /** The corner geometry of {@code state} with {@code shape}, or null if it is not a corner. */
@@ -298,7 +303,7 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         if (BUILDING.get() != null)
             builder.add(OPEN);
         if (Boolean.TRUE.equals(BUILDING_HALF.get()))
-            builder.add(BUILDING_CORNER.get() == null ? HALF : SHORT);
+            builder.add(BUILDING_CORNER.get() == null ? HALF : SIZE);
     }
 
     // --- Shapes -------------------------------------------------------------
@@ -341,8 +346,9 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      * A corner goes on a floor or ceiling only, turned so that its front point
      * (the corner of the plan nearest the player, see
      * {@link CornerGeometry#frontPoint}) is the block corner on the player's
-     * side; a half corner is short when the click landed in its short square,
-     * unless its item has parts or paint: then it keeps the size it carries.
+     * side; a half corner takes its size from the quarter of the block clicked
+     * (see {@link #aimedSize}), unless its item has parts or paint: then it
+     * keeps the size it carries.
      * An item with parts or paint also goes only on the face (floor or
      * ceiling) it was designed on: the ceiling's plan is the floor's turned
      * round, so its parts would cross the crease of the other.
@@ -369,10 +375,10 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
             // one with parts or paint keeps the size they were laid out at; any other goes by the aim
             CornerSize remembered = carried.rememberedSize();
             if (remembered != null) {
-                placed = placed.setValue(SHORT, remembered == CornerSize.SHORT);
+                placed = placed.setValue(SIZE, remembered);
             } else {
                 Vec3 local = context.getClickLocation().subtract(Vec3.atLowerCornerOf(pos));
-                placed = placed.setValue(SHORT, inShortSquare(placed, local));
+                placed = placed.setValue(SIZE, aimedSize(placed, local));
             }
         }
         return withConnections(placed, context.getLevel(), pos);
@@ -421,20 +427,30 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         BlockState mirrored = withFrontAt(state, Math.round(cx), Math.round(cz));
         if (mirrored == null)
             return super.mirror(state, mirror);
-        return mirrored.setValue(CONNECT_N, state.getValue(CONNECT_W)).setValue(CONNECT_W, state.getValue(CONNECT_N))
+        mirrored = mirrored.setValue(CONNECT_N, state.getValue(CONNECT_W)).setValue(CONNECT_W, state.getValue(CONNECT_N))
                 .setValue(CONNECT_S, state.getValue(CONNECT_E)).setValue(CONNECT_E, state.getValue(CONNECT_S));
+        // trading the sides turns an offset corner into its mirror image
+        return mirrored.hasProperty(SIZE) ? mirrored.setValue(SIZE, mirrored.getValue(SIZE).mirrored()) : mirrored;
     }
 
-    /** Whether a click at {@code local} (within the block) lies in the short square of this half corner placed as {@code state}. */
-    private boolean inShortSquare(BlockState state, Vec3 local) {
+    /**
+     * The size of half corner a click at {@code local} (within the block) picks,
+     * placed as {@code state}: the quarter of the block clicked. The short
+     * corner's square gives SHORT; each of the two quarters beside it gives the
+     * offset corner that runs through it; the quarter diagonally across, which
+     * only the long corner covers, gives LONG.
+     */
+    private CornerSize aimedSize(BlockState state, Vec3 local) {
         Vec3 model = ConsoleOrientation.of(state).unapply(local);
         double x = model.x * ConsoleShape.BLOCK_PX, z = model.z * ConsoleShape.BLOCK_PX;
-        CornerGeometry shortPlan = CornerGeometry.of(cornerKind, CornerSize.SHORT,
-                ConsoleShape.defaultFor(state.getValue(FACE)), state.getValue(FACE) == AttachFace.CEILING);
-        for (int side = 0; side < CornerGeometry.SIDES; side++)
-            if (insidePolygon(shortPlan.planPolygon(side), x, z))
-                return true;
-        return false;
+        for (CornerSize size : new CornerSize[] { CornerSize.SHORT, CornerSize.OFFSET, CornerSize.OFFSET_MIRRORED }) {
+            CornerGeometry plan = CornerGeometry.of(cornerKind, size,
+                    ConsoleShape.defaultFor(state.getValue(FACE)), state.getValue(FACE) == AttachFace.CEILING);
+            for (int side = 0; side < CornerGeometry.SIDES; side++)
+                if (insidePolygon(plan.planPolygon(side), x, z))
+                    return size;
+        }
+        return CornerSize.LONG;
     }
 
     /**
