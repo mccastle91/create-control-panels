@@ -30,11 +30,11 @@ public final class BlueprintLibrary {
     /** Names Windows keeps for devices, whatever the extension. */
     private static final Pattern RESERVED = Pattern.compile("(?i)con|prn|aux|nul|com[0-9]|lpt[0-9]");
 
-    /** A file in the folder; {@code parts} is -1 if it can't be read. */
-    public record Entry(String name, Path path, int parts) {
+    /** A file in the folder. One that can't be used has -1 {@code parts} and says why in {@code problem}. */
+    public record Entry(String name, Path path, int parts, @Nullable BlueprintFile.Reason problem) {
 
         public boolean readable() {
-            return parts >= 0;
+            return problem == null;
         }
     }
 
@@ -91,13 +91,16 @@ public final class BlueprintLibrary {
     public List<Entry> list() throws IOException {
         List<Entry> entries = new ArrayList<>();
         for (Path path : files()) {
-            int parts;
+            int parts = -1;
+            BlueprintFile.Reason problem = null;
             try {
                 parts = BlueprintFile.partCount(read(path));
-            } catch (IOException | BlueprintFile.BadFile e) {
-                parts = -1;
+            } catch (BlueprintFile.BadFile e) {
+                problem = e.reason();
+            } catch (IOException e) {
+                problem = BlueprintFile.Reason.UNREADABLE;
             }
-            entries.add(new Entry(nameOf(path), path, parts));
+            entries.add(new Entry(nameOf(path), path, parts, problem));
         }
         entries.sort(Comparator.comparing(Entry::name, String.CASE_INSENSITIVE_ORDER));
         return entries;

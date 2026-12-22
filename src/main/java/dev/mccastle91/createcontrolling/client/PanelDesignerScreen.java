@@ -6,6 +6,7 @@ import dev.mccastle91.createcontrolling.item.PanelBlueprintItem;
 import dev.mccastle91.createcontrolling.api.PartOption;
 import dev.mccastle91.createcontrolling.api.client.ComponentRenderer;
 import dev.mccastle91.createcontrolling.api.client.ConsoleClientApi;
+import dev.mccastle91.createcontrolling.panel.BlueprintFile;
 import dev.mccastle91.createcontrolling.panel.ComponentCosts;
 import dev.mccastle91.createcontrolling.panel.ConsoleCasing;
 import dev.mccastle91.createcontrolling.panel.ConsoleShape;
@@ -148,6 +149,11 @@ public class PanelDesignerScreen extends Screen {
     private int costSignature;
     /** On a blueprint: wipes the drawing. Null on a console. */
     private Button clearButton;
+    /** On a blueprint: saves the drawing as a file. Null on a console. */
+    private Button saveButton;
+    /** On a blueprint: what came of saving or loading a file, shown in place of the hint until the next edit. */
+    @org.jetbrains.annotations.Nullable
+    private Component fileNotice;
     private final List<Button> selectionOnly = new ArrayList<>();
     private final List<Button> colorOnly = new ArrayList<>();
     private final List<Button> pulseOnly = new ArrayList<>();
@@ -398,11 +404,18 @@ public class PanelDesignerScreen extends Screen {
         slopeButton = null;
         doorButton = null;
         clearButton = null;
+        saveButton = null;
         frontCaption = "";
         if (onBlueprint()) {
-            // a drawing has no shape of its own: its footer wipes it instead
+            // a drawing has no shape of its own: its footer wipes it, and keeps it in files, instead
             clearButton = button(Component.translatable("gui.create_controlling.blueprint_clear"), b -> sendClear(),
                     paletteX, shapeY, 58).tooltip(Component.translatable("gui.create_controlling.blueprint_clear.tooltip"));
+            saveButton = button(Component.translatable("gui.create_controlling.blueprint_save"),
+                    b -> minecraft.setScreen(new BlueprintSaveScreen(this, blueprintHand)), paletteX + 60, shapeY, 58)
+                    .tooltip(Component.translatable("gui.create_controlling.blueprint_save.tooltip"));
+            button(Component.translatable("gui.create_controlling.blueprint_load"),
+                    b -> minecraft.setScreen(new BlueprintLoadScreen(this, blueprintHand)), canvasX, shapeY, 58)
+                    .tooltip(Component.translatable("gui.create_controlling.blueprint_load.tooltip"));
         } else if (panel() != null && panel().cabinet() != null) {
             // a cabinet has no shape to set: its footer says how it is shut instead
             doorButton = button(Component.empty(), b -> sendDoors(), paletteX, shapeY, COLUMN - 2)
@@ -620,6 +633,7 @@ public class PanelDesignerScreen extends Screen {
 
     private void send(CompoundTag op) {
         if (onBlueprint()) {
+            fileNotice = null;
             if (CCClientHooks.SEND_BLUEPRINT_EDIT != null)
                 CCClientHooks.SEND_BLUEPRINT_EDIT.accept(blueprintHand, op);
             return;
@@ -667,6 +681,23 @@ public class PanelDesignerScreen extends Screen {
         tag.putString(PanelEditOps.KEY_OP, PanelEditOps.OP_CLEAR);
         send(tag);
         selectedId = null;
+    }
+
+    /** A blueprint only: says what came of saving or loading a file. */
+    void notice(Component notice) {
+        fileNotice = notice;
+    }
+
+    /** A blueprint only: puts a file's design on it. {@code preview} is what this client makes of the same file. */
+    void loadFile(byte[] file, BlueprintFile.Loaded preview) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString(PanelEditOps.KEY_OP, PanelEditOps.OP_LOAD);
+        tag.putByteArray(PanelEditOps.KEY_FILE, file);
+        send(tag);
+        selectedId = null;
+        if (preview.partsLeftOut() > 0 || preview.itemsLeftOut() > 0)
+            notice(Component.translatable("gui.create_controlling.blueprint_file.left_out",
+                    preview.partsLeftOut(), preview.itemsLeftOut()));
     }
 
     private void sendShape(float angle, float front, boolean reversed) {
@@ -1582,7 +1613,7 @@ public class PanelDesignerScreen extends Screen {
 
     /** On a blueprint with nothing selected: how it is used, then what the drawing would cost to build. */
     private void renderMaterials(GuiGraphics graphics, PanelLayout layout, CasingTheme theme) {
-        Component hint = Component.translatable("gui.create_controlling.blueprint_hint");
+        Component hint = fileNotice != null ? fileNotice : Component.translatable("gui.create_controlling.blueprint_hint");
         graphics.drawWordWrap(font, hint, sideX, infoY + 1, COLUMN - 2, StyleColor.TEXT_HINT.argb());
         int y = infoY + 1 + font.wordWrapHeight(hint, COLUMN - 2) + 5;
         graphics.drawString(font, Component.translatable("gui.create_controlling.materials"), sideX, y, theme.accent);
@@ -2026,6 +2057,8 @@ public class PanelDesignerScreen extends Screen {
             clearMaterialButton.active = panel != null && panel.material() != null;
         if (clearButton != null)
             clearButton.active = !blueprintLayout.isBlank();
+        if (saveButton != null)
+            saveButton.active = !blueprintLayout.isBlank();
         if (nameBox != null)
             nameBox.visible = element == null && !painting;
         if (wrapButton != null && element instanceof LabelElement label) {

@@ -96,6 +96,21 @@ class BlueprintLibraryTest {
     }
 
     @Test
+    void theListSaysWhyAFileCantBeUsed() throws Exception {
+        net.minecraft.nbt.CompoundTag root = new net.minecraft.nbt.CompoundTag();
+        root.putInt("Format", BlueprintFile.FORMAT + 1);
+        java.io.ByteArrayOutputStream newer = new java.io.ByteArrayOutputStream();
+        try (var out = new java.io.DataOutputStream(new java.util.zip.GZIPOutputStream(newer))) {
+            net.minecraft.nbt.NbtIo.write(root, out);
+        }
+        library().save("fine", file);
+        library().save("junk", new byte[] { 1, 2, 3 });
+        library().save("newer", newer.toByteArray());
+        assertEquals(java.util.Arrays.asList(null, BlueprintFile.Reason.UNREADABLE, BlueprintFile.Reason.NEWER),
+                library().list().stream().map(BlueprintLibrary.Entry::problem).toList());
+    }
+
+    @Test
     void anOversizedFileIsNotReadIn() throws Exception {
         Files.createDirectories(folder());
         Files.write(folder().resolve("big.nbt"), new byte[5 * 1024 * 1024]);

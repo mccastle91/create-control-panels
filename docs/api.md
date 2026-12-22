@@ -186,6 +186,10 @@ if (ConsoleApi.VERSION >= 2 && ConsoleApi.isCabinet(console)) {
 
 These only read. `setSignal` still works behind shut or locked doors, as a computer does: a lock keeps hands out, not signals. A Key Switch takes `setSignal` only while its key is in it.
 
+## Blueprint files
+
+A saved blueprint file holds what your part writes in `saveOptions`. Save item stacks the way `ItemStack` does (a compound with a text `id` and a number `Count` or `count`): files rewrite such compounds to one plain item that both game versions read, and leave out items the reader doesn't have. Don't use that shape for anything that isn't a stack. Your part can then be loaded with a stack missing, and from a file someone edited, so hold every value to its limits in `loadOptions`.
+
 ## Not in the API yet
 
 - Options with widgets of their own.
