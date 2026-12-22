@@ -8,7 +8,9 @@ import dev.mccastle91.createcontrolling.api.client.ComponentRenderer;
 import dev.mccastle91.createcontrolling.api.client.ConsoleClientApi;
 import dev.mccastle91.createcontrolling.panel.ComponentCosts;
 import dev.mccastle91.createcontrolling.panel.ConsoleCasing;
+import dev.mccastle91.createcontrolling.panel.CCTypes;
 import dev.mccastle91.createcontrolling.panel.ConsoleShape;
+import dev.mccastle91.createcontrolling.panel.PanelFaceGeometry;
 import dev.mccastle91.createcontrolling.panel.MaterialList;
 import dev.mccastle91.createcontrolling.panel.PanelBlockEntity;
 import dev.mccastle91.createcontrolling.panel.FacePaint;
@@ -140,12 +142,27 @@ public class PanelDesignerScreen extends Screen {
     private float previewX;
     private float previewY;
     private boolean dragMoved;
+    private boolean dragOffFace;
 
-    private final List<Button> palette = new ArrayList<>();
-    /** The component each palette button adds, in the same order. */
-    private final List<PanelElementType<?>> paletteTypes = new ArrayList<>();
-    /** What the palette's cost colours were last built from; they are rebuilt when it changes. */
-    private int costSignature;
+    private static final int TILE_WIDTH = 54;
+    private static final int TILE_HEIGHT = 36;
+    private static final int TILE_PITCH = TILE_HEIGHT + 2;
+    private static final int BAR_WIDTH = 6;
+    private EditBox searchBox;
+    private String searchText = "";
+    private final List<PanelElementType<?>> shownTypes = new ArrayList<>();
+    private final java.util.Map<PanelElementType<?>, PanelElement> samples = new java.util.HashMap<>();
+    private final java.util.Map<PanelElementType<?>, PanelBlockEntity> showcases = new java.util.HashMap<>();
+    private final java.util.Set<PanelElementType<?>> flatOnly = new java.util.HashSet<>();
+    private int paletteX;
+    private int listY;
+    private int listHeight;
+    private final ScrollBar paletteBar = new ScrollBar();
+    @org.jetbrains.annotations.Nullable
+    private PanelElementType<?> carriedType;
+    private boolean carriedMoved;
+    private double carriedFromX;
+    private double carriedFromY;
     /** On a blueprint: wipes the drawing. Null on a console. */
     private Button clearButton;
     private final List<Button> selectionOnly = new ArrayList<>();
@@ -229,14 +246,12 @@ public class PanelDesignerScreen extends Screen {
     /** Room for the text between a row's - and + buttons. */
     private static final int STEPPER_ROOM = COLUMN - 2 - 2 * 16;
 
-    /** How many palette buttons the column holds: two per 16 px row down the face's height. */
-    private static final int PALETTE_SLOTS = 2 * (CANVAS / 16);
-    /** With more component types than the column holds (add-ons), the palette turns pages. */
-    private int palettePage;
-    private final List<Button> paletteNav = new ArrayList<>();
-
-    /** Rows for the options a part lists itself (see PanelElement.options): parts from other mods. */
-    private static final int OPTION_ROWS = 4;
+    private static final int OPTION_ROWS = 5;
+    private final ScrollBar optionBar = new ScrollBar();
+    private int optionStart;
+    private int optionSkip;
+    @org.jetbrains.annotations.Nullable
+    private UUID optionsFor;
     private final ThemedButton[] optionToggle = new ThemedButton[OPTION_ROWS];
     private final ThemedButton[] optionLess = new ThemedButton[OPTION_ROWS];
     private final ThemedButton[] optionMore = new ThemedButton[OPTION_ROWS];
@@ -288,7 +303,6 @@ public class PanelDesignerScreen extends Screen {
             onClose();
             return;
         }
-        refreshCosts();
         if (partNameHold > 0)
             partNameHold--;
         sentStrokes.removeIf(sent -> --sent.ticksLeft()[0] <= 0);
@@ -334,8 +348,6 @@ public class PanelDesignerScreen extends Screen {
 
     @Override
     protected void init() {
-        palette.clear();
-        paletteTypes.clear();
         if (onBlueprint())
             readBlueprint();
         selectionOnly.clear();
@@ -355,40 +367,28 @@ public class PanelDesignerScreen extends Screen {
                 && width - WINDOW_WIDTH >= PREVIEW_ROOM + 8;
         windowX = (width - WINDOW_WIDTH - (previewShown ? PREVIEW_ROOM : 0)) / 2;
         windowY = Math.max(2, (height - WINDOW_HEIGHT) / 2);
-        int paletteX = windowX + PAD;
+        paletteX = windowX + PAD;
         canvasX = paletteX + COLUMN + GAP;
         canvasY = windowY + ConsoleGui.TITLE_HEIGHT + PAD;
         sideX = canvasX + CANVAS + GAP;
         footerY = canvasY + CANVAS + PAD;
 
-        // Palette: one add-button per component, cost in the tooltip
-        List<PanelElementType<?>> types = new ArrayList<>(PanelElementType.all());
-        // the last row gives way to the page buttons when there are pages to turn
-        int perPage = types.size() > PALETTE_SLOTS ? PALETTE_SLOTS - 2 : PALETTE_SLOTS;
-        int pages = Math.max(1, (types.size() + perPage - 1) / perPage);
-        palettePage = Mth.clamp(palettePage, 0, pages - 1);
-        paletteNav.clear();
-        if (pages > 1) {
-            int navY = canvasY + (PALETTE_SLOTS / 2 - 1) * 16;
-            Button back = button(Component.literal("<"), b -> turnPalette(-1), paletteX, navY, 58);
-            Button on = button(Component.literal(">"), b -> turnPalette(1), paletteX + 60, navY, 58);
-            back.active = palettePage > 0;
-            on.active = palettePage < pages - 1;
-            paletteNav.add(back);
-            paletteNav.add(on);
-        }
-        int index = 0;
-        for (PanelElementType<?> type : types.subList(palettePage * perPage,
-                Math.min(types.size(), (palettePage + 1) * perPage))) {
-            String id = type.id();
-            // a board is nearly as wide as the face: it starts centred, with even margins
-            float addX = type == PanelElements.DISPLAY_BOARD ? (PanelElement.FACE_SIZE - type.width()) / 2 : 6;
-            palette.add(button(Component.translatable("gui.create_controlling.add." + type.langId()), b -> sendAdd(id, addX),
-                    paletteX + (index % 2) * 60, canvasY + (index / 2) * 16, 58).tooltip(costTooltip(type)));
-            paletteTypes.add(type);
-            index++;
-        }
-        costSignature = costSignatureNow();
+        searchBox = new EditBox(font, paletteX + 4, canvasY + 3, COLUMN - 2 - 8, 10,
+                Component.translatable("gui.create_controlling.search"));
+        searchBox.setBordered(false);
+        searchBox.setMaxLength(32);
+        searchBox.setHint(Component.translatable("gui.create_controlling.search").withStyle(s -> s.withItalic(true).withColor(0xD0D0D0)));
+        searchBox.setValue(searchText);
+        searchBox.setResponder(text -> {
+            searchText = text;
+            paletteBar.offset = 0;
+            filterPalette();
+        });
+        addRenderableWidget(searchBox);
+        listY = canvasY + 16;
+        listHeight = CANVAS - 16;
+        paletteBar.place(paletteX + COLUMN - 2 - BAR_WIDTH, listY, BAR_WIDTH, listHeight);
+        filterPalette();
 
         // Console shape, in the footer: front height under the palette, angle under the face
         int shapeY = footerY + (ConsoleGui.FOOTER_HEIGHT - 14) / 2;
@@ -450,7 +450,7 @@ public class PanelDesignerScreen extends Screen {
                 .tooltip(Component.translatable("gui.create_controlling.lamp_mode.tooltip"));
         cycleSlider = addRenderableWidget(new CycleSlider(sideX, y + 32, COLUMN - 2, 14));
         limitRowY = y + 16;
-        optionRowY = y + 16;
+        optionRowY = y;
         for (int i = 0; i < OPTION_ROWS; i++) {
             int row = i, rowY = optionRowY + i * 16;
             optionToggle[i] = button(Component.empty(), b -> sendPartOption(row, true), sideX, rowY, COLUMN - 2);
@@ -598,22 +598,246 @@ public class PanelDesignerScreen extends Screen {
         return text;
     }
 
-    private int costSignatureNow() {
-        List<ComponentCosts.Cost> all = new ArrayList<>();
-        for (PanelElementType<?> type : paletteTypes)
-            all.addAll(ComponentCosts.costOf(type));
-        return MaterialList.signature(all, minecraft == null ? null : minecraft.player);
+    private void filterPalette() {
+        shownTypes.clear();
+        String query = searchText.trim().toLowerCase(java.util.Locale.ROOT);
+        for (PanelElementType<?> type : PanelElementType.all())
+            if (query.isEmpty() || matches(type, query))
+                shownTypes.add(type);
+        int rows = (shownTypes.size() + 1) / 2;
+        paletteBar.size(rows * TILE_PITCH - 2, listHeight);
     }
 
-    /** Rebuilds the palette's tooltips when what the player holds has changed (a part was just paid for). */
-    private void refreshCosts() {
-        int now = costSignatureNow();
-        if (now == costSignature)
+    private static boolean matches(PanelElementType<?> type, String query) {
+        return Component.translatable("gui.create_controlling.add." + type.langId()).getString()
+                .toLowerCase(java.util.Locale.ROOT).contains(query)
+                || Component.translatable("gui.create_controlling.element." + type.langId()).getString()
+                .toLowerCase(java.util.Locale.ROOT).contains(query);
+    }
+
+    private int tileX(int index) {
+        return paletteX + (index % 2) * (TILE_WIDTH + 2);
+    }
+
+    private int tileY(int index) {
+        return listY + (index / 2) * TILE_PITCH - Math.round(paletteBar.offset);
+    }
+
+    private int tileAt(double mouseX, double mouseY) {
+        if (mouseY < listY || mouseY >= listY + listHeight)
+            return -1;
+        for (int i = 0; i < shownTypes.size(); i++) {
+            int x = tileX(i), y = tileY(i);
+            if (mouseX >= x && mouseX < x + TILE_WIDTH && mouseY >= y && mouseY < y + TILE_HEIGHT)
+                return i;
+        }
+        return -1;
+    }
+
+    private void addFromPalette(PanelElementType<?> type) {
+        // a board is nearly as wide as the face: it starts centred, with even margins
+        float addX = type == PanelElements.DISPLAY_BOARD ? (PanelElement.FACE_SIZE - type.width()) / 2 : 6;
+        sendAdd(type.id(), addX, 6);
+        playClick();
+    }
+
+    private void playClick() {
+        if (minecraft != null)
+            minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+                    net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1f));
+    }
+
+    private float[] dropSpot(PanelLayout layout, PanelElement sample, double mouseX, double mouseY) {
+        return new float[] { sample.clampX(snap(faceX(mouseX) - sample.width() / 2)),
+                layout.clampY(sample, snap(faceY(mouseY) - sample.depth() / 2)) };
+    }
+
+    private void dropCarried(double mouseX, double mouseY) {
+        PanelElement sample = samples.computeIfAbsent(carriedType, PanelDesignerScreen::sampleOf);
+        PanelLayout layout = layout();
+        if (sample == null || layout == null || !overFace(mouseX, mouseY))
             return;
-        costSignature = now;
-        for (int i = 0; i < palette.size() && i < paletteTypes.size(); i++)
-            if (palette.get(i) instanceof ThemedButton button)
-                button.tooltip(costTooltip(paletteTypes.get(i)));
+        float[] spot = dropSpot(layout, sample, mouseX, mouseY);
+        sendAdd(carriedType.id(), spot[0], spot[1]);
+        playClick();
+    }
+
+    private void renderCarried(GuiGraphics graphics, PanelBlockEntity panel, PanelLayout layout, int mouseX, int mouseY) {
+        if (carriedType == null || !carriedMoved)
+            return;
+        PanelElement sample = samples.computeIfAbsent(carriedType, PanelDesignerScreen::sampleOf);
+        if (sample != null && overFace(mouseX, mouseY)) {
+            float[] spot = dropSpot(layout, sample, mouseX, mouseY);
+            int x0 = canvasX + Math.round(spot[0] * SCALE), y0 = canvasY + Math.round(spot[1] * SCALE);
+            int x1 = x0 + Math.round(sample.width() * SCALE), y1 = y0 + Math.round(sample.depth() * SCALE);
+            boolean fits = layout.isAreaFree(spot[0], spot[1], sample.width(), sample.depth(), null,
+                    sample instanceof LabelElement);
+            graphics.pose().pushPose();
+            graphics.pose().translate(0, 0, 300);
+            drawFlatPart(graphics, sample, x0, y0, x1, y1);
+            graphics.fill(x0, y0, x1, y1, (fits ? StyleColor.DRAG_VALID : StyleColor.DRAG_INVALID).argb());
+            graphics.pose().popPose();
+            return;
+        }
+        int x0 = mouseX - TILE_WIDTH / 2, y0 = mouseY - 11;
+        if (flatOnly.contains(carriedType) || !drawShowcase(graphics, panel, carriedType, x0, y0, x0 + TILE_WIDTH, y0 + 22))
+            if (sample != null)
+                drawFlatPart(graphics, sample, mouseX - 8, mouseY - 8, mouseX + 8, mouseY + 8);
+    }
+
+    private void renderRemoving(GuiGraphics graphics, PanelLayout layout, int mouseX, int mouseY) {
+        if (!dragOffFace || !dragMoved || draggingId == null)
+            return;
+        PanelElement element = layout.elementById(draggingId).orElse(null);
+        if (element == null)
+            return;
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 300);
+        int w = Math.round(element.width() * SCALE), d = Math.round(element.depth() * SCALE);
+        int x0 = mouseX - Math.round(dragOffsetX * SCALE), y0 = mouseY - Math.round(dragOffsetY * SCALE);
+        drawFlatPart(graphics, element, x0, y0, x0 + w, y0 + d);
+        graphics.fill(x0, y0, x0 + w, y0 + d, StyleColor.DRAG_INVALID.argb());
+        AllIcons.I_TRASH.render(graphics, mouseX + 6, mouseY - 22);
+        graphics.pose().popPose();
+        graphics.renderTooltip(font, Component.translatable("gui.create_controlling.drop_to_remove"), mouseX, mouseY + 12);
+    }
+
+    private void drawFlatPart(GuiGraphics graphics, PanelElement part, int x0, int y0, int x1, int y1) {
+        try {
+            if (part instanceof LabelElement label) {
+                frame(graphics, x0, y0, x1, y1, StyleColor.LABEL_OUTLINE.argb());
+                drawLabel(graphics, label, x0, y0, x1, y1);
+            } else {
+                graphics.fill(x0, y0, x1, y1, StyleColor.PART_OUTLINE.argb());
+                graphics.fill(x0 + 1, y0 + 1, x1 - 1, y1 - 1, fillOf(part));
+                drawGlyph(graphics, part, x0, y0, x1, y1);
+            }
+        } catch (RuntimeException e) {
+        }
+    }
+
+    private void renderPalette(GuiGraphics graphics, PanelBlockEntity panel, CasingTheme theme, int mouseX, int mouseY) {
+        int hovered = colorTarget == null && draggingId == null ? tileAt(mouseX, mouseY) : -1;
+        graphics.enableScissor(paletteX, listY, paletteX + COLUMN - 2, listY + listHeight);
+        for (int i = 0; i < shownTypes.size(); i++) {
+            int x = tileX(i), y = tileY(i);
+            if (y + TILE_HEIGHT <= listY || y >= listY + listHeight)
+                continue;
+            PanelElementType<?> type = shownTypes.get(i);
+            ConsoleGui.button(graphics, theme, x, y, TILE_WIDTH, TILE_HEIGHT, i == hovered, false, true);
+            drawSample(graphics, panel, type, x + 3, y + 3, x + TILE_WIDTH - 3, y + 24);
+            ConsoleGui.centeredFitted(graphics, font, Component.translatable("gui.create_controlling.add." + type.langId()),
+                    x + TILE_WIDTH / 2, y + 26, TILE_WIDTH - 4, StyleColor.BUTTON_TEXT.argb());
+        }
+        graphics.disableScissor();
+        if (shownTypes.isEmpty())
+            ConsoleGui.centeredFitted(graphics, font, Component.translatable("gui.create_controlling.search_none"),
+                    paletteX + (COLUMN - 2) / 2, listY + 6, COLUMN - 4, StyleColor.TEXT_DIM.argb());
+        paletteBar.draw(graphics, theme, mouseX, mouseY);
+    }
+
+    private void drawSample(GuiGraphics graphics, PanelBlockEntity panel, PanelElementType<?> type, int x0, int y0, int x1, int y1) {
+        if (panel == null) {
+            graphics.fill(x0, y0, x1, y1, StyleColor.BLUEPRINT_PAPER.argb());
+        } else {
+            graphics.enableScissor(x0, y0, x1, y1);
+            graphics.blit(x0, y0 - (x1 - x0 - (y1 - y0)) / 2, 0, x1 - x0, x1 - x0, ComponentPainter.sprite(
+                    dev.mccastle91.createcontrolling.client.model.ConsoleBakedModel.plateTexture(panel.plateColor())));
+            graphics.disableScissor();
+        }
+        graphics.fill(x0, y0, x1, y0 + 1, StyleColor.FACE_SHADOW.argb());
+        graphics.fill(x0, y0, x0 + 1, y1, StyleColor.FACE_SHADOW.argb());
+        if (!flatOnly.contains(type) && drawShowcase(graphics, panel, type, x0, y0, x1, y1))
+            return;
+        PanelElement sample = samples.computeIfAbsent(type, PanelDesignerScreen::sampleOf);
+        if (sample == null)
+            return;
+        float w = Math.max(1f, sample.width()), d = Math.max(1f, sample.depth());
+        float k = Math.min(SCALE, Math.min((x1 - x0 - 4) / w, (y1 - y0 - 4) / d));
+        int pw = Math.max(2, Math.round(w * k)), ph = Math.max(2, Math.round(d * k));
+        int ex0 = (x0 + x1 - pw) / 2, ey0 = (y0 + y1 - ph) / 2;
+        drawFlatPart(graphics, sample, ex0, ey0, ex0 + pw, ey0 + ph);
+    }
+
+    private boolean drawShowcase(GuiGraphics graphics, PanelBlockEntity panel, PanelElementType<?> type,
+                                 int x0, int y0, int x1, int y1) {
+        net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
+        com.mojang.blaze3d.vertex.PoseStack pose = graphics.pose();
+        pose.pushPose();
+        boolean clipped = false;
+        try {
+            PanelBlockEntity showcase = showcases.computeIfAbsent(type, PanelDesignerScreen::showcaseOf);
+            if (showcase == null || showcase.getLayout().elements().isEmpty())
+                throw new IllegalStateException("no showcase");
+            ConsoleCasing casing = panel == null ? ConsoleCasing.DEFAULT : panel.casing();
+            if (showcase.casing() != casing)
+                showcase.setCasing(casing);
+            PanelElement part = showcase.getLayout().elements().get(0);
+            var renderer = minecraft.getBlockEntityRenderDispatcher().getRenderer(showcase);
+            if (renderer == null)
+                throw new IllegalStateException("no renderer");
+            PanelFaceGeometry face = PanelFaceGeometry.of(showcase.getBlockState(), showcase.shape());
+            float w = part.width(), d = part.depth(), h = Math.max(0.5f, part.height());
+            float fit = Math.min((x1 - x0 - 6) / Math.max(w, 1f), (y1 - y0 - 4) / (Math.max(d, 1f) * 0.8f + h * 0.6f));
+            float scale = Math.min(fit, 9f) * 16f;
+            graphics.enableScissor(x0, y0, x1, y1);
+            clipped = true;
+            pose.translate((x0 + x1) / 2f, (y0 + y1) / 2f, 150);
+            ClientCompat.mulPose(pose, new org.joml.Matrix4f().scaling(1f, -1f, 1f));
+            pose.scale(scale, scale, scale);
+            pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(-35f));
+            pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-20f));
+            net.minecraft.world.phys.Vec3 u = face.u(), v = face.v(), n = face.normal();
+            pose.mulPose(new org.joml.Quaternionf().setFromNormalized(new org.joml.Matrix3f(
+                    (float) u.x, (float) -v.x, (float) n.x,
+                    (float) u.y, (float) -v.y, (float) n.y,
+                    (float) u.z, (float) -v.z, (float) n.z)));
+            net.minecraft.world.phys.Vec3 centre = face.point(part.x() + w / 2, part.y() + d / 2, h / 2);
+            pose.translate(-centre.x, -centre.y, -centre.z);
+            renderer.render(showcase, 0f, pose, graphics.bufferSource(),
+                    net.minecraft.client.renderer.LightTexture.FULL_BRIGHT,
+                    net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
+            graphics.flush();
+            return true;
+        } catch (RuntimeException e) {
+            flatOnly.add(type);
+            return false;
+        } finally {
+            pose.popPose();
+            if (clipped)
+                graphics.disableScissor();
+        }
+    }
+
+    @org.jetbrains.annotations.Nullable
+    private static PanelBlockEntity standFor(boolean half) {
+        if (CCTypes.PANEL_BLOCK_ENTITY == null)
+            return null;
+        var block = half ? dev.mccastle91.createcontrolling.registry.CCContent.HALF_CONTROL_PANEL
+                : dev.mccastle91.createcontrolling.registry.CCContent.CONTROL_PANEL;
+        return CCTypes.PANEL_BLOCK_ENTITY.get().create(BlockPos.ZERO, block.getDefaultState()
+                .setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.FLOOR)
+                .setValue(FaceAttachedHorizontalDirectionalBlock.FACING, net.minecraft.core.Direction.NORTH));
+    }
+
+    @org.jetbrains.annotations.Nullable
+    private static PanelBlockEntity showcaseOf(PanelElementType<?> type) {
+        PanelElement part = sampleOf(type);
+        PanelBlockEntity entity = part == null ? null : standFor(false);
+        if (entity == null)
+            return null;
+        part.setPos(part.clampX((PanelElement.FACE_SIZE - part.width()) / 2), part.clampY((PanelElement.FACE_SIZE - part.depth()) / 2));
+        entity.getLayout().addElement(part);
+        return entity;
+    }
+
+    @org.jetbrains.annotations.Nullable
+    private static PanelElement sampleOf(PanelElementType<?> type) {
+        try {
+            return type.create();
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     // --- Edit ops ------------------------------------------------------------------
@@ -638,12 +862,12 @@ public class PanelDesignerScreen extends Screen {
         return tag;
     }
 
-    private void sendAdd(String typeId, float x) {
+    private void sendAdd(String typeId, float x, float y) {
         CompoundTag tag = new CompoundTag();
         tag.putString(PanelEditOps.KEY_OP, PanelEditOps.OP_ADD);
         tag.putString("Type", typeId);
         tag.putFloat("X", x);
-        tag.putFloat("Y", 6);
+        tag.putFloat("Y", y);
         send(tag);
     }
 
@@ -774,11 +998,11 @@ public class PanelDesignerScreen extends Screen {
         send(tag);
     }
 
-    private static int[] optionRows(List<PartOption> options) {
+    private static int[] optionRows(List<PartOption> options, int start, int skip) {
         int[] rows = new int[OPTION_ROWS];
         java.util.Arrays.fill(rows, -1);
-        int row = 0;
-        for (int i = 0; i < options.size() && row < OPTION_ROWS; i++) {
+        int row = skip;
+        for (int i = Math.max(0, start); i < options.size() && row < OPTION_ROWS; i++) {
             if (row + options.get(i).rows() > OPTION_ROWS)
                 break;
             rows[row] = i;
@@ -787,13 +1011,41 @@ public class PanelDesignerScreen extends Screen {
         return rows;
     }
 
+    private static int lastOptionStart(List<PartOption> options, int view) {
+        int rows = 0;
+        for (int i = options.size() - 1; i >= 0; i--) {
+            rows += options.get(i).rows();
+            if (rows > view)
+                return Math.min(i + 1, options.size() - 1);
+        }
+        return 0;
+    }
+
+    private static int rowsBeforeOptions(PanelElement element) {
+        if (element instanceof LabelElement)
+            return OPTION_ROWS;
+        if (element instanceof ReadoutElement) {
+            if (element instanceof DisplayBoardElement
+                    || element instanceof dev.mccastle91.createcontrolling.panel.element.SegmentReadoutElement)
+                return 3;
+            return element instanceof NixieStripElement ? 2 : 1;
+        }
+        if (element instanceof AnalogElement || element instanceof BarMeterElement)
+            return 3;
+        if (element instanceof LampElement lamp && lamp.hasModes())
+            return lamp.usesCycle() ? 3 : 2;
+        if (element instanceof ButtonElement || element instanceof CoveredSwitchElement)
+            return 2;
+        return element instanceof ColorableElement || element.invertible() ? 1 : 0;
+    }
+
     /** A click on one of the rows a part's own options fill: flips a toggle, or steps a stepper down or up. */
     private void sendPartOption(int row, boolean up) {
         PanelElement element = selected();
         if (element == null)
             return;
         List<PartOption> options = element.options();
-        int index = row < OPTION_ROWS ? optionRows(options)[row] : -1;
+        int index = row < OPTION_ROWS ? optionRows(options, optionStart, optionSkip)[row] : -1;
         if (index < 0)
             return;
         PartOption option = options.get(index);
@@ -822,11 +1074,6 @@ public class PanelDesignerScreen extends Screen {
         String key = optionTextKey, text = optionTextBox.getValue();
         sendOption(key, tag -> tag.putString("Value", text));
         optionTextBox.setFocused(false);
-    }
-
-    private void turnPalette(int by) {
-        palettePage += by;
-        rebuildWidgets();
     }
 
     /** Sends what the name box holds as the name of the part it was filled from, if that differs. */
@@ -1269,6 +1516,19 @@ public class PanelDesignerScreen extends Screen {
             return true;
         }
 
+        if (button == 0 && (paletteBar.press(mouseX, mouseY) || optionBar.press(mouseX, mouseY)))
+            return true;
+        int tile = tileAt(mouseX, mouseY);
+        if (tile >= 0) {
+            if (button == 0) {
+                carriedType = shownTypes.get(tile);
+                carriedMoved = false;
+                carriedFromX = mouseX;
+                carriedFromY = mouseY;
+            }
+            return true;
+        }
+
         PanelElement element = selected();
         if (element != null && hasSlots(element) && mouseY >= freqSlotY && mouseY < freqSlotY + 18) {
             for (int slot = firstSlot(element); slot < slotCount(element); slot++) {
@@ -1321,6 +1581,13 @@ public class PanelDesignerScreen extends Screen {
             strokeTo(mouseX, mouseY);
             return true;
         }
+        if (paletteBar.drag(mouseY) || optionBar.drag(mouseY))
+            return true;
+        if (carriedType != null) {
+            if (Math.abs(mouseX - carriedFromX) + Math.abs(mouseY - carriedFromY) > 3)
+                carriedMoved = true;
+            return true;
+        }
         if (button == 0 && draggingId != null) {
             PanelLayout layout = layout();
             PanelElement element = layout == null ? null : layout.elementById(draggingId).orElse(null);
@@ -1328,6 +1595,7 @@ public class PanelDesignerScreen extends Screen {
                 previewX = element.clampX(snap(faceX(mouseX) - dragOffsetX));
                 previewY = layout.clampY(element, snap(faceY(mouseY) - dragOffsetY));
                 dragMoved = true;
+                dragOffFace = !overFace(mouseX, mouseY);
                 return true;
             }
         }
@@ -1348,18 +1616,61 @@ public class PanelDesignerScreen extends Screen {
             sendStroke();
             return true;
         }
+        if (paletteBar.release() | optionBar.release())
+            return true;
+        if (carriedType != null) {
+            if (!carriedMoved)
+                addFromPalette(carriedType);
+            else if (button == 0)
+                dropCarried(mouseX, mouseY);
+            carriedType = null;
+            carriedMoved = false;
+            return true;
+        }
         if (button == 0 && draggingId != null) {
             PanelLayout layout = layout();
             PanelElement element = layout == null ? null : layout.elementById(draggingId).orElse(null);
-            if (element != null && dragMoved && (previewX != element.x() || previewY != element.y())
+            if (element != null && dragMoved && dragOffFace) {
+                selectedId = element.id();
+                sendDelete();
+                playClick();
+            } else if (element != null && dragMoved && (previewX != element.x() || previewY != element.y())
                     && layout.isAreaFree(previewX, previewY, element.width(), element.depth(),
                             element.id(), element instanceof LabelElement))
                 sendMove(previewX, previewY);
             draggingId = null;
             dragMoved = false;
+            dragOffFace = false;
             return true;
         }
         return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    //? if >=1.21 {
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        return wheel(mouseX, mouseY, scrollY) || super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+    //?} else {
+    /*@Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        return wheel(mouseX, mouseY, delta) || super.mouseScrolled(mouseX, mouseY, delta);
+    }
+    *///?}
+
+    private boolean wheel(double mouseX, double mouseY, double amount) {
+        if (choosing || colorTarget != null || amount == 0)
+            return false;
+        if (mouseX >= paletteX && mouseX < paletteX + COLUMN - 2 && mouseY >= listY && mouseY < listY + listHeight) {
+            paletteBar.scrollTo(paletteBar.offset - (float) amount * TILE_PITCH / 2);
+            return true;
+        }
+        if (optionBar.max > 0 && mouseX >= sideX && mouseX < sideX + COLUMN - 2
+                && mouseY >= optionRowY + optionSkip * 16 && mouseY < optionRowY + OPTION_ROWS * 16) {
+            optionBar.scrollTo(Math.round(optionBar.offset) - (amount > 0 ? 1 : -1));
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -1494,7 +1805,8 @@ public class PanelDesignerScreen extends Screen {
         if (partNameBox != null && partNameBox.visible)
             ConsoleGui.field(graphics, theme, sideX, partNameY, COLUMN - 2, 14);
         if (optionTextBox != null && optionTextBox.visible)
-            ConsoleGui.field(graphics, theme, sideX, optionTextBox.getY() - 3, COLUMN - 2, 14);
+            ConsoleGui.field(graphics, theme, sideX, optionTextBox.getY() - 3, optionWidth(), 14);
+        ConsoleGui.field(graphics, theme, paletteX, canvasY, COLUMN - 2, 14);
         for (Renderable widget : renderables)
             widget.render(graphics, mouseX, mouseY, partialTick);
         if (plateColorButton != null && plateColorButton.visible && element instanceof LabelElement plated)
@@ -1506,6 +1818,9 @@ public class PanelDesignerScreen extends Screen {
 
         renderFace(graphics, panel, layout);
         renderBrush(graphics, layout, mouseX, mouseY);
+        renderPalette(graphics, panel, theme, mouseX, mouseY);
+        renderCarried(graphics, panel, layout, mouseX, mouseY);
+        renderRemoving(graphics, layout, mouseX, mouseY);
 
         // Front height: its caption, then its slider, in the footer; the back follows from the angle
         if (panel != null)
@@ -1528,13 +1843,15 @@ public class PanelDesignerScreen extends Screen {
                 renderFrequencySlots(graphics, element, mouseX, mouseY);
             }
             List<PartOption> options = element.options();
-            int[] rows = optionRows(options);
+            int[] rows = optionRows(options, optionStart, optionSkip);
             for (int row = 0; row < OPTION_ROWS; row++) {
                 PartOption.Kind kind = rows[row] < 0 ? null : options.get(rows[row]).kind();
                 if (kind == PartOption.Kind.STEPPER || kind == PartOption.Kind.PICTURE || kind == PartOption.Kind.SOUND)
-                    ConsoleGui.centeredFitted(graphics, font, options.get(rows[row]).label(), sideX + (COLUMN - 2) / 2,
-                            optionRowY + row * 16 + 3, STEPPER_ROOM, StyleColor.TEXT.argb());
+                    ConsoleGui.centeredFitted(graphics, font, options.get(rows[row]).label(), sideX + optionWidth() / 2,
+                            optionRowY + row * 16 + 3, optionWidth() - 32, StyleColor.TEXT.argb());
             }
+            if (optionBar.max > 0)
+                optionBar.draw(graphics, theme, mouseX, mouseY);
             if (element instanceof ColorableElement || element instanceof LabelElement
                     || element instanceof ReadoutElement || element.invertible() || !options.isEmpty())
                 graphics.drawString(font, Component.translatable("gui.create_controlling.options"),
@@ -1577,6 +1894,10 @@ public class PanelDesignerScreen extends Screen {
             // not while a handle is held: it would only cover the track being dragged along
             graphics.renderTooltip(font, font.split(Component.translatable("gui.create_controlling.limits.tooltip"), 170),
                     mouseX, mouseY);
+        } else if (!paletteBar.dragging && carriedType == null && draggingId == null) {
+            int tile = tileAt(mouseX, mouseY);
+            if (tile >= 0)
+                graphics.renderTooltip(font, font.split(costTooltip(shownTypes.get(tile)), 170), mouseX, mouseY);
         }
     }
 
@@ -1815,6 +2136,14 @@ public class PanelDesignerScreen extends Screen {
                 graphics.fill(x0, canvasY + i * SCALE, x1, canvasY + i * SCALE + 1, line);
         }
 
+        UUID moving = dragMoved ? draggingId : null;
+        boolean solid = !painting && drawFaceParts(graphics, panel, layout, e -> !e.id().equals(moving), 0, 0);
+        PanelElement lifted = moving == null ? null : layout.elementById(moving).orElse(null);
+        if (solid && lifted != null && !dragOffFace)
+            drawFaceParts(graphics, panel, layout, e -> e.id().equals(moving),
+                    previewX - lifted.x(), previewY - lifted.y());
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 300);
         for (PanelElement e : layout.elements()) {
             int ex0 = canvasX + Math.round(e.x() * SCALE);
             int ey0 = canvasY + Math.round(e.y() * SCALE);
@@ -1825,7 +2154,12 @@ public class PanelDesignerScreen extends Screen {
                 frame(graphics, ex0, ey0, ex1, ey1, (e instanceof LabelElement ? StyleColor.LABEL_OUTLINE : StyleColor.PART_OUTLINE).argb());
                 continue;
             }
-            if (e instanceof LabelElement label) {
+            if (solid) {
+                if (e instanceof LabelElement && !e.id().equals(moving))
+                    frame(graphics, ex0, ey0, ex1, ey1, StyleColor.LABEL_OUTLINE.argb());
+                if (standsUpright(e) && !e.id().equals(moving))
+                    drawGlyph(graphics, e, ex0, ey0, ex1, ey1);
+            } else if (e instanceof LabelElement label) {
                 frame(graphics, ex0, ey0, ex1, ey1, StyleColor.LABEL_OUTLINE.argb());
                 drawLabel(graphics, label, ex0, ey0, ex1, ey1);
             } else {
@@ -1833,12 +2167,12 @@ public class PanelDesignerScreen extends Screen {
                 graphics.fill(ex0 + 1, ey0 + 1, ex1 - 1, ey1 - 1, fillOf(e));
                 drawGlyph(graphics, e, ex0, ey0, ex1, ey1);
             }
-            if (e.id().equals(selectedId))
+            if (e.id().equals(selectedId) && !(solid && e.id().equals(moving)))
                 frame(graphics, ex0 - 1, ey0 - 1, ex1 + 1, ey1 + 1, StyleColor.SELECTION.argb());
         }
 
         // Drag ghost: white where the component may land, red where it can't
-        if (dragMoved && draggingId != null) {
+        if (dragMoved && draggingId != null && !dragOffFace) {
             PanelElement dragged = layout.elementById(draggingId).orElse(null);
             if (dragged != null) {
                 boolean valid = layout.isAreaFree(previewX, previewY, dragged.width(), dragged.depth(),
@@ -1848,6 +2182,64 @@ public class PanelDesignerScreen extends Screen {
                 graphics.fill(gx, gy, gx + Math.round(dragged.width() * SCALE), gy + Math.round(dragged.depth() * SCALE),
                         (valid ? StyleColor.DRAG_VALID : StyleColor.DRAG_INVALID).argb());
             }
+        }
+        graphics.pose().popPose();
+    }
+
+    private static boolean standsUpright(PanelElement e) {
+        return e instanceof dev.mccastle91.createcontrolling.panel.element.NixieElement || e instanceof NixieStripElement
+                || e instanceof dev.mccastle91.createcontrolling.panel.element.FloorReadoutElement;
+    }
+
+    private boolean face3dFailed;
+    @org.jetbrains.annotations.Nullable
+    private PanelBlockEntity blueprintStand;
+
+    private boolean drawFaceParts(GuiGraphics graphics, PanelBlockEntity panel, PanelLayout layout,
+                                  java.util.function.Predicate<PanelElement> include, float shiftX, float shiftY) {
+        if (face3dFailed)
+            return false;
+        PanelBlockEntity shown = panel;
+        if (shown == null) {
+            if (blueprintStand == null || blueprintStand.getLayout().isHalf() != layout.isHalf())
+                blueprintStand = standFor(layout.isHalf());
+            if (blueprintStand == null) {
+                face3dFailed = true;
+                return false;
+            }
+            if (blueprintStand.getLayout() != layout)
+                blueprintStand.setLayout(layout);
+            shown = blueprintStand;
+        }
+        com.mojang.blaze3d.vertex.PoseStack pose = graphics.pose();
+        pose.pushPose();
+        graphics.enableScissor(canvasX, canvasY, canvasX + CANVAS, canvasY + CANVAS);
+        try {
+            var renderer = net.minecraft.client.Minecraft.getInstance().getBlockEntityRenderDispatcher().getRenderer(shown);
+            if (!(renderer instanceof PanelBlockEntityRenderer<?>))
+                throw new IllegalStateException("no renderer");
+            @SuppressWarnings("unchecked")
+            PanelBlockEntityRenderer<PanelBlockEntity> parts = (PanelBlockEntityRenderer<PanelBlockEntity>) renderer;
+            PanelFaceGeometry face = PanelFaceGeometry.of(shown.getBlockState(), shown.shape());
+            pose.translate(canvasX + shiftX * SCALE, canvasY + shiftY * SCALE, 100);
+            ClientCompat.mulPose(pose, new org.joml.Matrix4f().scaling(1f, -1f, 1f));
+            pose.scale(SCALE * 16f, SCALE * 16f, SCALE * 16f);
+            net.minecraft.world.phys.Vec3 u = face.u(), v = face.v(), n = face.normal(), o = face.origin();
+            pose.mulPose(new org.joml.Quaternionf().setFromNormalized(new org.joml.Matrix3f(
+                    (float) u.x, (float) -v.x, (float) n.x,
+                    (float) u.y, (float) -v.y, (float) n.y,
+                    (float) u.z, (float) -v.z, (float) n.z)));
+            pose.translate(-o.x, -o.y, -o.z);
+            parts.renderParts(shown, 0f, pose, graphics.bufferSource(),
+                    net.minecraft.client.renderer.LightTexture.FULL_BRIGHT, include);
+            graphics.flush();
+            return true;
+        } catch (RuntimeException e) {
+            face3dFailed = true;
+            return false;
+        } finally {
+            pose.popPose();
+            graphics.disableScissor();
         }
     }
 
@@ -1913,10 +2305,19 @@ public class PanelDesignerScreen extends Screen {
     }
 
     private void updateVisibility(PanelBlockEntity panel, PanelElement element) {
-        palette.forEach(w -> w.visible = true);
-        paletteNav.forEach(w -> w.visible = true);
         List<PartOption> options = element == null ? List.of() : element.options();
-        int[] rows = optionRows(options);
+        UUID shownFor = element == null ? null : element.id();
+        if (!java.util.Objects.equals(shownFor, optionsFor)) {
+            optionsFor = shownFor;
+            optionBar.offset = 0;
+        }
+        optionSkip = element == null ? 0 : rowsBeforeOptions(element);
+        int view = OPTION_ROWS - optionSkip;
+        optionBar.place(sideX + COLUMN - 2 - BAR_WIDTH, optionRowY + optionSkip * 16, BAR_WIDTH, view * 16 - 2);
+        optionBar.steps(view <= 0 || options.isEmpty() ? 0 : lastOptionStart(options, view), view,
+                options.stream().mapToInt(PartOption::rows).sum());
+        optionStart = Math.round(optionBar.offset);
+        int[] rows = optionRows(options, optionStart, optionSkip);
         PartOption textOption = null;
         int textRow = -1;
         for (int i = 0; i < OPTION_ROWS; i++) {
@@ -1933,6 +2334,8 @@ public class PanelDesignerScreen extends Screen {
             optionToggle[i].visible = toggle;
             optionLess[i].visible = stepper;
             optionMore[i].visible = stepper;
+            optionToggle[i].setWidth(optionWidth());
+            optionMore[i].setX(sideX + optionWidth() - 14);
             if (toggle) {
                 optionToggle[i].setMessage(option.label());
                 optionToggle[i].setGreen(option.value() != 0);
@@ -1949,6 +2352,8 @@ public class PanelDesignerScreen extends Screen {
             if (shown) {
                 optionTextBox.setY(optionRowY + textRow * 16 + 3);
                 optionTextApply.setY(optionRowY + (textRow + 1) * 16);
+                optionTextBox.setWidth(optionWidth() - 8);
+                optionTextApply.setWidth(optionWidth());
                 optionTextBox.setMaxLength(textOption.max());
                 optionTextBox.setHint(textOption.label());
                 if (!textOption.key().equals(optionTextKey) || !optionTextBox.isFocused())
@@ -2064,6 +2469,91 @@ public class PanelDesignerScreen extends Screen {
                 if (child instanceof AbstractWidget widget)
                     widget.visible = false;
             });
+    }
+
+    private int optionWidth() {
+        return optionBar.max > 0 ? COLUMN - 2 - BAR_WIDTH - 2 : COLUMN - 2;
+    }
+
+    private static final class ScrollBar {
+        int x, y, width, height;
+        float offset, max, view, content;
+        boolean dragging;
+        private double grab;
+        private boolean whole;
+
+        void place(int x, int y, int width, int height) {
+            this.x = x;
+            this.y = y;
+            this.width = width;
+            this.height = height;
+        }
+
+        void size(float content, float view) {
+            this.content = content;
+            this.view = view;
+            this.max = Math.max(0, content - view);
+            this.whole = false;
+            scrollTo(offset);
+        }
+
+        void steps(int last, float view, float content) {
+            this.content = Math.max(view, content);
+            this.view = view;
+            this.max = last;
+            this.whole = true;
+            scrollTo(offset);
+        }
+
+        void scrollTo(float value) {
+            offset = Mth.clamp(whole ? Math.round(value) : value, 0, max);
+        }
+
+        int thumbHeight() {
+            return content <= view ? height : Math.max(10, Math.round(height * view / content));
+        }
+
+        int thumbY() {
+            return y + (max <= 0 ? 0 : Math.round((height - thumbHeight()) * offset / max));
+        }
+
+        boolean over(double mouseX, double mouseY) {
+            return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
+        }
+
+        boolean press(double mouseX, double mouseY) {
+            if (max <= 0 || !over(mouseX, mouseY))
+                return false;
+            int top = thumbY(), size = thumbHeight();
+            grab = mouseY >= top && mouseY < top + size ? mouseY - top : size / 2.0;
+            dragging = true;
+            drag(mouseY);
+            return true;
+        }
+
+        boolean drag(double mouseY) {
+            if (!dragging)
+                return false;
+            int free = height - thumbHeight();
+            if (free > 0)
+                scrollTo((float) ((mouseY - grab - y) / free * max));
+            return true;
+        }
+
+        boolean release() {
+            boolean was = dragging;
+            dragging = false;
+            return was;
+        }
+
+        void draw(GuiGraphics graphics, CasingTheme theme, int mouseX, int mouseY) {
+            if (max <= 0)
+                return;
+            ConsoleGui.field(graphics, theme, x, y, width, height);
+            int top = thumbY(), size = thumbHeight();
+            boolean lit = dragging || (mouseX >= x && mouseX < x + width && mouseY >= top && mouseY < top + size);
+            ConsoleGui.button(graphics, theme, x, top, width, size, lit, false, true);
+        }
     }
 
     private static String formatPx(float px) {

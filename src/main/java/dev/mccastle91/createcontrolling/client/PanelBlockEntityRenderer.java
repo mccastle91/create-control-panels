@@ -87,7 +87,20 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
         // behind a cabinet's shut doors there is nothing to see, unless they are glazed
         if (PanelBlock.doorsClosed(state) && !panel.windowed())
             return;
+        renderParts(panel, partialTick, poseStack, buffers, packedLight, element -> true, true);
+    }
 
+    /** Draws only the parts {@code include} lets through, without the paint; for the designer. */
+    public void renderParts(T panel, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int packedLight,
+                            java.util.function.Predicate<PanelElement> include) {
+        renderParts(panel, partialTick, poseStack, buffers, packedLight, include, false);
+    }
+
+    private void renderParts(T panel, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int packedLight,
+                             java.util.function.Predicate<PanelElement> include, boolean withPaint) {
+        BlockState state = panel.getBlockState();
+        if (!(state.getBlock() instanceof PanelBlock))
+            return;
         component = ComponentPainter.sprite(ComponentPainter.COMPONENT);
         brass = ComponentPainter.sprite(panel.casing().trimTexture());
         iron = ComponentPainter.sprite(ComponentPainter.IRON);
@@ -102,10 +115,13 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
         ComponentPainter p = new ComponentPainter(face, poseStack.last().pose(), buffers);
         Font font = Minecraft.getInstance().font;
 
-        paint(p, panel.getLayout(), dev.mccastle91.createcontrolling.panel.FacePaint.Edges.of(state));
+        if (withPaint)
+            paint(p, panel.getLayout(), dev.mccastle91.createcontrolling.panel.FacePaint.Edges.of(state));
 
         PartRenderContext context = null;
         for (PanelElement element : panel.getLayout().elements()) {
+            if (!include.test(element))
+                continue;
             p.push();
             p.translate(element.x(), element.y(), 0);
             float w = element.width(), d = element.depth(), h = element.height();

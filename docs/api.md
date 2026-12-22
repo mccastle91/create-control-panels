@@ -115,11 +115,11 @@ Add three translations:
 "gui.mymod.springs": "Springs back"
 ```
 
-The first is the palette button (58 px wide, so keep it short); the second is the part's name everywhere else.
+The first is the name on the palette tile (54 px wide, so keep it short); the second is the part's name everywhere else.
 
 ## What you get without doing anything
 
-- The palette button, with the cost in its tooltip. Past 20 component types the palette turns pages.
+- A palette tile showing the part as your renderer draws it, with the cost in its tooltip. The search field above the palette finds it by either name.
 - Placing, dragging, selecting and removing in the designer; the cost charged and refunded; blueprints.
 - Frequency slots, the click ray, the outline under the crosshair (`pickBoxes()` if the part has more than one click zone).
 - Saving, syncing to clients, the dropped console keeping its design.
@@ -128,7 +128,7 @@ The first is the palette button (58 px wide, so keep it short); the second is th
 
 ## Options
 
-`options()` is asked every frame while the part is selected, so build it from the part's current state. Up to four rows are shown.
+`options()` is asked every frame while the part is selected, so build it from the part's current state. Up to five rows show at a time, fewer below settings the part gets from its class (color, limits). With more, they scroll.
 
 - `PartOption.toggle(key, label, on)` is one button that reads `label` and is green while on.
 - `PartOption.stepper(key, label, value, min, max, step)` is `label` between a - and a + button. Put the value in the label ("Delay: 5 t").
