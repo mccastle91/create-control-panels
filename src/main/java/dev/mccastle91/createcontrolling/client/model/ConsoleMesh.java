@@ -232,14 +232,13 @@ public final class ConsoleMesh {
             quad(casing, new Vec3(0, 0, 1),
                     p(0, 0, z1), 0, 16, p(1, 0, z1), 16, 16, p(1, f, z1), 16, side(f), p(0, f, z1), 0, side(f));
         // sides: trapezoids following the slope (they only join on flat consoles)
+        // (a half panel's are half a block long: framedWall keeps the casing's border at both ends)
         connect(c.n(), c.s());
         if (!c.w())
-            quad(casing, new Vec3(-1, 0, 0),
-                    p(0, 0, z0), u0, 16, p(0, 0, z1), u1, 16, p(0, f, z1), u1, side(f), p(0, b, z0), u0, side(b));
+            framedWall(casing, new Vec3(-1, 0, 0), p(0, 0, z0), p(0, 0, z1), b, f, u0, u1, u0, u1);
         connect(c.s(), c.n());
         if (!c.e())
-            quad(casing, new Vec3(1, 0, 0),
-                    p(1, 0, z1), 16 - u1, 16, p(1, 0, z0), 16 - u0, 16, p(1, b, z0), 16 - u0, side(b), p(1, f, z1), 16 - u1, side(f));
+            framedWall(casing, new Vec3(1, 0, 0), p(1, 0, z1), p(1, 0, z0), f, b, 16 - u1, 16 - u0, 16 - u1, 16 - u0);
         ctIndex = -1;
     }
 
@@ -281,6 +280,46 @@ public final class ConsoleMesh {
                           float h0, float h1, float v0, float v1) {
         quad(casing, normal, p(xa, h0 / 16, za), 0, v0, p(xb, h0 / 16, zb), 16, v0,
                 p(xb, h1 / 16, zb), 16, v1, p(xa, h1 / 16, za), 0, v1);
+    }
+
+    /**
+     * A wall standing on the floor from {@code a} to {@code b} (model space,
+     * y 0; {@code ha} and {@code hb} its heights there, blocks), its texture
+     * laid as on a whole block's side: u {@code ua} at a and {@code ub} at b,
+     * the casing's bottom row at the floor. It is one piece of a straight
+     * wall that runs from u {@code runLeft} to {@code runRight} (a regular
+     * console's wall is a whole run). A run shorter than the block would show
+     * the middle of the casing at an end that isn't on the block's edge, so
+     * it takes the casing's left columns for its left half and the right
+     * columns for its right half instead, as a surface cabinet's low walls do
+     * with the rows: the border runs all the way round it. A copycat skin
+     * lays itself by world position and ignores these u.
+     */
+    void framedWall(TextureAtlasSprite casing, Vec3 normal, Vec3 a, Vec3 b, double ha, double hb, float ua, float ub,
+                    float runLeft, float runRight) {
+        float length = runRight - runLeft;
+        if (length >= 16f - 1e-4f) {
+            quad(casing, normal, a, ua, 16, b, ub, 16, b.add(0, hb, 0), ub, side(hb), a.add(0, ha, 0), ua, side(ha));
+            return;
+        }
+        float middle = runLeft + length / 2f;
+        if ((ua - middle) * (ub - middle) < -1e-8f) {
+            // the piece crosses the run's middle: split it there
+            double t = (middle - ua) / (ub - ua);
+            Vec3 m = a.add(b.subtract(a).scale(t));
+            double hm = ha + (hb - ha) * t;
+            framedWall(casing, normal, a, m, ha, hm, ua, middle, runLeft, runRight);
+            framedWall(casing, normal, m, b, hm, hb, middle, ub, runLeft, runRight);
+            return;
+        }
+        float ma = framedU(ua, runLeft, runRight), mb = framedU(ub, runLeft, runRight);
+        quad(casing, normal, a, ma, 16, b, mb, 16, b.add(0, hb, 0), mb, side(hb), a.add(0, ha, 0), ma, side(ha));
+    }
+
+    /** u in a run shorter than the block: the left half from the casing's left edge, the right half from its right. */
+    private static float framedU(float u, float runLeft, float runRight) {
+        float length = runRight - runLeft;
+        return u - runLeft <= length / 2f + 1e-5f ? u - runLeft : 16f - (runRight - u);
     }
 
     /** As {@link #connect}, for a strip that runs down its texture: joined above and below. */

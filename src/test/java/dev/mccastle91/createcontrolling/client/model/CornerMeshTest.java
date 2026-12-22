@@ -167,4 +167,67 @@ class CornerMeshTest {
             assertEquals(p[1], p[3], 1e-6, "v follows y");
         }
     }
+
+    /** The texture u of a quad's corner, in the casing's own px (the test sprite sits at the atlas origin). */
+    private static double localU(BakedQuad quad, int i) {
+        return Float.intBitsToFloat(quad.getVertices()[i * 8 + 4]) * 256;
+    }
+
+    /**
+     * Every wall of a half body, however short, shows the casing's border at
+     * both ends, as a whole block's side does: walls in one plane together run
+     * from the texture's first column to its last. Found in the dev client: a
+     * half body's wall took the casing by its place in the block, so its cut
+     * end showed bare middle texture.
+     */
+    private static void assertWallsFramedAtBothEnds(ConsoleMesh.Mesh mesh, TextureAtlasSprite casing, Vec3 up, String label) {
+        java.util.Map<String, double[]> planes = new java.util.HashMap<>();
+        for (BakedQuad quad : mesh.quads()) {
+            if (quad.getSprite() != casing)
+                continue;
+            Vec3 area = areaVector(quad);
+            if (area.length() < 1e-9 || Math.abs(area.dot(up) / area.length()) > 0.5)
+                continue;
+            Vec3 n = area.scale(1 / area.length());
+            String key = Math.round(n.x * 100) + "," + Math.round(n.z * 100) + "," + Math.round(n.dot(vertex(quad, 0)) * 1000);
+            double[] range = planes.computeIfAbsent(key, k -> new double[] { Double.MAX_VALUE, -Double.MAX_VALUE });
+            for (int i = 0; i < 4; i++) {
+                range[0] = Math.min(range[0], localU(quad, i));
+                range[1] = Math.max(range[1], localU(quad, i));
+            }
+        }
+        assertFalse(planes.isEmpty(), label + ": has walls");
+        for (var entry : planes.entrySet()) {
+            assertEquals(0, entry.getValue()[0], 1e-3, label + ": wall " + entry.getKey() + " starts at the border");
+            assertEquals(16, entry.getValue()[1], 1e-3, label + ": wall " + entry.getKey() + " ends at the border");
+        }
+    }
+
+    @Test
+    void halfWallsShowTheFrameAtBothEnds() {
+        TextureAtlasSprite casing = sprite("casing"), plate = sprite("plate");
+        for (AttachFace face : new AttachFace[] { AttachFace.FLOOR, AttachFace.CEILING })
+            for (float angle : new float[] { 0f, 15f }) {
+                boolean turned = face == AttachFace.CEILING;
+                ConsoleOrientation orientation = ConsoleOrientation.of(face, Direction.NORTH);
+                // a half console in either half of its block
+                for (float offset : new float[] { 0f, 8f }) {
+                    ConsoleShape shape = ConsoleShape.of(angle, 2f, turned, ConsoleShape.HALF_DEPTH, offset);
+                    ConsoleMesh.Mesh mesh = ConsoleMesh.build(orientation, shape, ConsoleMesh.Connections.NONE, casing, null, plate,
+                            null, true, false, null);
+                    assertWallsFramedAtBothEnds(mesh, casing, orientation.normal(), "half console " + face + " " + angle + " at " + offset);
+                }
+                // and every half corner
+                for (CornerKind kind : CornerKind.values())
+                    for (CornerSize size : CornerSize.values()) {
+                        if (size == CornerSize.FULL)
+                            continue;
+                        ConsoleShape shape = ConsoleShape.of(angle, 2f, turned, ConsoleShape.HALF_DEPTH, 0f);
+                        CornerMesh.Corner corner = new CornerMesh.Corner(kind, size, turned, FacePaint.Edges.NONE, FacePaint.Edges.NONE);
+                        ConsoleMesh.Mesh mesh = ConsoleMesh.build(orientation, shape, ConsoleMesh.Connections.NONE, casing, null, plate,
+                                null, true, false, null, corner);
+                        assertWallsFramedAtBothEnds(mesh, casing, orientation.normal(), kind + " " + size + " " + face + " " + angle);
+                    }
+            }
+    }
 }

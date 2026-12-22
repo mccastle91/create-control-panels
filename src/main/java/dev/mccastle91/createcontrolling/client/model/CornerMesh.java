@@ -13,6 +13,9 @@ import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * The body of a corner console (see {@link CornerGeometry}), drawn with
  * {@link ConsoleMesh}'s own pieces so it looks like the consoles beside it.
@@ -127,6 +130,9 @@ public final class CornerMesh {
     /** The walls under every edge of each side's plan but the crease and the joined edges that are joined. */
     private static void walls(ConsoleMesh mesh, CornerGeometry g, ConsoleMesh.Connections c, TextureAtlasSprite casing) {
         boolean[] joined = { c.n(), c.s(), c.w(), c.e() };
+        // every wall to stand, first: one straight wall may be two pieces, one under each side
+        List<float[][]> pieces = new ArrayList<>();
+        List<Integer> owners = new ArrayList<>();
         for (int side = 0; side < CornerGeometry.SIDES; side++) {
             float[][] plan = g.planPolygon(side);
             for (int i = 0; i < plan.length; i++) {
@@ -136,10 +142,44 @@ public final class CornerMesh {
                 int edge = blockEdge(a, b);
                 if (edge >= 0 && edge == g.joinedEdge(side) && joined[edge])
                     continue;
-                wall(mesh, g, side, a, b, plan, joined, casing);
+                pieces.add(new float[][] { a, b });
+                owners.add(side);
             }
         }
+        for (int i = 0; i < pieces.size(); i++) {
+            int side = owners.get(i);
+            wall(mesh, g, side, pieces.get(i)[0], pieces.get(i)[1], g.planPolygon(side), joined, casing, run(pieces, i));
+        }
         mesh.unconnected();
+    }
+
+    /**
+     * The straight wall piece {@code index} is part of: {line, from, to}, where
+     * line is 0 for a wall along x (from and to are x) and 1 along z, the
+     * pieces on its line that touch it end to end merged in.
+     */
+    private static float[] run(List<float[][]> pieces, int index) {
+        float[][] piece = pieces.get(index);
+        boolean alongX = Math.abs(piece[0][1] - piece[1][1]) < EPS;
+        int along = alongX ? 0 : 1, across = alongX ? 1 : 0;
+        float line = piece[0][across];
+        float from = Math.min(piece[0][along], piece[1][along]), to = Math.max(piece[0][along], piece[1][along]);
+        boolean grew = true;
+        while (grew) {
+            grew = false;
+            for (float[][] other : pieces) {
+                boolean otherAlongX = Math.abs(other[0][1] - other[1][1]) < EPS;
+                if (otherAlongX != alongX || Math.abs(other[0][across] - line) > EPS)
+                    continue;
+                float lo = Math.min(other[0][along], other[1][along]), hi = Math.max(other[0][along], other[1][along]);
+                if (lo <= to + EPS && hi >= from - EPS && (lo < from - EPS || hi > to + EPS)) {
+                    from = Math.min(from, lo);
+                    to = Math.max(to, hi);
+                    grew = true;
+                }
+            }
+        }
+        return new float[] { along, from, to };
     }
 
     /** The model edge (n, s, w, e) both points lie on, or -1. */
@@ -169,7 +209,7 @@ public final class CornerMesh {
      * an edge that is joined.
      */
     private static void wall(ConsoleMesh mesh, CornerGeometry g, int side, float[] a, float[] b, float[][] plan,
-                             boolean[] joined, TextureAtlasSprite casing) {
+                             boolean[] joined, TextureAtlasSprite casing, float[] run) {
         float ha = g.sideHeight(side, a[0], a[1]) / B, hb = g.sideHeight(side, b[0], b[1]) / B;
         if (ha < 1e-4f && hb < 1e-4f)
             return;
@@ -183,27 +223,29 @@ public final class CornerMesh {
         cz /= plan.length;
         boolean alongX = Math.abs(a[1] - b[1]) < EPS;
         Vec3 normal;
-        float ua, ub;
+        float ua, ub, ra, rb;
         if (alongX) {
             boolean south = a[1] > cz;
             normal = new Vec3(0, 0, south ? 1 : -1);
             ua = south ? a[0] : B - a[0];
             ub = south ? b[0] : B - b[0];
+            ra = south ? run[1] : B - run[1];
+            rb = south ? run[2] : B - run[2];
         } else {
             boolean east = a[0] > cx;
             normal = new Vec3(east ? 1 : -1, 0, 0);
             ua = east ? B - a[1] : a[1];
             ub = east ? B - b[1] : b[1];
+            ra = east ? B - run[1] : run[1];
+            rb = east ? B - run[2] : run[2];
         }
         // texture-left is the end with the lower u
         boolean aLeft = ua < ub;
         boolean aJoined = endJoined(g, a, b, joined), bJoined = endJoined(g, b, a, joined);
         mesh.connect(aLeft ? aJoined : bJoined, aLeft ? bJoined : aJoined);
-        mesh.quad(casing, normal,
-                ConsoleMesh.p(a[0] / B, 0, a[1] / B), ua, 16,
-                ConsoleMesh.p(b[0] / B, 0, b[1] / B), ub, 16,
-                ConsoleMesh.p(b[0] / B, hb, b[1] / B), ub, ConsoleMesh.side(hb),
-                ConsoleMesh.p(a[0] / B, ha, a[1] / B), ua, ConsoleMesh.side(ha));
+        // (a wall shorter than the block keeps the casing's border at both ends of its run)
+        mesh.framedWall(casing, normal, ConsoleMesh.p(a[0] / B, 0, a[1] / B), ConsoleMesh.p(b[0] / B, 0, b[1] / B),
+                ha, hb, ua, ub, Math.min(ra, rb), Math.max(ra, rb));
     }
 
     /** Whether the wall from {@code end} to {@code other} runs on, at {@code end}, into a joined neighbour's. */
