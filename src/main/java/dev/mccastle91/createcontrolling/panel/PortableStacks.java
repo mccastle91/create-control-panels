@@ -5,6 +5,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Items;
 
 import java.util.List;
 
@@ -21,9 +22,11 @@ final class PortableStacks {
 
     /**
      * Rewrites every saved stack under {@code root} in the portable form, and
-     * takes out those of items that don't exist here. A stack is any compound
-     * with a text {@code id} and a number {@code Count} or {@code count}, so
-     * add-on parts' stacks are covered too. Returns how many were taken out.
+     * takes out those of items that don't exist here. Any compound with a
+     * text {@code id} is taken for a stack, so add-on parts' stacks are
+     * covered too. Its count is not asked for: 1.21 reads a stack without one,
+     * and such a stack would keep whatever data a stranger's file gave it.
+     * Returns how many were taken out.
      */
     static int normalize(CompoundTag root) {
         int removed = 0;
@@ -64,14 +67,13 @@ final class PortableStacks {
     }
 
     private static boolean isStack(CompoundTag tag) {
-        return tag.contains("id", Tag.TAG_STRING)
-                && (tag.contains("Count", Tag.TAG_ANY_NUMERIC) || tag.contains("count", Tag.TAG_ANY_NUMERIC));
+        return tag.contains("id", Tag.TAG_STRING);
     }
 
-    /** False if there is no such item here. */
+    /** False if there is no such item here. Air is in the registry, but no stack can be made of it. */
     private static boolean rewrite(CompoundTag stack) {
         ResourceLocation id = ResourceLocation.tryParse(stack.getString("id"));
-        if (id == null || !BuiltInRegistries.ITEM.containsKey(id))
+        if (id == null || !BuiltInRegistries.ITEM.containsKey(id) || BuiltInRegistries.ITEM.get(id) == Items.AIR)
             return false;
         for (String key : List.copyOf(stack.getAllKeys()))
             stack.remove(key);

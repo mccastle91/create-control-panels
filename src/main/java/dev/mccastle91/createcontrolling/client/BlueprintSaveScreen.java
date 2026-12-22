@@ -17,6 +17,8 @@ class BlueprintSaveScreen extends BlueprintFileScreen {
 
     private String typed = "";
     private boolean replacing;
+    /** Enter is still down from the last press: its repeats must not confirm "Replace?". */
+    private boolean enterHeld;
     private ThemedButton saveButton;
 
     BlueprintSaveScreen(PanelDesignerScreen parent, InteractionHand hand) {
@@ -81,10 +83,19 @@ class BlueprintSaveScreen extends BlueprintFileScreen {
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         // Enter does what the button does, unless another button has the focus
         if ((keyCode == 257 || keyCode == 335) && getFocused() instanceof EditBox) {
-            save();
+            if (!enterHeld)
+                save();
+            enterHeld = true;
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == 257 || keyCode == 335)
+            enterHeld = false;
+        return super.keyReleased(keyCode, scanCode, modifiers);
     }
 
     @Override

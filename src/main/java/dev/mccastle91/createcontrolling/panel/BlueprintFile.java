@@ -41,6 +41,9 @@ public final class BlueprintFile {
     public static final int MAX_FILE_BYTES = 30_000;
     public static final long MAX_UNPACKED_BYTES = 2_097_152L;
 
+    /** How many of a file's parts are tried, fitting or not: four times what a console can be set to hold. */
+    private static final int MAX_PARTS_TRIED = 1024;
+
     private static final String TAG_FORMAT = "Format";
     private static final String TAG_LAYOUT = "Layout";
 
@@ -105,7 +108,7 @@ public final class BlueprintFile {
         PanelLayout layout = PanelLayout.load(saved, registries);
         int partsLeftOut = 0;
         for (int i = 0; i < parts.size(); i++) {
-            PanelElement element = layout.elementCount() < PanelLayout.maxElements()
+            PanelElement element = i < MAX_PARTS_TRIED && layout.elementCount() < PanelLayout.maxElements()
                     ? loadPart(parts.getCompound(i), registries) : null;
             if (element == null || !layout.isAreaFree(element.x(), element.y(), element.width(), element.depth(),
                     element.id(), element instanceof LabelElement)) {

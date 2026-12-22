@@ -190,6 +190,49 @@ class BlueprintFileTest {
         assertTrue(pair.second().is(Items.REDSTONE));
     }
 
+    /** 1.21 reads a stack with no count, or a senseless one, as one item: such a stack must not keep its data either. */
+    @Test
+    void aStackWithoutAProperCountKeepsNoDataEither() throws Exception {
+        CompoundTag data = new CompoundTag();
+        data.putString("smuggled", "x".repeat(1000));
+        CompoundTag components = new CompoundTag();
+        components.put("minecraft:custom_data", data);
+        for (boolean textCount : new boolean[] { false, true }) {
+            CompoundTag stack = new CompoundTag();
+            stack.putString("id", "minecraft:stone");
+            stack.put("components", components.copy());
+            if (textCount)
+                stack.putString("count", "x");
+            CompoundTag placard = part("placard", 1, 1);
+            placard.put("Item", stack);
+            PanelElement back = BlueprintFile.decode(gzip(root(placard)), registries).layout().elements().get(0);
+            assertEquals(stack("minecraft:stone").getString("id"), back.save(registries).getCompound("Item").getString("id"));
+            assertTrue(!back.save(registries).toString().contains("smuggled"), "text count: " + textCount);
+        }
+    }
+
+    /** Air is a registered item, but no stack can be made of it. */
+    @Test
+    void airIsLeftOutAndCounted() throws Exception {
+        CompoundTag placard = part("placard", 1, 1);
+        placard.put("Item", stack("minecraft:air"));
+        BlueprintFile.Loaded loaded = BlueprintFile.decode(gzip(root(placard)), registries);
+        assertEquals(1, loaded.itemsLeftOut());
+        assertEquals(1, loaded.layout().elementCount());
+    }
+
+    /** However many parts a file lists, only so many are tried: the rest are counted unread. */
+    @Test
+    void aFileListingThousandsOfPartsIsNotWorkedThrough() throws Exception {
+        CompoundTag[] parts = new CompoundTag[3000];
+        for (int i = 0; i < parts.length; i++)
+            parts[i] = part("lamp", 1, 1);
+        parts[parts.length - 1] = part("lamp", 8, 8); // would fit, if it were reached
+        BlueprintFile.Loaded loaded = BlueprintFile.decode(gzip(root(parts)), registries);
+        assertEquals(1, loaded.layout().elementCount());
+        assertEquals(2999, loaded.partsLeftOut());
+    }
+
     @Test
     void unknownPartsAreLeftOutAndCounted() throws Exception {
         BlueprintFile.Loaded loaded = BlueprintFile.decode(gzip(root(part("nomod:dial", 1, 1), part("lamp", 8, 8))), registries);

@@ -509,6 +509,9 @@ public class PanelDesignerScreen extends Screen {
         // typing stops when the label is full; shortening is always allowed
         labelTextBox.setFilter(text -> loadingLabelText || text.length() < labelTextBox.getValue().length()
                 || labelTextFits(text));
+        // the box is new after a resize or a visit to another window: an empty one would wipe the label on Apply
+        if (selected() instanceof LabelElement label)
+            loadLabelText(label);
         addRenderableWidget(labelTextBox);
         labelOnly.add(button(Component.translatable("gui.create_controlling.apply"), b -> sendLabelText(), sideX, y + 16, 58));
         labelOnly.add(button(Component.translatable("gui.create_controlling.align"), b -> cycleAlignment(), sideX + 60, y + 16, 58));
@@ -683,8 +686,9 @@ public class PanelDesignerScreen extends Screen {
         selectedId = null;
     }
 
-    /** A blueprint only: says what came of saving or loading a file. */
+    /** A blueprint only: says what came of saving or loading a file, in the column shown while nothing is selected. */
     void notice(Component notice) {
+        setPainting(false); // which also selects nothing
         fileNotice = notice;
     }
 
