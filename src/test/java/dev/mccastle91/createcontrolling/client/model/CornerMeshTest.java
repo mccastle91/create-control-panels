@@ -178,7 +178,8 @@ class CornerMeshTest {
      * both ends, as a whole block's side does: walls in one plane together run
      * from the texture's first column to its last. Found in the dev client: a
      * half body's wall took the casing by its place in the block, so its cut
-     * end showed bare middle texture.
+     * end showed bare middle texture; then, laid half and half, a short wall's
+     * texture looked bunched up (the user's word): only the end 3 px move.
      */
     private static void assertWallsFramedAtBothEnds(ConsoleMesh.Mesh mesh, TextureAtlasSprite casing, Vec3 up, String label) {
         java.util.Map<String, double[]> planes = new java.util.HashMap<>();
@@ -191,6 +192,17 @@ class CornerMeshTest {
             Vec3 n = area.scale(1 / area.length());
             String key = Math.round(n.x * 100) + "," + Math.round(n.z * 100) + "," + Math.round(n.dot(vertex(quad, 0)) * 1000);
             double[] range = planes.computeIfAbsent(key, k -> new double[] { Double.MAX_VALUE, -Double.MAX_VALUE });
+            // never squeezed: a wall piece shows as many casing columns as it is px long
+            double uMin = Double.MAX_VALUE, uMax = -Double.MAX_VALUE, along = 0;
+            for (int i = 0; i < 4; i++) {
+                uMin = Math.min(uMin, localU(quad, i));
+                uMax = Math.max(uMax, localU(quad, i));
+                for (int j = 0; j < 4; j++) {
+                    Vec3 d = vertex(quad, i).subtract(vertex(quad, j));
+                    along = Math.max(along, Math.sqrt(d.x * d.x + d.z * d.z) * 16);
+                }
+            }
+            assertEquals(along, uMax - uMin, 1e-3, label + ": a wall's texture is laid one texel to the px");
             for (int i = 0; i < 4; i++) {
                 range[0] = Math.min(range[0], localU(quad, i));
                 range[1] = Math.max(range[1], localU(quad, i));
@@ -229,5 +241,62 @@ class CornerMeshTest {
                         assertWallsFramedAtBothEnds(mesh, casing, orientation.normal(), kind + " " + size + " " + face + " " + angle);
                     }
             }
+    }
+
+
+    /**
+     * Smooth lighting shades a quad's corner i as the i-th corner of the
+     * quad's bounds on its face (see ConsoleMesh.vanillaStart), wherever the
+     * corner really is. On a corner every face quad's corners must therefore
+     * sit near those bounds corners, or the light of somewhere else is drawn
+     * there. Found in the dev client (2026-12-21): pieces cut by the crease
+     * were whole triangles, and a dark wedge ran along the crease under a
+     * ceiling and by walls. Measured across the face, not along its normal,
+     * since a slope's corners are at different heights by design.
+     */
+    @Test
+    void cornerFaceQuadsAreShadedWhereTheyAre() {
+        TextureAtlasSprite casing = sprite("casing"), plate = sprite("plate");
+        for (CornerKind kind : CornerKind.values())
+            for (CornerSize size : CornerSize.values())
+                for (AttachFace face : new AttachFace[] { AttachFace.FLOOR, AttachFace.CEILING })
+                    for (float angle : ANGLES) {
+                        boolean turned = face == AttachFace.CEILING;
+                        ConsoleShape shape = ConsoleShape.of(angle, 2f, turned);
+                        CornerMesh.Corner corner = new CornerMesh.Corner(kind, size, turned, FacePaint.Edges.NONE, FacePaint.Edges.NONE);
+                        ConsoleOrientation orientation = ConsoleOrientation.of(face, Direction.NORTH);
+                        ConsoleMesh.Mesh mesh = ConsoleMesh.build(orientation, shape, ConsoleMesh.Connections.NONE, casing, null, plate,
+                                null, true, false, null, corner);
+                        Vec3 up = orientation.normal();
+                        double worst = 0;
+                        for (BakedQuad quad : mesh.quads()) {
+                            Vec3 area = areaVector(quad);
+                            if (area.length() < 1e-9 || area.dot(up) / area.length() < 0.5)
+                                continue;
+                            // the side the game shades it as: the one baked into the quad
+                            Direction side = quad.getDirection();
+                            double[] bounds = { 9, -9, 9, -9, 9, -9 };
+                            for (int k = 0; k < 4; k++) {
+                                Vec3 p = vertex(quad, k);
+                                bounds[0] = Math.min(bounds[0], p.y);
+                                bounds[1] = Math.max(bounds[1], p.y);
+                                bounds[2] = Math.min(bounds[2], p.z);
+                                bounds[3] = Math.max(bounds[3], p.z);
+                                bounds[4] = Math.min(bounds[4], p.x);
+                                bounds[5] = Math.max(bounds[5], p.x);
+                            }
+                            net.minecraft.client.renderer.FaceInfo info = net.minecraft.client.renderer.FaceInfo.fromFacing(side);
+                            for (int k = 0; k < 4; k++) {
+                                net.minecraft.client.renderer.FaceInfo.VertexInfo at = info.getVertexInfo(k);
+                                Vec3 p = vertex(quad, k);
+                                Vec3 d = new Vec3(p.x - bounds[at.xFace], p.y - bounds[at.yFace], p.z - bounds[at.zFace]);
+                                Vec3 axis = new Vec3(side.getStepX(), side.getStepY(), side.getStepZ());
+                                double off = d.subtract(axis.scale(d.dot(axis))).length() * 16;
+                                worst = Math.max(worst, off);
+                            }
+                        }
+                        assertTrue(worst <= 1.5, kind + " " + size + " " + face + " " + angle
+                                + ": a face corner is shaded as a place " + worst + " px away");
+                    }
     }
 }

@@ -447,6 +447,47 @@ public class CornerGameTests {
         helper.succeed();
     }
 
+    /**
+     * Every full corner, outer and inner, on a floor and on a ceiling, finds
+     * a run to join on each of its two joined edges, and on no other edge:
+     * one run facing per edge. Found in the dev client (2026-12-21): ceiling
+     * corners showed their frame and a line of the walls behind along edges
+     * that should have been joined.
+     */
+    @GameTest(template = EMPTY, timeoutTicks = 400)
+    public void everyCornerFindsARunOnBothJoinedEdges(GameTestHelper helper) {
+        floor(helper);
+        StringBuilder found = new StringBuilder();
+        boolean ok = true;
+        for (PanelBlock block : new PanelBlock[] { CCContent.OUTER_CORNER_PANEL.get(), CCContent.INNER_CORNER_PANEL.get() })
+            for (AttachFace face : new AttachFace[] { AttachFace.FLOOR, AttachFace.CEILING })
+                for (Direction cornerFacing : Direction.Plane.HORIZONTAL) {
+                    int joins = 0;
+                    java.util.Set<Direction> edgesJoined = new java.util.HashSet<>();
+                    for (Direction toward : Direction.Plane.HORIZONTAL)
+                        for (Direction runFacing : Direction.Plane.HORIZONTAL) {
+                            BlockPos run = CORNER.relative(toward);
+                            put(helper, CORNER, placed(block.defaultBlockState(), face, cornerFacing), 15);
+                            put(helper, run, placed(CCContent.CONTROL_PANEL.getDefaultState(), face, runFacing), 15);
+                            refresh(helper, CORNER, run);
+                            BlockState corner = helper.getBlockState(CORNER);
+                            boolean joined = corner.getValue(PanelBlock.CONNECT_N) || corner.getValue(PanelBlock.CONNECT_S)
+                                    || corner.getValue(PanelBlock.CONNECT_W) || corner.getValue(PanelBlock.CONNECT_E);
+                            if (joined) {
+                                joins++;
+                                edgesJoined.add(toward);
+                            }
+                            helper.setBlock(run, Blocks.AIR.defaultBlockState());
+                        }
+                    String what = block.cornerKind() + " " + face + " " + cornerFacing + ": " + joins + " joins on " + edgesJoined;
+                    found.append(what).append("; ");
+                    if (joins != 2 || edgesJoined.size() != 2)
+                        ok = false;
+                }
+        check(ok, "Each corner should join one run on each of two edges: " + found);
+        helper.succeed();
+    }
+
     @GameTest(template = EMPTY)
     public void aPartedCornerEdgeStaysParted(GameTestHelper helper) {
         floor(helper);

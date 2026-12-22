@@ -282,18 +282,22 @@ public final class ConsoleMesh {
                 p(xb, h1 / 16, zb), 16, v1, p(xa, h1 / 16, za), 0, v1);
     }
 
+    /** How many columns of the casing's border a cut wall end takes (the user's call: "the last three pixels"). */
+    static final float WALL_BORDER = 3f;
+
     /**
      * A wall standing on the floor from {@code a} to {@code b} (model space,
      * y 0; {@code ha} and {@code hb} its heights there, blocks), its texture
      * laid as on a whole block's side: u {@code ua} at a and {@code ub} at b,
      * the casing's bottom row at the floor. It is one piece of a straight
      * wall that runs from u {@code runLeft} to {@code runRight} (a regular
-     * console's wall is a whole run). A run shorter than the block would show
-     * the middle of the casing at an end that isn't on the block's edge, so
-     * it takes the casing's left columns for its left half and the right
-     * columns for its right half instead, as a surface cabinet's low walls do
-     * with the rows: the border runs all the way round it. A copycat skin
-     * lays itself by world position and ignores these u.
+     * console's wall is a whole run). A run shorter than the block ends
+     * somewhere inside the block, where the casing has no border, so the last
+     * {@link #WALL_BORDER} px at each end take the border's columns instead
+     * (u 0-3 at the left end, 13-16 at the right) and everything between
+     * keeps its own place in the casing: the border runs round the wall and
+     * nothing is squeezed. A copycat skin lays itself by world position and
+     * ignores these u.
      */
     void framedWall(TextureAtlasSprite casing, Vec3 normal, Vec3 a, Vec3 b, double ha, double hb, float ua, float ub,
                     float runLeft, float runRight) {
@@ -302,24 +306,35 @@ public final class ConsoleMesh {
             quad(casing, normal, a, ua, 16, b, ub, 16, b.add(0, hb, 0), ub, side(hb), a.add(0, ha, 0), ua, side(ha));
             return;
         }
-        float middle = runLeft + length / 2f;
-        if ((ua - middle) * (ub - middle) < -1e-8f) {
-            // the piece crosses the run's middle: split it there
-            double t = (middle - ua) / (ub - ua);
-            Vec3 m = a.add(b.subtract(a).scale(t));
-            double hm = ha + (hb - ha) * t;
-            framedWall(casing, normal, a, m, ha, hm, ua, middle, runLeft, runRight);
-            framedWall(casing, normal, m, b, hm, hb, middle, ub, runLeft, runRight);
-            return;
+        float border = Math.min(WALL_BORDER, length / 2f);
+        // split the piece where the border columns end, so each part's u runs on without a jump
+        for (float cut : new float[] { runLeft + border, runRight - border }) {
+            if ((ua - cut) * (ub - cut) < -1e-8f) {
+                double t = (cut - ua) / (ub - ua);
+                Vec3 m = a.add(b.subtract(a).scale(t));
+                double hm = ha + (hb - ha) * t;
+                framedWall(casing, normal, a, m, ha, hm, ua, cut, runLeft, runRight);
+                framedWall(casing, normal, m, b, hm, hb, cut, ub, runLeft, runRight);
+                return;
+            }
         }
-        float ma = framedU(ua, runLeft, runRight), mb = framedU(ub, runLeft, runRight);
+        float mid = (ua + ub) / 2f;
+        float ma = framedU(ua, mid, runLeft, runRight, border), mb = framedU(ub, mid, runLeft, runRight, border);
         quad(casing, normal, a, ma, 16, b, mb, 16, b.add(0, hb, 0), mb, side(hb), a.add(0, ha, 0), ma, side(ha));
     }
 
-    /** u in a run shorter than the block: the left half from the casing's left edge, the right half from its right. */
-    private static float framedU(float u, float runLeft, float runRight) {
-        float length = runRight - runLeft;
-        return u - runLeft <= length / 2f + 1e-5f ? u - runLeft : 16f - (runRight - u);
+    /**
+     * u at {@code u} on a run shorter than the block: the border's columns in
+     * the end {@code border} px, its own place elsewhere. {@code mid} is the
+     * middle of the piece it belongs to, which says which band a point on a
+     * band's edge counts in.
+     */
+    static float framedU(float u, float mid, float runLeft, float runRight, float border) {
+        if (mid < runLeft + border)
+            return u - runLeft;
+        if (mid > runRight - border)
+            return 16f - (runRight - u);
+        return u;
     }
 
     /** As {@link #connect}, for a strip that runs down its texture: joined above and below. */
@@ -484,20 +499,134 @@ public final class ConsoleMesh {
 
     /**
      * As {@link #faceRect}, facing {@code normal}, and cut to {@link #clip}
-     * when there is one: what is left of the rectangle is a convex polygon of
-     * up to five corners, sent as quads (a triangle is a quad with two
-     * corners in one place), its texture laid as on the whole rectangle.
+     * when there is one, its texture laid as on the whole rectangle.
+     * <p>
+     * Smooth lighting shades a quad's corners by its bounds, not by where they
+     * are (see {@link #vanillaStart}), so a piece cut by the crease, whose
+     * corners on the cut are nowhere near its bounds' corners, takes the light
+     * of a place up to a block away: under a ceiling, or by a wall, the two
+     * halves of a corner showed a dark wedge along the crease (the user's
+     * screenshots, 2026-12-21). A rectangle the crease crosses is therefore
+     * cut into cells about {@link #CREASE_STRIP} px square where the crease
+     * runs through it (see {@link #cutArea}), each then cut to the crease, so
+     * no corner sits more than about a pixel from the bounds corner it is
+     * shaded as; what the crease misses is sent as few rectangles as it can.
      */
     private void faceArea(TextureAtlasSprite sprite, Vec3 normal, float x0, float y0, float x1, float y1,
                           float u0, float v0, float u1, float v1) {
         if (clip == null) {
-            quad(sprite, normal,
-                    face.point(x0, y0, 0), u0, v0,
-                    face.point(x0, y1, 0), u0, v1,
-                    face.point(x1, y1, 0), u1, v1,
-                    face.point(x1, y0, 0), u1, v0);
+            rect(sprite, normal, x0, y0, x1, y1, u0, v0, u1, v1);
             return;
         }
+        cutArea(sprite, normal, x0, y0, x1, y1, u0, v0, u1, v1, true, false);
+    }
+
+    /** Width of the cells a crease-cut rectangle is sent in, px (see {@link #faceArea}). */
+    static final float CREASE_STRIP = 1f;
+
+    /**
+     * The rectangle, cut to {@link #clip}: whole if the crease misses it;
+     * else in strips of {@link #CREASE_STRIP} px along x (or y), the strips
+     * the crease misses gathered into one, and each crossed strip cut the
+     * other way the same way ({@code across}), so what the crease cuts is a
+     * cell at most a pixel square.
+     */
+    private void cutArea(TextureAtlasSprite sprite, Vec3 normal, float x0, float y0, float x1, float y1,
+                         float u0, float v0, float u1, float v1, boolean alongX, boolean across) {
+        int whole = clipSide(x0, y0, x1, y1);
+        if (whole > 0) {
+            rect(sprite, normal, x0, y0, x1, y1, u0, v0, u1, v1);
+            return;
+        }
+        if (whole < 0)
+            return;
+        float from = alongX ? x0 : y0, to = alongX ? x1 : y1;
+        if (to - from <= CREASE_STRIP + 1e-4f) {
+            if (across)
+                cell(sprite, normal, x0, y0, x1, y1, u0, v0, u1, v1);
+            else
+                cutArea(sprite, normal, x0, y0, x1, y1, u0, v0, u1, v1, !alongX, true);
+            return;
+        }
+        float runStart = Float.NaN;
+        float s0 = from;
+        while (s0 < to - 1e-5f) {
+            float s1 = Math.min(to, (float) Math.floor(s0 / CREASE_STRIP + 1e-4f) * CREASE_STRIP + CREASE_STRIP);
+            int side = alongX ? clipSide(s0, y0, s1, y1) : clipSide(x0, s0, x1, s1);
+            if (side > 0) {
+                if (Float.isNaN(runStart))
+                    runStart = s0;
+            } else {
+                if (!Float.isNaN(runStart)) {
+                    part(sprite, normal, alongX, runStart, s0, x0, y0, x1, y1, u0, v0, u1, v1, -1, across);
+                    runStart = Float.NaN;
+                }
+                if (side == 0)
+                    part(sprite, normal, alongX, s0, s1, x0, y0, x1, y1, u0, v0, u1, v1, 0, across);
+            }
+            s0 = s1;
+        }
+        if (!Float.isNaN(runStart))
+            part(sprite, normal, alongX, runStart, to, x0, y0, x1, y1, u0, v0, u1, v1, -1, across);
+    }
+
+    /**
+     * The part of the rectangle from {@code s0} to {@code s1} along x (or y),
+     * its texture interpolated: drawn whole ({@code mode} -1, the crease
+     * misses it) or cut on (0: the other way, unless this already is the
+     * second cut, when it is a cell).
+     */
+    private void part(TextureAtlasSprite sprite, Vec3 normal, boolean alongX, float s0, float s1,
+                      float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, int mode, boolean across) {
+        float sx0 = x0, sx1 = x1, sy0 = y0, sy1 = y1, su0 = u0, su1 = u1, sv0 = v0, sv1 = v1;
+        if (alongX) {
+            sx0 = s0;
+            sx1 = s1;
+            su0 = u0 + (u1 - u0) * (s0 - x0) / (x1 - x0);
+            su1 = u0 + (u1 - u0) * (s1 - x0) / (x1 - x0);
+        } else {
+            sy0 = s0;
+            sy1 = s1;
+            sv0 = v0 + (v1 - v0) * (s0 - y0) / (y1 - y0);
+            sv1 = v0 + (v1 - v0) * (s1 - y0) / (y1 - y0);
+        }
+        if (mode < 0)
+            rect(sprite, normal, sx0, sy0, sx1, sy1, su0, sv0, su1, sv1);
+        else if (across)
+            cell(sprite, normal, sx0, sy0, sx1, sy1, su0, sv0, su1, sv1);
+        else
+            cutArea(sprite, normal, sx0, sy0, sx1, sy1, su0, sv0, su1, sv1, !alongX, true);
+    }
+
+    /** 1 if the rectangle is wholly on the kept side of {@link #clip}, -1 if wholly off it, 0 if the crease crosses it. */
+    private int clipSide(float x0, float y0, float x1, float y1) {
+        boolean in = false, out = false;
+        for (float[] p : new float[][] { { x0, y0 }, { x0, y1 }, { x1, y1 }, { x1, y0 } }) {
+            float value = clip[0] * p[0] + clip[1] * p[1] + clip[2];
+            if (value > 1e-5f)
+                in = true;
+            else if (value < -1e-5f)
+                out = true;
+        }
+        return in && !out ? 1 : out && !in ? -1 : in ? 0 : -1;
+    }
+
+    private void rect(TextureAtlasSprite sprite, Vec3 normal, float x0, float y0, float x1, float y1,
+                      float u0, float v0, float u1, float v1) {
+        quad(sprite, normal,
+                face.point(x0, y0, 0), u0, v0,
+                face.point(x0, y1, 0), u0, v1,
+                face.point(x1, y1, 0), u1, v1,
+                face.point(x1, y0, 0), u1, v0);
+    }
+
+    /**
+     * A small rectangle cut to the crease: a convex polygon of up to five
+     * corners, sent as quads (a triangle is a quad with two corners in one
+     * place), its texture laid as on the whole rectangle.
+     */
+    private void cell(TextureAtlasSprite sprite, Vec3 normal, float x0, float y0, float x1, float y1,
+                      float u0, float v0, float u1, float v1) {
         // {x, y, u, v} per corner, in faceRect's order
         float[][] rect = { { x0, y0, u0, v0 }, { x0, y1, u0, v1 }, { x1, y1, u1, v1 }, { x1, y0, u1, v0 } };
         List<float[]> poly = clipped(rect, clip);
