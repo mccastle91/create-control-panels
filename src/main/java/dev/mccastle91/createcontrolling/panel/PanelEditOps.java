@@ -63,6 +63,13 @@ public final class PanelEditOps {
     /** A copycat console gives its copied block back and goes bare again. */
     public static final String OP_CLEAR_MATERIAL = "clear_material";
 
+    /**
+     * Takes a console back to blank, giving back what was paid (see
+     * {@link ConsoleReset}). The designer sends it on a sneak-click only, and
+     * warns first when the player's inventory can't hold it all.
+     */
+    public static final String OP_RESET = "reset";
+
     /** A cabinet's doors: two leaves, or one hinged on either side ({@code Style}, see {@link DoorStyle}). */
     public static final String OP_SET_DOORS = "set_doors";
 
@@ -122,6 +129,13 @@ public final class PanelEditOps {
             if (!returned.isEmpty())
                 payer.refund(List.of(returned));
             return true;
+        }
+        if (OP_RESET.equals(op.getString(KEY_OP))) {
+            ConsoleReset.Result result = ConsoleReset.reset(panel, payer);
+            if (result == ConsoleReset.Result.NEEDS_CASING && actor != null)
+                actor.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                        "gui.create_controlling.reset.needs_casing"), true);
+            return result == ConsoleReset.Result.DONE;
         }
         PanelLayout layout = panel.getLayout();
         boolean changed = switch (op.getString(KEY_OP)) {

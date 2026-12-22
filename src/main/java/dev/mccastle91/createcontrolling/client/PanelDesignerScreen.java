@@ -16,6 +16,7 @@ import dev.mccastle91.createcontrolling.panel.MaterialList;
 import dev.mccastle91.createcontrolling.panel.PanelBlock;
 import dev.mccastle91.createcontrolling.panel.PanelBlockEntity;
 import dev.mccastle91.createcontrolling.panel.FacePaint;
+import dev.mccastle91.createcontrolling.panel.ConsoleReset;
 import dev.mccastle91.createcontrolling.panel.PanelEditOps;
 import dev.mccastle91.createcontrolling.panel.PanelLayout;
 import dev.mccastle91.createcontrolling.panel.element.AnalogElement;
@@ -204,6 +205,11 @@ public class PanelDesignerScreen extends Screen {
     private Button doorButton;
     /** On a copycat console: hands the copied block back. Null on any other console. */
     private Button clearMaterialButton;
+    /** With nothing selected: takes the console back to blank, on a Shift-click only (see {@link #pressReset}). */
+    private ThemedButton resetButton;
+    /** The last Reset press found too little room and asked for a second one. */
+    private boolean resetArmed;
+    private boolean resetShownArmed;
 
     // --- Corners: the canvas shows one side's face at a time ------------------------
     /** The side of a corner being designed (0 on any other console). */
@@ -554,6 +560,7 @@ public class PanelDesignerScreen extends Screen {
         // With nothing selected, the same spot names the console itself; a drawing has no name
         nameBox = null;
         clearMaterialButton = null;
+        resetButton = null;
         if (onBlueprint())
             return;
         nameBox = new EditBox(font, sideX + 4, y + 3, COLUMN - 2 - 8, 10, Component.translatable("gui.create_controlling.console_name"));
@@ -565,6 +572,12 @@ public class PanelDesignerScreen extends Screen {
         addRenderableWidget(nameBox);
         nameOnly.add(button(Component.translatable("gui.create_controlling.set_name"), b -> sendName(), sideX, y + 16, 58)
                 .tooltip(Component.translatable("gui.create_controlling.set_name.tooltip")));
+        // the row above Paint: back to blank, ready for a recipe
+        resetArmed = false;
+        resetShownArmed = false;
+        resetButton = button(Component.translatable("gui.create_controlling.reset"), b -> pressReset(), sideX, y + 64, COLUMN - 2)
+                .tooltip(Component.translatable("gui.create_controlling.reset.tooltip"));
+        nameOnly.add(resetButton);
         // ...and, on a copycat console, takes the copied block off again
         if (current != null && current.casing() == ConsoleCasing.COPYCAT) {
             clearMaterialButton = button(Component.translatable("gui.create_controlling.clear_material"),
@@ -572,6 +585,27 @@ public class PanelDesignerScreen extends Screen {
                     .tooltip(Component.translatable("gui.create_controlling.clear_material.tooltip"));
             nameOnly.add(clearMaterialButton);
         }
+    }
+
+    /**
+     * Reset, on a Shift-click only so a stray click can't strip a console. When
+     * the player's inventory can't take everything that comes back, the first
+     * press only warns (the button asks to confirm) and a second one resets,
+     * the rest dropping at the player's feet. A creative player gets nothing
+     * back, so is never warned.
+     */
+    private void pressReset() {
+        PanelBlockEntity panel = panel();
+        if (!hasShiftDown() || panel == null || minecraft == null || minecraft.player == null)
+            return;
+        net.minecraft.world.entity.player.Player player = minecraft.player;
+        if (!resetArmed && !player.getAbilities().instabuild && !ConsoleReset.fits(player.getInventory().items,
+                ConsoleReset.returns(panel), ConsoleReset.needsCasing(panel) ? ConsoleReset.ANDESITE_CASING : null)) {
+            resetArmed = true;
+            return;
+        }
+        resetArmed = false;
+        send(op(PanelEditOps.OP_RESET));
     }
 
     /** The footer's front-height slider: the least it is squeezed to by its caption, and the space between the two. */
@@ -2214,6 +2248,20 @@ public class PanelDesignerScreen extends Screen {
         }
         if (clearMaterialButton != null)
             clearMaterialButton.active = panel != null && panel.material() != null;
+        if (resetButton != null) {
+            resetButton.active = panel != null && !ConsoleReset.blank(panel);
+            // the warning lasts only while the button stays in view and has something to do
+            if (!resetButton.visible || !resetButton.active)
+                resetArmed = false;
+            if (resetArmed != resetShownArmed) {
+                resetShownArmed = resetArmed;
+                resetButton.setMessage(resetArmed
+                        ? Component.translatable("gui.create_controlling.reset.confirm").withStyle(ChatFormatting.RED)
+                        : Component.translatable("gui.create_controlling.reset"));
+                resetButton.tooltip(Component.translatable(resetArmed
+                        ? "gui.create_controlling.reset.confirm.tooltip" : "gui.create_controlling.reset.tooltip"));
+            }
+        }
         if (clearButton != null)
             clearButton.active = !blueprintLayout.isBlank();
         if (nameBox != null)
