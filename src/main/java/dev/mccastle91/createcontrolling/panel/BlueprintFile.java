@@ -80,9 +80,14 @@ public final class BlueprintFile {
         } catch (IOException e) {
             throw new BadFile(Reason.UNREADABLE, e);
         }
-        if (bytes.size() > MAX_FILE_BYTES)
+        byte[] file = bytes.toByteArray();
+        checkSize(file);
+        return file;
+    }
+
+    public static void checkSize(byte[] file) throws BadFile {
+        if (file.length > MAX_FILE_BYTES)
             throw new BadFile(Reason.TOO_LARGE, null);
-        return bytes.toByteArray();
     }
 
     /** How many parts the file lists, whether or not they exist here. */
@@ -154,8 +159,7 @@ public final class BlueprintFile {
 
     /** The file's layout tag. */
     private static CompoundTag unpack(byte[] file) throws BadFile {
-        if (file.length > MAX_FILE_BYTES)
-            throw new BadFile(Reason.TOO_LARGE, null);
+        checkSize(file);
         CompoundTag root;
         try (DataInputStream in = new DataInputStream(new BufferedInputStream(
                 new GZIPInputStream(new ByteArrayInputStream(file))))) {
