@@ -121,6 +121,22 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
     @Override
     public List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, RandomSource rand,
                                     ModelData data, @Nullable RenderType renderType) {
+        List<BakedQuad> own = ownQuads(state, side, data, renderType);
+        BlockState twinState = data.get(CreatePanelBlockEntity.TWIN_STATE_PROPERTY);
+        ModelData twinData = data.get(CreatePanelBlockEntity.TWIN_DATA_PROPERTY);
+        if (state == null || twinState == null || twinData == null)
+            return own;
+        List<BakedQuad> twin = ownQuads(twinState, side, twinData, renderType);
+        if (twin.isEmpty())
+            return own;
+        List<BakedQuad> both = new java.util.ArrayList<>(own.size() + twin.size());
+        both.addAll(own);
+        both.addAll(twin);
+        return both;
+    }
+
+    private List<BakedQuad> ownQuads(@Nullable BlockState state, @Nullable Direction side, ModelData data,
+                                     @Nullable RenderType renderType) {
         Key key = keyFor(state, data, renderType);
         ConsoleMesh.Mesh mesh;
         if (key.context() == null) {
@@ -149,15 +165,29 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
         if (!data.has(CreatePanelBlockEntity.SHAPE_PROPERTY)
                 && level.getBlockEntity(pos) instanceof CreatePanelBlockEntity console)
             data = console.getModelData();
-        // a copied block is asked what it would look like here, with only the consoles
-        // this one is joined to in view: its textures then connect across them, and to nothing else
+        BlockState twinState = data.get(CreatePanelBlockEntity.TWIN_STATE_PROPERTY);
+        ModelData twinData = data.get(CreatePanelBlockEntity.TWIN_DATA_PROPERTY);
+        if (twinState != null && twinData != null && twinData.get(CreatePanelBlockEntity.MATERIAL_PROPERTY) != null
+                && level.getBlockEntity(pos) instanceof CreatePanelBlockEntity console && console.twin() != null) {
+            ModelData wrapped = withCopiedData(level, pos, twinState, twinData, console.twin());
+            if (wrapped != twinData)
+                data = data.derive().with(CreatePanelBlockEntity.TWIN_DATA_PROPERTY, wrapped).build();
+        }
+        return withCopiedData(level, pos, state, data, null);
+    }
+
+    private static ModelData withCopiedData(net.minecraft.world.level.BlockAndTintGetter level, net.minecraft.core.BlockPos pos,
+                                            BlockState state, ModelData data,
+                                            @Nullable dev.mccastle91.createcontrolling.panel.PanelBlockEntity self) {
         BlockState material = data.get(CreatePanelBlockEntity.MATERIAL_PROPERTY);
         if (material == null || !(state.getBlock() instanceof PanelBlock block))
             return data;
+        // a copied block is asked what it would look like here, with only the consoles
+        // this one is joined to in view: its textures then connect across them, and to nothing else
         ModelData wrapped;
         try {
             wrapped = modelOf(material).getModelData(new FilteredBlockAndTintGetter(level,
-                    target -> target.equals(pos) || block.joinedToward(state, level, pos, target)),
+                    target -> target.equals(pos) || block.joinedToward(state, self, level, pos, target)),
                     pos, material, ModelData.EMPTY);
         } catch (RuntimeException e) {
             // another mod's model that can't cope with being asked about a block that isn't there
@@ -170,6 +200,13 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
 
     @Override
     public ChunkRenderTypeSet getRenderTypes(BlockState state, RandomSource rand, ModelData data) {
+        ChunkRenderTypeSet own = ownRenderTypes(state, rand, data);
+        BlockState twinState = data.get(CreatePanelBlockEntity.TWIN_STATE_PROPERTY);
+        ModelData twinData = data.get(CreatePanelBlockEntity.TWIN_DATA_PROPERTY);
+        return twinState == null || twinData == null ? own : ChunkRenderTypeSet.union(own, ownRenderTypes(twinState, rand, twinData));
+    }
+
+    private ChunkRenderTypeSet ownRenderTypes(BlockState state, RandomSource rand, ModelData data) {
         ChunkRenderTypeSet own = super.getRenderTypes(state, rand, data);
         // glazed doors draw their glass in the cut-out layer
         if (cabinet != null && Boolean.TRUE.equals(data.get(CreatePanelBlockEntity.WINDOW_PROPERTY)))

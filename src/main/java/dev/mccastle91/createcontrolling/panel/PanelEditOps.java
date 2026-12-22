@@ -29,6 +29,7 @@ import java.util.function.Consumer;
 public final class PanelEditOps {
 
     public static final String KEY_OP = "Op";
+    public static final String KEY_TWIN = "Twin";
     public static final String OP_ADD = "add";
     public static final String OP_MOVE = "move";
     public static final String OP_DELETE = "delete";

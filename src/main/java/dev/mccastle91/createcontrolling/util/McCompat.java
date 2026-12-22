@@ -104,6 +104,18 @@ public final class McCompat {
         *///?}
     }
 
+    @Nullable
+    public static CompoundTag blockEntityData(ItemStack stack) {
+        //? if >=1.21 {
+        net.minecraft.world.item.component.CustomData data =
+                stack.get(net.minecraft.core.component.DataComponents.BLOCK_ENTITY_DATA);
+        return data == null ? null : data.copyTag();
+        //?} else {
+        /*CompoundTag tag = net.minecraft.world.item.BlockItem.getBlockEntityData(stack);
+        return tag == null ? null : tag.copy();
+        *///?}
+    }
+
     /** Writes the given keys; on 1.20.1 other NBT (display name etc.) is preserved. */
     public static void setCustomData(ItemStack stack, CompoundTag data) {
         //? if >=1.21 {

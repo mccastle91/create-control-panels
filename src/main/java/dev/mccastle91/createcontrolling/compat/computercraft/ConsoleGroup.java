@@ -35,7 +35,12 @@ public final class ConsoleGroup {
     public static List<PanelBlockEntity> of(PanelBlockEntity attached) {
         if (attached.getLevel() == null || attached.isRemoved())
             return List.of();
-        return PanelBlock.joinedConsoles(attached.getLevel(), attached.getBlockPos(), MAX_CONSOLES);
+        List<PanelBlockEntity> group = new java.util.ArrayList<>();
+        for (PanelBlockEntity console : PanelBlock.joinedConsoles(attached.getLevel(), attached.getBlockPos(), MAX_CONSOLES))
+            for (PanelBlockEntity one : console.consoles())
+                if (group.size() < MAX_CONSOLES && !group.contains(one))
+                    group.add(one);
+        return group;
     }
 
     /** Whether {@code console} is in the group reached through {@code attached}. */

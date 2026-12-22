@@ -55,6 +55,8 @@ public class PanelBlockEntity extends BlockEntity {
     public static final String TAG_WINDOW = "Window";
     public static final String TAG_LOCK = "Lock";
     public static final String TAG_LOCKED = "Locked";
+    public static final String TAG_TWIN = "Twin";
+    public static final String TAG_JOINS = "Joins";
     public static final int MAX_NAME_LENGTH = PanelElement.MAX_NAME_LENGTH;
 
     private PanelLayout layout = new PanelLayout();
@@ -97,6 +99,11 @@ public class PanelBlockEntity extends BlockEntity {
     @org.jetbrains.annotations.Nullable
     private ConsoleHost host;
 
+    @org.jetbrains.annotations.Nullable
+    private PanelBlockEntity twin;
+    @org.jetbrains.annotations.Nullable
+    private PanelBlockEntity owner;
+
     /** Text Display Links last sent, by line number. Saved with the console, but not on its item. */
     private final Map<Integer, Component> displayLines = new HashMap<>();
     /** Lines a Display Link fills from an Elevator Contact, and the shaft each names; saved as the contact's place. */
@@ -133,6 +140,95 @@ public class PanelBlockEntity extends BlockEntity {
      */
     public void setHost(ConsoleHost host) {
         this.host = host;
+        if (twin != null)
+            twin.host = host;
+    }
+
+    @org.jetbrains.annotations.Nullable
+    public PanelBlockEntity twin() {
+        if (owner != null)
+            return null;
+        if (twin == null && PanelBlock.isDouble(getBlockState()) && !isRemoved())
+            twin = makeTwin();
+        return twin;
+    }
+
+    public boolean isTwin() {
+        return owner != null;
+    }
+
+    public List<PanelBlockEntity> consoles() {
+        PanelBlockEntity second = twin();
+        return second == null ? List.of(this) : List.of(this, second);
+    }
+
+    public PanelBlockEntity consoleAt(net.minecraft.world.phys.Vec3 local) {
+        PanelBlockEntity second = twin();
+        if (second == null)
+            return this;
+        BlockState state = getBlockState();
+        return PanelBlock.aimedHalf(state, local) == state.getValue(PanelBlock.HALF) ? this : second;
+    }
+
+    public PanelBlockEntity holding(UUID elementId) {
+        PanelBlockEntity second = twin();
+        return second != null && layout.elementById(elementId).isEmpty() && second.layout.elementById(elementId).isPresent()
+                ? second : this;
+    }
+
+    public PanelBlockEntity addressedBy(CompoundTag op) {
+        PanelBlockEntity second = twin();
+        if (second == null)
+            return this;
+        if (op.getBoolean(PanelEditOps.KEY_TWIN))
+            return second;
+        return op.hasUUID("Id") ? holding(op.getUUID("Id")) : this;
+    }
+
+    @org.jetbrains.annotations.Nullable
+    private PanelBlockEntity makeTwin() {
+        BlockState state = PanelBlock.withJoins(PanelBlock.twinState(getBlockState()), 0);
+        if (!(getType().create(worldPosition, state) instanceof PanelBlockEntity made))
+            return null;
+        made.owner = this;
+        made.host = host;
+        if (level != null)
+            made.setLevel(level);
+        return made;
+    }
+
+    void twinStateChanged(BlockState state) {
+        if (twin == null)
+            return;
+        twin.setBlockState(state);
+        if (level != null && level.isClientSide)
+            requestModelDataUpdate();
+        else
+            syncToClients();
+    }
+
+    public void loadDesign(CompoundTag data, HolderLookup.Provider registries) {
+        readData(data, registries);
+    }
+
+    public CompoundTag saveConsole(HolderLookup.Provider registries) {
+        CompoundTag tag = new CompoundTag();
+        writeData(tag, registries);
+        return tag;
+    }
+
+    @Override
+    public void setLevel(net.minecraft.world.level.Level level) {
+        super.setLevel(level);
+        if (twin != null)
+            twin.setLevel(level);
+    }
+
+    @Override
+    public void clearRemoved() {
+        super.clearRemoved();
+        if (twin != null)
+            twin.clearRemoved();
     }
 
     /** Where the console is in the world: its own position, or wherever its host has carried it. */
@@ -141,12 +237,16 @@ public class PanelBlockEntity extends BlockEntity {
     }
 
     private boolean linkAlive() {
+        if (owner != null)
+            return !isRemoved() && owner.linkAlive();
         return !isRemoved() && (host == null || host.alive());
     }
 
     @Override
     public void setChanged() {
-        if (host == null)
+        if (owner != null)
+            owner.setChanged();
+        else if (host == null)
             super.setChanged();
         else if (level != null && !level.isClientSide)
             host.changed();
@@ -385,15 +485,27 @@ public class PanelBlockEntity extends BlockEntity {
      * console that copies nothing gives off no light.
      */
     public void updateMaterialLight() {
+        if (owner != null) {
+            owner.updateMaterialLight();
+            return;
+        }
         if (level == null || host != null || fixedCasing() != ConsoleCasing.COPYCAT)
             return;
         //? if neoforge {
         var lights = level.getAuxLightManager(worldPosition);
         if (lights != null)
-            lights.setLightAt(worldPosition, material == null ? 0 : material.getLightEmission(level, worldPosition));
+            lights.setLightAt(worldPosition, materialLight());
         //?} else {
         /*level.getChunkSource().getLightEngine().checkBlock(worldPosition);
         *///?}
+    }
+
+    public int materialLight() {
+        int light = 0;
+        for (PanelBlockEntity console : consoles())
+            if (console.material != null && level != null)
+                light = Math.max(light, console.material.getLightEmission(level, worldPosition));
+        return light;
     }
 
     /**
@@ -483,19 +595,31 @@ public class PanelBlockEntity extends BlockEntity {
     private void invalidateShapes() {
         selectionShape = null;
         collisionShape = null;
+        if (owner != null)
+            owner.invalidateShapes();
     }
 
     public net.minecraft.world.phys.shapes.VoxelShape selectionShape() {
         var cached = selectionShape;
-        if (cached == null)
-            selectionShape = cached = ConsoleShapes.selection(getBlockState(), shape, layout, doorStyle);
+        if (cached == null) {
+            cached = ConsoleShapes.selection(getBlockState(), shape, layout, doorStyle);
+            PanelBlockEntity second = twin();
+            if (second != null)
+                cached = net.minecraft.world.phys.shapes.Shapes.or(cached, second.selectionShape());
+            selectionShape = cached;
+        }
         return cached;
     }
 
     public net.minecraft.world.phys.shapes.VoxelShape collisionShape() {
         var cached = collisionShape;
-        if (cached == null)
-            collisionShape = cached = ConsoleShapes.collision(getBlockState(), shape);
+        if (cached == null) {
+            cached = ConsoleShapes.collision(getBlockState(), shape);
+            PanelBlockEntity second = twin();
+            if (second != null)
+                cached = net.minecraft.world.phys.shapes.Shapes.or(cached, second.collisionShape());
+            collisionShape = cached;
+        }
         return cached;
     }
 
@@ -504,9 +628,21 @@ public class PanelBlockEntity extends BlockEntity {
     public void setBlockState(BlockState state) {
         super.setBlockState(state);
         invalidateShapes();
+        if (owner != null || twin == null)
+            return;
+        if (!PanelBlock.isDouble(state)) {
+            twin.setRemoved();
+            twin = null;
+        } else {
+            twin.setBlockState(PanelBlock.withJoins(PanelBlock.twinState(state), PanelBlock.joinMask(twin.getBlockState())));
+        }
     }
 
     private void syncToClients() {
+        if (owner != null) {
+            owner.syncToClients();
+            return;
+        }
         if (level == null || level.isClientSide)
             return;
         if (host != null)
@@ -525,6 +661,8 @@ public class PanelBlockEntity extends BlockEntity {
     public void setRemoved() {
         unloadLinkPorts();
         super.setRemoved();
+        if (twin != null)
+            twin.setRemoved();
     }
 
     public void unloadLinkPorts() {
@@ -536,6 +674,8 @@ public class PanelBlockEntity extends BlockEntity {
         drivePorts.values().forEach(LinkPort::remove);
         drivePorts.clear();
         portsInitialized = false;
+        if (twin != null)
+            twin.unloadLinkPorts();
     }
 
     public void rebuildLinkPorts() {
@@ -897,6 +1037,9 @@ public class PanelBlockEntity extends BlockEntity {
         java.util.function.Consumer<PanelBlockEntity> tick = dev.mccastle91.createcontrolling.client.CCClientHooks.CLIENT_TICK;
         if (tick != null)
             tick.accept(this);
+        PanelBlockEntity second = twin();
+        if (second != null)
+            second.clientTick();
     }
 
     /** Lets elements run timers (button pulses); registered by PanelBlock server-side only. */
@@ -933,6 +1076,9 @@ public class PanelBlockEntity extends BlockEntity {
             syncToClients();
         if (host == null)
             feedFloorGauges();
+        PanelBlockEntity second = twin();
+        if (second != null)
+            second.serverTick();
     }
 
     // --- Persistence & sync ------------------------------------------------
@@ -1059,6 +1205,13 @@ public class PanelBlockEntity extends BlockEntity {
                 integrations.put(key, savedIntegrationData.getCompound(key).copy());
         if (!integrations.isEmpty())
             tag.put(TAG_INTEGRATIONS, integrations);
+        PanelBlockEntity second = twin();
+        if (second != null) {
+            CompoundTag saved = new CompoundTag();
+            second.writeData(saved, registries);
+            saved.putInt(TAG_JOINS, PanelBlock.joinMask(second.getBlockState()));
+            tag.put(TAG_TWIN, saved);
+        }
     }
 
     private void readData(CompoundTag tag, HolderLookup.Provider registries) {
@@ -1156,6 +1309,21 @@ public class PanelBlockEntity extends BlockEntity {
             displayLines.put(entry.getInt(TAG_DISPLAY_LINE),
                     McCompat.componentFromJson(entry.getString(TAG_DISPLAY_TEXT), registries));
         }
+        if (owner == null && tag.contains(TAG_TWIN, Tag.TAG_COMPOUND)) {
+            PanelBlockEntity second = twin();
+            if (second != null)
+                second.readTwin(tag.getCompound(TAG_TWIN), registries);
+        }
+    }
+
+    private void readTwin(CompoundTag tag, HolderLookup.Provider registries) {
+        BlockState before = getBlockState();
+        setBlockState(PanelBlock.withJoins(PanelBlock.twinState(owner.getBlockState()), tag.getInt(TAG_JOINS)));
+        readData(tag, registries);
+        if (level != null && level.isClientSide && getBlockState() != before) {
+            owner.requestModelDataUpdate();
+            level.sendBlockUpdated(worldPosition, owner.getBlockState(), owner.getBlockState(), 8);
+        }
     }
 
     // Full layout goes to clients with chunk data / block updates. Panels are
@@ -1177,6 +1345,8 @@ public class PanelBlockEntity extends BlockEntity {
         }
         if (!runtime.isEmpty())
             tag.put(TAG_RUNTIME, runtime);
+        if (twin != null && tag.contains(TAG_TWIN, Tag.TAG_COMPOUND))
+            twin.buildUpdateTag(tag.getCompound(TAG_TWIN), registries);
         return tag;
     }
 

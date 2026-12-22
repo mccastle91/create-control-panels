@@ -88,7 +88,7 @@ public final class ClipboardFrequencies {
             return;
         if (level.getBlockEntity(event.getPos()) instanceof PanelBlockEntity panel
                 && paste(event.getItemStack(), element, level.registryAccess())) {
-            panel.markLayoutChanged();
+            panel.holding(element.id()).markLayoutChanged();
             tell(event.getEntity(), "message.create_controlling.frequency_pasted", element);
         }
     }
@@ -107,9 +107,8 @@ public final class ClipboardFrequencies {
         // a left click carries no hit position: both clicks follow the player's line of sight
         Vec3 eye = dev.mccastle91.createcontrolling.util.BlockSpace.eye(level, pos, player).subtract(Vec3.atLowerCornerOf(pos));
         Vec3 look = dev.mccastle91.createcontrolling.util.BlockSpace.direction(level, pos, player.getLookAngle());
-        return ConsolePicker.pick(state, panel.shape(), panel.getLayout(), eye, look,
-                        ClipboardFrequencies::isLinkable)
-                .map(ConsolePicker.Pick::element).orElse(null);
+        return ConsolePicker.pick(panel, eye, look, ClipboardFrequencies::isLinkable)
+                .map(aimed -> aimed.pick().element()).orElse(null);
     }
 
     private static boolean isLinkable(PanelElement element) {

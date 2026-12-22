@@ -55,6 +55,7 @@ public final class CreateControllingClient {
 
     public static void init(IEventBus modEventBus) {
         CCClientHooks.OPEN_DESIGNER = pos -> Minecraft.getInstance().setScreen(new PanelDesignerScreen(pos));
+        CCClientHooks.OPEN_TWIN_DESIGNER = pos -> Minecraft.getInstance().setScreen(new PanelDesignerScreen(pos, true));
         CCClientHooks.SEND_EDIT = CCNetwork::sendEditToServer;
         CCClientHooks.OPEN_BLUEPRINT = hand -> Minecraft.getInstance().setScreen(new PanelDesignerScreen(hand));
         CCClientHooks.SEND_BLUEPRINT_EDIT = CCNetwork::sendBlueprintEditToServer;

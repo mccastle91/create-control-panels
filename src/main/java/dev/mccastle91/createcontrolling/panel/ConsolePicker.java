@@ -25,6 +25,12 @@ public final class ConsolePicker {
     public record Pick(PanelElement element, float localX, float localY, int zone, float[] box) {
     }
 
+    public record Aimed(PanelBlockEntity console, Pick pick) {
+    }
+
+    private record Hit(Pick pick, double t) {
+    }
+
     private ConsolePicker() {
     }
 
@@ -39,9 +45,28 @@ public final class ConsolePicker {
     /** As above, among the components {@code pickable} accepts (lamps and meters don't take clicks). */
     public static Optional<Pick> pick(BlockState state, ConsoleShape shape, PanelLayout layout, Vec3 eye, Vec3 direction,
                                       Predicate<PanelElement> pickable) {
+        Hit hit = nearest(state, shape, layout, eye, direction, pickable);
+        return hit == null ? Optional.empty() : Optional.of(hit.pick());
+    }
+
+    public static Optional<Aimed> pick(PanelBlockEntity console, Vec3 eye, Vec3 direction, Predicate<PanelElement> pickable) {
+        Aimed best = null;
+        double bestT = Double.MAX_VALUE;
+        for (PanelBlockEntity candidate : console.consoles()) {
+            Hit hit = nearest(candidate.getBlockState(), candidate.shape(), candidate.getLayout(), eye, direction, pickable);
+            if (hit != null && hit.t() < bestT) {
+                bestT = hit.t();
+                best = new Aimed(candidate, hit.pick());
+            }
+        }
+        return Optional.ofNullable(best);
+    }
+
+    private static Hit nearest(BlockState state, ConsoleShape shape, PanelLayout layout, Vec3 eye, Vec3 direction,
+                               Predicate<PanelElement> pickable) {
         // behind a cabinet's shut doors there is nothing to aim at
         if (PanelBlock.doorsClosed(state))
-            return Optional.empty();
+            return null;
         PanelFaceGeometry face = PanelFaceGeometry.of(state, shape);
         Vec3 o = face.toFace(eye);
         Vec3 d = face.toFaceDirection(direction);
@@ -70,11 +95,11 @@ public final class ConsolePicker {
             }
         }
         if (best == null)
-            return Optional.empty();
+            return null;
         Vec3 hit = o.add(d.scale(bestT));
         float localX = (float) Math.max(0, Math.min(best.width(), hit.x - best.x()));
         float localY = (float) Math.max(0, Math.min(best.depth(), hit.y - best.y()));
-        return Optional.of(new Pick(best, localX, localY, bestZone, bestBox));
+        return new Hit(new Pick(best, localX, localY, bestZone, bestBox), bestT);
     }
 
     /** Slab test: ray parameter of the first hit on the box, or -1. */

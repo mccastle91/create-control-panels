@@ -83,8 +83,13 @@ public class CopycatConsoleBlock extends WrenchablePanelBlock {
     //?} else {
     /*@Override
     public int getLightEmission(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos) {
-        BlockState material = level.getBlockEntity(pos) instanceof PanelBlockEntity panel ? panel.material() : null;
-        return material == null ? super.getLightEmission(state, level, pos) : material.getLightEmission(level, pos);
+        if (!(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+            return super.getLightEmission(state, level, pos);
+        int light = 0;
+        for (PanelBlockEntity console : panel.consoles())
+            if (console.material() != null)
+                light = Math.max(light, console.material().getLightEmission(level, pos));
+        return light;
     }
     *///?}
 
@@ -123,7 +128,8 @@ public class CopycatConsoleBlock extends WrenchablePanelBlock {
             return true;
         if (stack.isEmpty() || dresses(stack, level, pos, hit) || acceptedMaterial(level, pos, stack, hit) == null)
             return false;
-        return !(level.getBlockEntity(pos) instanceof PanelBlockEntity panel && panel.material() != null);
+        PanelBlockEntity panel = consoleHit(level, pos, hit);
+        return panel == null || panel.material() == null;
     }
 
     @Override
@@ -135,7 +141,8 @@ public class CopycatConsoleBlock extends WrenchablePanelBlock {
             return true;
         }
         BlockState material = acceptedMaterial(level, pos, stack, hit);
-        if (material == null || !(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+        PanelBlockEntity panel = consoleHit(level, pos, hit);
+        if (material == null || panel == null)
             return false;
         if (level.isClientSide)
             return true;
