@@ -105,7 +105,8 @@ public final class CCContent {
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
                     .noOcclusion())
-            .simpleItem()
+            .item(dev.mccastle91.createcontrolling.item.HalfConsoleItem::new)
+            .build()
             .register();
 
     public static final BlockEntry<CopycatConsoleBlock> COPYCAT_HALF_CONTROL_PANEL = REGISTRATE
@@ -114,7 +115,8 @@ public final class CCContent {
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
                     .noOcclusion())
-            .simpleItem()
+            .item(dev.mccastle91.createcontrolling.item.HalfConsoleItem::new)
+            .build()
             .register();
 
     /** A console in a recess behind doors, half a block deep (see {@link CabinetKind}). */

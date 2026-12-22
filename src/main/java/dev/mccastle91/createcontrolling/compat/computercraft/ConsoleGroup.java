@@ -35,7 +35,12 @@ public final class ConsoleGroup {
     public static List<PanelBlockEntity> of(PanelBlockEntity attached) {
         if (attached.getLevel() == null || attached.isRemoved())
             return List.of();
-        return PanelBlock.joinedConsoles(attached.getLevel(), attached.getBlockPos(), MAX_CONSOLES);
+        List<PanelBlockEntity> group = new java.util.ArrayList<>();
+        for (PanelBlockEntity console : PanelBlock.joinedConsoles(attached.getLevel(), attached.getBlockPos(), MAX_CONSOLES))
+            for (PanelBlockEntity one : console.consoles())
+                if (group.size() < MAX_CONSOLES && !group.contains(one))
+                    group.add(one);
+        return group;
     }
 
     /** Whether {@code console} is in the group reached through {@code attached}. */
@@ -47,7 +52,8 @@ public final class ConsoleGroup {
      * The console a selector names: nil for the attached console, a string
      * for the console with that name, or a table with {@code x}/{@code y}/{@code z}
      * (such as an entry of {@code getConsoles()} or an event's console table)
-     * for the console at that position; a table with only {@code name} goes by the name.
+     * for the console at that position, the second one of its block with
+     * {@code second} set; a table with only {@code name} goes by the name.
      */
     public static PanelBlockEntity select(PanelBlockEntity attached, Object selector) {
         if (selector == null)
@@ -57,7 +63,8 @@ public final class ConsoleGroup {
         if (selector instanceof Map<?, ?> table) {
             Object x = table.get("x"), y = table.get("y"), z = table.get("z");
             if (x instanceof Number nx && y instanceof Number ny && z instanceof Number nz)
-                return byPosition(attached, new BlockPos(nx.intValue(), ny.intValue(), nz.intValue()));
+                return byPosition(attached, new BlockPos(nx.intValue(), ny.intValue(), nz.intValue()),
+                        Boolean.TRUE.equals(table.get("second")));
             if (table.get("name") instanceof String name)
                 return byName(attached, name);
             throw new IllegalArgumentException("Console table needs x, y and z, or a name");
@@ -80,14 +87,14 @@ public final class ConsoleGroup {
         return found;
     }
 
-    private static PanelBlockEntity byPosition(PanelBlockEntity attached, BlockPos pos) {
+    private static PanelBlockEntity byPosition(PanelBlockEntity attached, BlockPos pos, boolean second) {
         for (PanelBlockEntity console : of(attached))
-            if (console.getBlockPos().equals(pos))
+            if (console.getBlockPos().equals(pos) && console.isTwin() == second)
                 return console;
-        throw new IllegalArgumentException("No joined console at " + pos.getX() + ", " + pos.getY() + ", " + pos.getZ());
+        throw new IllegalArgumentException("No joined " + (second ? "second " : "") + "console at " + pos.getX() + ", " + pos.getY() + ", " + pos.getZ());
     }
 
-    /** {@code name} (absent when unnamed) and {@code x}/{@code y}/{@code z}: what tells a console apart. */
+    /** {@code name} (absent when unnamed), {@code x}/{@code y}/{@code z} and {@code second} (only on a block's second console): what tells a console apart. */
     public static Map<String, Object> describe(PanelBlockEntity console) {
         Map<String, Object> table = new HashMap<>();
         if (!console.name().isEmpty())
@@ -96,6 +103,8 @@ public final class ConsoleGroup {
         table.put("x", pos.getX());
         table.put("y", pos.getY());
         table.put("z", pos.getZ());
+        if (console.isTwin())
+            table.put("second", true);
         return table;
     }
 
@@ -160,7 +169,7 @@ public final class ConsoleGroup {
     public static List<String> groupSignature(PanelBlockEntity attached) {
         List<String> signature = new ArrayList<>();
         for (PanelBlockEntity console : of(attached))
-            signature.add(console.getBlockPos().asLong() + " " + console.name());
+            signature.add(console.getBlockPos().asLong() + (console.isTwin() ? "b " : " ") + console.name());
         return signature;
     }
 

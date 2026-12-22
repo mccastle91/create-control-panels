@@ -37,6 +37,8 @@ public class CreatePanelBlockEntity extends PanelBlockEntity implements IHaveGog
     public static final ModelProperty<Boolean> WINDOW_PROPERTY = new ModelProperty<>();
     /** Whether a lock is fitted: the doors then show its plate. */
     public static final ModelProperty<Boolean> LOCK_PROPERTY = new ModelProperty<>();
+    public static final ModelProperty<BlockState> TWIN_STATE_PROPERTY = new ModelProperty<>();
+    public static final ModelProperty<ModelData> TWIN_DATA_PROPERTY = new ModelProperty<>();
 
     private static final int MAX_GOGGLE_LINES = 8;
     /**
@@ -52,7 +54,10 @@ public class CreatePanelBlockEntity extends PanelBlockEntity implements IHaveGog
 
     @Override
     public ModelData getModelData() {
-        return ModelData.builder()
+        ModelData.Builder data = ModelData.builder();
+        if (twin() instanceof CreatePanelBlockEntity second)
+            data.with(TWIN_STATE_PROPERTY, second.getBlockState()).with(TWIN_DATA_PROPERTY, second.getModelData());
+        return data
                 .with(SHAPE_PROPERTY, shape())
                 .with(CASING_PROPERTY, casing())
                 .with(MATERIAL_PROPERTY, material())
@@ -67,6 +72,8 @@ public class CreatePanelBlockEntity extends PanelBlockEntity implements IHaveGog
     public void onLoad() {
         super.onLoad();
         rebuildLinkPorts();
+        if (twin() != null)
+            twin().rebuildLinkPorts();
         updateMaterialLight();
     }
 

@@ -73,7 +73,14 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
     private T shown;
 
     @Override
+    @SuppressWarnings("unchecked")
     public void render(T panel, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int packedLight, int packedOverlay) {
+        renderConsole(panel, partialTick, poseStack, buffers, packedLight, packedOverlay);
+        if (panel.twin() != null)
+            renderConsole((T) panel.twin(), partialTick, poseStack, buffers, packedLight, packedOverlay);
+    }
+
+    private void renderConsole(T panel, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int packedLight, int packedOverlay) {
         BlockState state = panel.getBlockState();
         if (!(state.getBlock() instanceof PanelBlock) || panel.getLayout().isBlank())
             return;

@@ -95,6 +95,7 @@ public class PanelDesignerScreen extends Screen {
 
     /** The console being designed, or null when the screen is open on a blueprint. */
     private final BlockPos panelPos;
+    private final boolean twin;
     /** The hand holding the blueprint being drawn on, or null when the screen is open on a console. */
     private final InteractionHand blueprintHand;
     /** The blueprint's design, as last read off the held item (see {@link #tick}). */
@@ -246,8 +247,13 @@ public class PanelDesignerScreen extends Screen {
     private String optionTextKey;
 
     public PanelDesignerScreen(BlockPos panelPos) {
+        this(panelPos, false);
+    }
+
+    public PanelDesignerScreen(BlockPos panelPos, boolean twin) {
         super(Component.translatable("gui.create_controlling.designer"));
         this.panelPos = panelPos;
+        this.twin = twin;
         this.blueprintHand = null;
     }
 
@@ -255,6 +261,7 @@ public class PanelDesignerScreen extends Screen {
     public PanelDesignerScreen(InteractionHand hand) {
         super(Component.translatable("gui.create_controlling.blueprint_designer"));
         this.panelPos = null;
+        this.twin = false;
         this.blueprintHand = hand;
     }
 
@@ -290,7 +297,7 @@ public class PanelDesignerScreen extends Screen {
     private PanelBlockEntity panel() {
         if (panelPos != null && minecraft != null && minecraft.level != null
                 && minecraft.level.getBlockEntity(panelPos) instanceof PanelBlockEntity panel)
-            return panel;
+            return twin ? panel.twin() : panel;
         return null;
     }
 
@@ -617,6 +624,8 @@ public class PanelDesignerScreen extends Screen {
                 CCClientHooks.SEND_BLUEPRINT_EDIT.accept(blueprintHand, op);
             return;
         }
+        if (twin)
+            op.putBoolean(PanelEditOps.KEY_TWIN, true);
         if (CCClientHooks.SEND_EDIT != null)
             CCClientHooks.SEND_EDIT.accept(panelPos, op);
     }

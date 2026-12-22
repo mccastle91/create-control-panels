@@ -108,15 +108,22 @@ public class PanelBlueprintItem extends Item {
     @Override
     public InteractionResult useOn(UseOnContext context) {
         Level level = context.getLevel();
-        if (!(level.getBlockEntity(context.getClickedPos()) instanceof PanelBlockEntity))
+        if (!(level.getBlockEntity(context.getClickedPos()) instanceof PanelBlockEntity panel))
             return InteractionResult.PASS;
-        useOnPanel(context.getItemInHand(), level, context.getClickedPos(), context.getPlayer());
+        PanelBlockEntity aimed = panel.consoleAt(context.getClickLocation().subtract(
+                net.minecraft.world.phys.Vec3.atLowerCornerOf(context.getClickedPos())));
+        useOnPanel(context.getItemInHand(), level, aimed, context.getPlayer());
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     /** A click on a console with the blueprint in hand. Server-side only. */
     public static void useOnPanel(ItemStack stack, Level level, BlockPos pos, @Nullable Player player) {
-        if (level.isClientSide || !(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+        if (level.getBlockEntity(pos) instanceof PanelBlockEntity panel)
+            useOnPanel(stack, level, panel, player);
+    }
+
+    public static void useOnPanel(ItemStack stack, Level level, @Nullable PanelBlockEntity panel, @Nullable Player player) {
+        if (level.isClientSide || panel == null)
             return;
         // a cabinet's design is behind its doors: shut, there is nothing to copy from or draw on
         if (panel.doorsClosed())
