@@ -658,6 +658,9 @@ public class PanelDesignerScreen extends Screen {
         if (sample == null || layout == null || !overFace(mouseX, mouseY))
             return;
         float[] spot = dropSpot(layout, sample, mouseX, mouseY);
+        // shown red: the server would put it, and charge for it, at the first free spot instead
+        if (!layout.isAreaFree(spot[0], spot[1], sample.width(), sample.depth(), null, sample instanceof LabelElement))
+            return;
         sendAdd(carriedType.id(), spot[0], spot[1]);
         playClick();
     }
@@ -815,9 +818,13 @@ public class PanelDesignerScreen extends Screen {
             return null;
         var block = half ? dev.mccastle91.createcontrolling.registry.CCContent.HALF_CONTROL_PANEL
                 : dev.mccastle91.createcontrolling.registry.CCContent.CONTROL_PANEL;
-        return CCTypes.PANEL_BLOCK_ENTITY.get().create(BlockPos.ZERO, block.getDefaultState()
+        PanelBlockEntity stand = CCTypes.PANEL_BLOCK_ENTITY.get().create(BlockPos.ZERO, block.getDefaultState()
                 .setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.FLOOR)
                 .setValue(FaceAttachedHorizontalDirectionalBlock.FACING, net.minecraft.core.Direction.NORTH));
+        // never placed in it, but an add-on's renderer may ask its console for the level (its clock, say)
+        if (stand != null)
+            stand.setLevel(net.minecraft.client.Minecraft.getInstance().level);
+        return stand;
     }
 
     @org.jetbrains.annotations.Nullable
@@ -2157,7 +2164,8 @@ public class PanelDesignerScreen extends Screen {
             if (solid) {
                 if (e instanceof LabelElement && !e.id().equals(moving))
                     frame(graphics, ex0, ey0, ex1, ey1, StyleColor.LABEL_OUTLINE.argb());
-                if (standsUpright(e) && !e.id().equals(moving))
+                // on a wall their characters already face the viewer
+                if (standsUpright(e) && !isWall() && !e.id().equals(moving))
                     drawGlyph(graphics, e, ex0, ey0, ex1, ey1);
             } else if (e instanceof LabelElement label) {
                 frame(graphics, ex0, ey0, ex1, ey1, StyleColor.LABEL_OUTLINE.argb());
@@ -2305,6 +2313,8 @@ public class PanelDesignerScreen extends Screen {
     }
 
     private void updateVisibility(PanelBlockEntity panel, PanelElement element) {
+        if (searchBox != null)
+            searchBox.visible = true; // the chooser hides it, below
         List<PartOption> options = element == null ? List.of() : element.options();
         UUID shownFor = element == null ? null : element.id();
         if (!java.util.Objects.equals(shownFor, optionsFor)) {
