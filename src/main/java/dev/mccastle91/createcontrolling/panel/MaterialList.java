@@ -67,19 +67,6 @@ public final class MaterialList {
         return text;
     }
 
-    /**
-     * What the colours depend on, as one value: when it changes, text built
-     * from {@link #line} is out of date.
-     */
-    public static int signature(List<ComponentCosts.Cost> costs, @Nullable Player player) {
-        if (player == null)
-            return 0;
-        int signature = player.getAbilities().instabuild ? 1 : 2;
-        for (ComponentCosts.Cost cost : costs)
-            signature = 31 * signature + ComponentCosts.held(player, cost);
-        return signature;
-    }
-
     private static MutableComponent plain(ComponentCosts.Cost cost) {
         return Component.literal(cost.count() + "× ").append(cost.name());
     }
