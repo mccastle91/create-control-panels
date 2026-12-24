@@ -753,6 +753,78 @@ public class PanelLinkGameTests {
     }
 
     /**
+     * A control swept back and forth by hand, a step a tick, with an
+     * Adjustable Chain Gearshift on the other end of its link. Create breaks
+     * kinetic blocks whose speed changes too often in a short time, so the
+     * sweep has to arrive as one change once the hand rests.
+     */
+    @GameTest(template = EMPTY, timeoutTicks = 200)
+    public void sweepingAControlLeavesKineticBlocksWhole(GameTestHelper helper) {
+        KnobElement knob = PanelElements.KNOB.create();
+        knob.setFrequency(freq(Items.COPPER_INGOT, Items.GUNPOWDER));
+        PanelBlockEntity panel = placePanelWith(helper, knob);
+        placeCreateLink(helper);
+        BlockPos gearshift = LINK_POS.south();
+        BlockPos shaft = gearshift.east();
+        helper.setBlock(gearshift, AllBlocks.ADJUSTABLE_CHAIN_GEARSHIFT.getDefaultState()
+                .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.AXIS, Direction.Axis.X));
+        helper.setBlock(shaft, AllBlocks.SHAFT.getDefaultState()
+                .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.AXIS, Direction.Axis.X));
+        helper.setBlock(gearshift.west(), AllBlocks.CREATIVE_MOTOR.getDefaultState()
+                .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING, Direction.EAST));
+        int[] step = { 0 };
+
+        helper.startSequence()
+                .thenWaitUntil(() -> setCreateLinkFrequency(helper, knob.frequency()))
+                .thenExecute(() -> makeCreateLinkReceiver(helper))
+                .thenWaitUntil(() -> {
+                    if (!(helper.getBlockEntity(shaft) instanceof com.simibubi.create.content.kinetics.base.KineticBlockEntity turning)
+                            || turning.getSpeed() == 0)
+                        throw new GameTestAssertException("The motor does not turn the shaft yet");
+                })
+                .thenExecuteFor(45, () -> {
+                    int at = step[0]++ % 30;
+                    panel.setAnalogValue(knob.id(), at < 15 ? at + 1 : 29 - at);
+                })
+                .thenWaitUntil(() -> {
+                    int received = createLinkReceivedSignal(helper);
+                    if (received != knob.value())
+                        throw new GameTestAssertException("Expected the link at " + knob.value() + ", got " + received);
+                })
+                .thenExecuteAfter(5, () -> {
+                    if (!AllBlocks.ADJUSTABLE_CHAIN_GEARSHIFT.has(helper.getBlockState(gearshift))
+                            || !AllBlocks.SHAFT.has(helper.getBlockState(shaft)))
+                        throw new GameTestAssertException("The sweep broke the drive: " + helper.getBlockState(gearshift)
+                                + ", " + helper.getBlockState(shaft));
+                })
+                .thenSucceed();
+    }
+
+    /** Cables, wires and computers are told of a drag once, with where it ended, not of every step. */
+    @GameTest(template = EMPTY)
+    public void aDragIsReportedOnceItRests(GameTestHelper helper) {
+        KnobElement knob = PanelElements.KNOB.create();
+        PanelBlockEntity panel = placePanelWith(helper, knob);
+        List<Integer> reported = new java.util.ArrayList<>();
+        PanelBlockEntity.SignalListener listener = (console, element, strength) -> {
+            if (element.id().equals(knob.id()) && strength != 0)
+                reported.add(strength);
+        };
+        PanelBlockEntity.addSignalListener(listener);
+        int[] step = { 0 };
+
+        helper.startSequence()
+                .thenExecuteFor(12, () -> panel.setAnalogValue(knob.id(), ++step[0]))
+                .thenIdle(25)
+                .thenExecute(() -> {
+                    PanelBlockEntity.removeSignalListener(listener);
+                    if (!reported.equals(List.of(knob.value())))
+                        throw new GameTestAssertException("Expected one report of " + knob.value() + ", got " + reported);
+                })
+                .thenSucceed();
+    }
+
+    /**
      * The copycat console: a block applied to it becomes its look and is kept
      * to hand back; the same block again turns it, another swaps it, and the
      * designer's op takes it off. An ordinary console takes no block.
