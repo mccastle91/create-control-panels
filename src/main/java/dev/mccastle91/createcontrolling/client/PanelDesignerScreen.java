@@ -249,6 +249,7 @@ public class PanelDesignerScreen extends Screen {
     private static final int OPTION_ROWS = 5;
     private final ScrollBar optionBar = new ScrollBar();
     private int optionStart;
+    private final ChoiceList choiceList = new ChoiceList();
     private int optionSkip;
     @org.jetbrains.annotations.Nullable
     private UUID optionsFor;
@@ -348,6 +349,7 @@ public class PanelDesignerScreen extends Screen {
 
     @Override
     protected void init() {
+        choiceList.close();
         if (onBlueprint())
             readBlueprint();
         selectionOnly.clear();
@@ -1068,11 +1070,29 @@ public class PanelDesignerScreen extends Screen {
             }
             return;
         }
+        if (option.kind() == PartOption.Kind.CHOICE) {
+            int top = optionRowY + row * 16;
+            if (!option.choices().isEmpty())
+                choiceList.open(option, sideX, top, top + 14, optionWidth(), height);
+            return;
+        }
         if (option.kind() == PartOption.Kind.TEXT)
             return;
         int next = option.next(up);
         if (next != option.value())
             sendOption(option.key(), tag -> tag.putInt("Value", next));
+    }
+
+    private void clickChoice(double mouseX, double mouseY) {
+        if (choiceList.pressBar(mouseX, mouseY))
+            return;
+        int choice = choiceList.choiceAt(mouseX, mouseY);
+        String key = choiceList.key();
+        choiceList.close();
+        if (choice < 0)
+            return;
+        sendOption(key, tag -> tag.putInt("Value", choice));
+        playClick();
     }
 
     private void sendOptionText() {
@@ -1518,6 +1538,10 @@ public class PanelDesignerScreen extends Screen {
             handleColorPickerClick(mouseX, mouseY);
             return true;
         }
+        if (choiceList.isOpen()) {
+            clickChoice(mouseX, mouseY);
+            return true;
+        }
         if (choosing) {
             handleChooserClick(mouseX, mouseY, button);
             return true;
@@ -1584,6 +1608,10 @@ public class PanelDesignerScreen extends Screen {
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (choosing || colorTarget != null)
             return true; // a carried item just follows the mouse; the picker takes no drags
+        if (choiceList.isOpen()) {
+            choiceList.drag(mouseY);
+            return true;
+        }
         if (painting && strokeLastX >= 0) {
             strokeTo(mouseX, mouseY);
             return true;
@@ -1619,6 +1647,8 @@ public class PanelDesignerScreen extends Screen {
             carried = ItemStack.EMPTY;
             return true;
         }
+        if (choiceList.isOpen())
+            choiceList.release();
         if (painting && strokeLastX >= 0) {
             sendStroke();
             return true;
@@ -1668,6 +1698,10 @@ public class PanelDesignerScreen extends Screen {
     private boolean wheel(double mouseX, double mouseY, double amount) {
         if (choosing || colorTarget != null || amount == 0)
             return false;
+        if (choiceList.isOpen()) {
+            choiceList.scroll(amount);
+            return true;
+        }
         if (mouseX >= paletteX && mouseX < paletteX + COLUMN - 2 && mouseY >= listY && mouseY < listY + listHeight) {
             paletteBar.scrollTo(paletteBar.offset - (float) amount * TILE_PITCH / 2);
             return true;
@@ -1720,6 +1754,10 @@ public class PanelDesignerScreen extends Screen {
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (colorTarget != null && keyCode == 256) { // ESC closes the colour picker first
             colorTarget = null;
+            return true;
+        }
+        if (choiceList.isOpen() && keyCode == 256) {
+            choiceList.close();
             return true;
         }
         if (choosing && keyCode == 256) { // ESC closes the chooser first
@@ -1791,6 +1829,9 @@ public class PanelDesignerScreen extends Screen {
         PanelElement element = selected();
         updateVisibility(panel, element);
         CasingTheme theme = theme();
+        int listMouseX = mouseX, listMouseY = mouseY;
+        if (choiceList.isOpen())
+            mouseX = mouseY = -1;
 
         // not super.render: the window goes between the dimmed world and the widgets
         //? if >=1.21 {
@@ -1885,7 +1926,9 @@ public class PanelDesignerScreen extends Screen {
             ConsolePreview.draw(graphics, panel, windowX + WINDOW_WIDTH + 4 + PREVIEW_ROOM / 2,
                     windowY + WINDOW_HEIGHT - PREVIEW_SCALE, PREVIEW_SCALE, partialTick);
 
-        if (colorTarget != null) {
+        if (choiceList.isOpen()) {
+            choiceList.draw(graphics, font, theme, listMouseX, listMouseY);
+        } else if (colorTarget != null) {
             if (colorPickerApplies(element))
                 renderColorPicker(graphics, element, mouseX, mouseY);
             else
@@ -2319,8 +2362,10 @@ public class PanelDesignerScreen extends Screen {
         UUID shownFor = element == null ? null : element.id();
         if (!java.util.Objects.equals(shownFor, optionsFor)) {
             optionsFor = shownFor;
+            choiceList.close();
             optionBar.offset = 0;
         }
+        choiceList.sync(options);
         optionSkip = element == null ? 0 : rowsBeforeOptions(element);
         int view = OPTION_ROWS - optionSkip;
         optionBar.place(sideX + COLUMN - 2 - BAR_WIDTH, optionRowY + optionSkip * 16, BAR_WIDTH, view * 16 - 2);
@@ -2341,14 +2386,16 @@ public class PanelDesignerScreen extends Screen {
             boolean media = option != null && (option.kind() == PartOption.Kind.PICTURE || option.kind() == PartOption.Kind.SOUND);
             boolean toggle = option != null && option.kind() == PartOption.Kind.TOGGLE;
             boolean stepper = option != null && option.kind() == PartOption.Kind.STEPPER || media;
-            optionToggle[i].visible = toggle;
+            boolean choice = option != null && option.kind() == PartOption.Kind.CHOICE;
+            optionToggle[i].visible = toggle || choice;
+            optionToggle[i].setDropdown(choice);
             optionLess[i].visible = stepper;
             optionMore[i].visible = stepper;
             optionToggle[i].setWidth(optionWidth());
             optionMore[i].setX(sideX + optionWidth() - 14);
-            if (toggle) {
+            if (toggle || choice) {
                 optionToggle[i].setMessage(option.label());
-                optionToggle[i].setGreen(option.value() != 0);
+                optionToggle[i].setGreen(toggle && option.value() != 0);
             }
             if (stepper) {
                 optionLess[i].active = media || option.value() > option.min();
@@ -2485,7 +2532,7 @@ public class PanelDesignerScreen extends Screen {
         return optionBar.max > 0 ? COLUMN - 2 - BAR_WIDTH - 2 : COLUMN - 2;
     }
 
-    private static final class ScrollBar {
+    static final class ScrollBar {
         int x, y, width, height;
         float offset, max, view, content;
         boolean dragging;

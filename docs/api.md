@@ -1,6 +1,6 @@
 # Add-on API
 
-For mods that add their own components to consoles, or that read and work the consoles in a world. API version 3. Version 1 first shipped in Create Controlling 0.2.8, version 2 (cabinets) in 0.3.0; add-ons written for either work unchanged.
+For mods that add their own components to consoles, or that read and work the consoles in a world. API version 4. Version 1 first shipped in Create Controlling 0.2.8, version 2 (cabinets) in 0.3.0; add-ons written for an earlier one work unchanged.
 
 ## What is stable
 
@@ -132,6 +132,7 @@ The first is the name on the palette tile (54 px wide, so keep it short); the se
 
 - `PartOption.toggle(key, label, on)` is one button that reads `label` and is green while on.
 - `PartOption.stepper(key, label, value, min, max, step)` is `label` between a - and a + button. Put the value in the label ("Delay: 5 t").
+- `PartOption.choice(key, label, choices, current)` (version 4) is a dropdown: a button that reads `label` and opens the list of `choices`. The value is the index of the picked one, and the server refuses any other.
 
 A click sends the new value to the server, which calls `setOption(key, value)`. Clamp it there. A part that implements `ColorableElement` also gets the Color button.
 

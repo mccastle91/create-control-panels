@@ -38,8 +38,11 @@ class ConsoleApiTest {
 
     /** A stand-in add-on part: a transmitter with a level it steps and a mode it toggles. */
     static class Dimmer extends PanelElement {
+        static final List<Component> CURVES = List.of(Component.literal("Straight"), Component.literal("Soft"),
+                Component.literal("Steep"));
         int level = 2;
         boolean fast;
+        int curve;
 
         Dimmer(PanelElementType<Dimmer> type) {
             super(type);
@@ -63,7 +66,8 @@ class ConsoleApiTest {
         @Override
         public List<PartOption> options() {
             return List.of(PartOption.stepper("level", Component.literal("Level: " + level), level, 0, 3, 1),
-                    PartOption.toggle("fast", Component.literal("Fast"), fast));
+                    PartOption.toggle("fast", Component.literal("Fast"), fast),
+                    PartOption.choice("curve", Component.literal("Curve"), CURVES, curve));
         }
 
         @Override
@@ -72,6 +76,8 @@ class ConsoleApiTest {
                 level = Mth.clamp(value, 0, 3);
             else if (key.equals("fast"))
                 fast = value != 0;
+            else if (key.equals("curve"))
+                curve = value;
             else
                 return false;
             return true;
@@ -358,6 +364,30 @@ class ConsoleApiTest {
         assertEquals("", part.picture);
         assertEquals(null, PartOption.sound("s", Component.literal("S"), "", "block.bell", false).accept(""),
                 "a sound that may not be none");
+    }
+
+    @Test
+    void aChoiceTakesOnlyItsOwn() {
+        PanelLayout layout = new PanelLayout();
+        CompoundTag add = op(PanelEditOps.OP_ADD);
+        add.putString("Type", dimmer.id());
+        add.putFloat("X", 4);
+        add.putFloat("Y", 4);
+        assertTrue(PanelEditOps.applyToLayout(layout, add, registries, CostPayer.FREE));
+        Dimmer part = (Dimmer) layout.elements().get(0);
+        CompoundTag set = op(PanelEditOps.OP_SET_OPTION);
+        set.putUUID("Id", part.id());
+        set.putString("Key", "curve");
+        set.putInt("Value", 2);
+        assertTrue(PanelEditOps.applyToLayout(layout, set, registries, CostPayer.FREE));
+        assertEquals(2, part.curve);
+        for (int outside : new int[]{-1, 3}) {
+            set.putInt("Value", outside);
+            assertFalse(PanelEditOps.applyToLayout(layout, set, registries, CostPayer.FREE));
+        }
+        set.putString("Value", "1");
+        assertFalse(PanelEditOps.applyToLayout(layout, set, registries, CostPayer.FREE));
+        assertEquals(2, part.curve);
     }
 
     @Test
