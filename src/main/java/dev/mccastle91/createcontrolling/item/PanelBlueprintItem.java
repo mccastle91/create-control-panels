@@ -1,6 +1,7 @@
 package dev.mccastle91.createcontrolling.item;
 
 import dev.mccastle91.createcontrolling.client.CCClientHooks;
+import dev.mccastle91.createcontrolling.panel.BlueprintFile;
 import dev.mccastle91.createcontrolling.panel.ComponentCosts;
 import dev.mccastle91.createcontrolling.panel.CostPayer;
 import dev.mccastle91.createcontrolling.panel.MaterialList;
@@ -82,6 +83,13 @@ public class PanelBlueprintItem extends Item {
         if (PanelEditOps.OP_CLEAR.equals(op.getString(PanelEditOps.KEY_OP))) {
             changed = !layout.isBlank();
             layout = new PanelLayout();
+        } else if (PanelEditOps.OP_LOAD.equals(op.getString(PanelEditOps.KEY_OP))) {
+            try {
+                layout = BlueprintFile.decode(op.getByteArray(PanelEditOps.KEY_FILE), registries).layout();
+                changed = true;
+            } catch (BlueprintFile.BadFile e) {
+                return false; // the drawing stays as it is
+            }
         } else {
             changed = PanelEditOps.applyToLayout(layout, op, registries, CostPayer.FREE);
         }

@@ -38,6 +38,15 @@ public final class McCompat {
         *///?}
     }
 
+    /** Stops an NBT read once it has unpacked more than {@code maxBytes}. */
+    public static net.minecraft.nbt.NbtAccounter nbtAccounter(long maxBytes) {
+        //? if >=1.21 {
+        return net.minecraft.nbt.NbtAccounter.create(maxBytes);
+        //?} else {
+        /*return new net.minecraft.nbt.NbtAccounter(maxBytes);
+        *///?}
+    }
+
     /** Whether a player has named the stack (on an anvil). */
     public static boolean hasCustomName(ItemStack stack) {
         //? if >=1.21 {

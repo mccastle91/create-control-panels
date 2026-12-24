@@ -115,6 +115,7 @@ Jars land in `versions/<version>/build/libs/`. The 1.20.1 jar there is the reobf
   - **Click a console** with an empty blueprint to copy that console's design. A blueprint that holds a design is never overwritten this way; clear it first.
   - **Sneak-click a console** to build the design there. The console's parts are swapped for the design's: you pay only for parts the console lacks and get back the ones it no longer needs. A plain click builds nothing; it tells you what you are still missing.
   - Hold Shift over the item to see its material list. The icon shows a drawn console once the blueprint holds a design.
+  - **Save** and **Load** in the designer's footer keep designs as files in the `console_blueprints` folder of the game directory, for use in other worlds or to give to other players: put a file someone gave you in that folder (**Open Folder** in the Load window opens it) and load it onto any blueprint. Loading is free, as drawing is. Files work on both 1.20.1 and 1.21.1. Items used as frequencies, on placards and as filters are kept by kind only, without names or enchantments. Parts and items the game you load in doesn't have are left out, and the designer says how many. On a server, the server needs this version of the mod too.
 
 ## Computers (CC: Tweaked)
 

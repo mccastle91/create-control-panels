@@ -55,6 +55,14 @@ public final class PanelEditOps {
     /** A blueprint only: wipes the design it holds. */
     public static final String OP_CLEAR = "clear";
 
+    /**
+     * A blueprint only: its design is replaced by the one in a blueprint file
+     * ({@link #KEY_FILE}, the file's bytes; see {@link BlueprintFile}). Never
+     * a console's op: its parts would come unpaid.
+     */
+    public static final String OP_LOAD = "load";
+    public static final String KEY_FILE = "File";
+
     /** A copycat console gives its copied block back and goes bare again. */
     public static final String OP_CLEAR_MATERIAL = "clear_material";
 
