@@ -1,6 +1,6 @@
 # Shared console blocks: design
 
-2026-12-24, branch `corner-consoles`. Decisions marked **(author)** are the user's; **(Claude)** marks calls made for them, open to correction. Not approved yet; nothing is built.
+2026-12-24, branch `corner-consoles`. Decisions marked **(author)** are the user's; **(Claude)** marks calls made for them, open to correction. Approved by the author on 2026-12-24; nothing is built yet.
 
 ## Intent
 
