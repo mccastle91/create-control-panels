@@ -1,14 +1,20 @@
 # Feature list
 
-Updated 2026-12-20 (0.3.1 tagged); before that 2026-12-08 (0.3.0 tagged; the author tested all of it in-game); before that 2026-12-06 (GitHub issues #1–#14 triaged; see "From the GitHub issues" below); before that 2026-11-22, after 0.2.7. Sources: the earlier planned/parked list in CLAUDE.md, GitHub issues, and all 52 CurseForge comments. `GH #n` is an issue on mccastle91/create-control-panels; `CF` is a CurseForge comment.
+Updated 2026-12-24 (0.4.0 in preparation); before that 2026-12-20 (0.3.1 tagged); before that 2026-12-08 (0.3.0 tagged; the author tested all of it in-game); before that 2026-12-06 (GitHub issues #1–#14 triaged; see "From the GitHub issues" below); before that 2026-11-22, after 0.2.7. Sources: the earlier planned/parked list in CLAUDE.md, GitHub issues, and all 52 CurseForge comments. `GH #n` is an issue on mccastle91/create-control-panels; `CF` is a CurseForge comment.
 
 Where a request is filed under "Planned" or "Add-on", that follows what the author already answered in public. Everything under "Requested, not decided" is waiting for a decision.
 
-## After 0.3.1
+## 0.4.0: corner consoles and shared blocks (in preparation, 2026-12-24)
 
 | Feature | Source | Notes |
 |---|---|---|
-| Save and load console blueprints as files, for other worlds and players | A player's question, 2026-12 | **Built on branch `blueprint-files`; not merged, not seen in-game.** `console_blueprints` folder in the game directory; one file for both Minecraft versions; loading is free, building still costs. Text codes to paste were left out; they could be added on the same format. |
+| Save and load console blueprints as files, for other worlds and players | A player's question, 2026-12 | **Merged into `main`; its windows have no in-game report.** `console_blueprints` folder in the game directory; one file for both Minecraft versions; loading is free, building still costs. Text codes to paste were left out; they could be added on the same format. |
+| Corner consoles | Comments | **Merged into `main`; seen in-game in part (see CLAUDE.md).** Outer and inner corners and half corners (long, short or offset, by aim), each also copycat, on floors and ceilings; two console faces meeting at a crease with no frame on it; parts on either half, never across the crease (the designer shows one side at a time, with a Side button); recipes from blank consoles only (crafting, stonecutter, saw), a Blank tooltip and an icon mark; blueprints paste only on the same kind. Parts cannot clip into the valley at all, by geometry. |
+| Half pieces share a block | The user (2026-12-24) | **Merged into `main`; seen in-game by the user ("very tight look and feel").** The casing running through where two pieces' walls meet came after that and is unseen. Up to four half consoles and half corners in one block, in every mix that fits ("up to four", the author's pick over any two). A clicked quarter is always covered; a corner shrinks, then turns, to fit. Replaces the double half console, which was never released. |
+| Reset Console | The user (2026-12-21) | **Merged into `main`; not seen in-game.** Shift-click in the designer makes a console blank for crafting and gives back what was paid; another casing needs an Andesite Casing; nothing back for creative or free parts; a full inventory asks to confirm and drops the rest. |
+| Designer part list: search, scrolling, 3D parts, drag and drop | Cookiefolf (pull request 23) | **Merged into `main`.** Replaces the pages of part names. |
+| Dropdown options for add-on parts (API version 4) | Cookiefolf (pull request 24) | **Merged into `main`.** |
+| Moving an analog control quickly no longer breaks machinery | Discord | **Merged into `main`; no in-game report.** The signal goes out once, 15 ticks after the last move, as with Create's Analog Lever. |
 
 ## 0.3.1: comments round (tagged `v0.3.1` on 2026-12-20, from branch `claude/project-thread-cehdqz`; tested in-game by the author)
 
@@ -20,9 +26,6 @@ From YouTube, Discord and CurseForge comments the author passed on; the build or
 | Bar meters fill from either end, apart from Invert | Comment (Miko-chan) | "Fill from" button in the designer. |
 | Half Control Console, normal and copycat: half a block deep, 16 x 8 px face, up to 45° | Author | The half clicked: top or bottom on walls, back or front on floors and ceilings (the author's ask after first seeing it). Joins side by side only. Recipe (1 console to 2) is Claude's. |
 | Face painting: half-pixel cells in the 16 dyes, eraser, clear; under the parts, never clicked | Discord (oopu) | Grid and colours chosen by the author. Copied by blueprints. Paint reaches the frame and shows there only on edges joined to another console, so a drawing runs across joined consoles (the author's idea after first seeing it in-game). |
-| Corner consoles | Comments | **Merged into `main`, not released; seen in-game in part (see CLAUDE.md).** Outer and inner corners and half corners (long, short or offset, by aim), each also copycat, on floors and ceilings; two console faces meeting at a crease with no frame on it; parts on either half, never across the crease (the designer shows one side at a time, with a Side button); recipes from blank consoles only (crafting, stonecutter, saw), a Blank tooltip and an icon mark; blueprints paste only on the same kind. Parts cannot clip into the valley at all, by geometry. |
-| Half pieces share a block | The user (2026-12-24) | **Merged into `main`, not released; seen in-game by the user ("very tight look and feel").** The casing running through where two pieces' walls meet came after that and is unseen. Up to four half consoles and half corners in one block, in every mix that fits ("up to four", the author's pick over any two). A clicked quarter is always covered; a corner shrinks, then turns, to fit. Replaces the double half console, which was never released. |
-| Reset Console | The user (2026-12-21) | **Merged into `main`, not released; not seen in-game.** Shift-click in the designer makes a console blank for crafting and gives back what was paid; another casing needs an Andesite Casing; nothing back for creative or free parts; a full inventory asks to confirm and drops the rest. |
 
 ## 0.3.0: cabinets, locks and keys (tagged `v0.3.0` on 2026-12-08)
 
