@@ -59,22 +59,26 @@ public class CreatePanelBlockEntity extends PanelBlockEntity implements IHaveGog
 
     @Override
     public ModelData getModelData() {
-        ModelData.Builder data = ModelData.builder();
+        ModelData.Builder data = ownModelData();
         List<PieceModel> pieces = new java.util.ArrayList<>();
         for (PanelBlockEntity console : consoles())
             if (console != this && console instanceof CreatePanelBlockEntity extra)
                 pieces.add(new PieceModel(extra.slot(), extra.getBlockState(), extra.getModelData()));
         if (!pieces.isEmpty())
             data.with(PIECES_PROPERTY, List.copyOf(pieces));
-        return data
+        return data.build();
+    }
+
+    /** What this console alone is drawn from, without the others in its block. */
+    public ModelData.Builder ownModelData() {
+        return ModelData.builder()
                 .with(SHAPE_PROPERTY, shape())
                 .with(CASING_PROPERTY, casing())
                 .with(MATERIAL_PROPERTY, material())
                 .with(PLATE_PROPERTY, plateColor())
                 .with(DOORS_PROPERTY, doorStyle())
                 .with(WINDOW_PROPERTY, windowed())
-                .with(LOCK_PROPERTY, hasLock())
-                .build();
+                .with(LOCK_PROPERTY, hasLock());
     }
 
     @Override

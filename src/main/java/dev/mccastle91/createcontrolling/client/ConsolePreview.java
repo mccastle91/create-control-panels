@@ -34,7 +34,8 @@ import net.neoforged.neoforge.client.model.data.ModelData;
 /**
  * The console itself beside its menu, the way every Create menu shows its
  * block: the real body model and the real parts, in the console's casing and
- * at its angle, so it tilts and fills up as the designer changes it.
+ * at its angle, so it tilts and fills up as the designer changes it. Of a
+ * block that several consoles share it shows the one being designed.
  *
  * It draws the world's own model and renderer into the screen. Should either
  * ever fail there, the preview switches itself off for the session rather
@@ -105,12 +106,14 @@ public final class ConsolePreview {
                 if (whole.hasProperty(join))
                     whole = whole.setValue(join, false);
             BakedModel model = blocks.getBlockModel(whole);
-            ModelData data = panel instanceof CreatePanelBlockEntity console ? console.getModelData() : ModelData.EMPTY;
+            ModelData data = panel instanceof CreatePanelBlockEntity console ? console.ownModelData().build() : ModelData.EMPTY;
             blocks.getModelRenderer().renderModel(pose.last(), buffers.getBuffer(Sheets.cutoutBlockSheet()), whole, model,
                     1f, 1f, 1f, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, data, null);
 
             BlockEntityRenderer<BlockEntity> parts = minecraft.getBlockEntityRenderDispatcher().getRenderer(panel);
-            if (parts != null)
+            if (parts instanceof PanelBlockEntityRenderer<?> consoles)
+                drawParts(consoles, panel, partialTick, pose, buffers);
+            else if (parts != null)
                 parts.render(panel, partialTick, pose, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
             graphics.flush();
         } catch (RuntimeException e) {
@@ -119,5 +122,11 @@ public final class ConsolePreview {
         } finally {
             pose.popPose();
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends PanelBlockEntity> void drawParts(PanelBlockEntityRenderer<T> renderer, PanelBlockEntity panel,
+                                                               float partialTick, PoseStack pose, MultiBufferSource buffers) {
+        renderer.renderConsole((T) panel, partialTick, pose, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
     }
 }

@@ -81,6 +81,7 @@ public final class CreateControllingClient {
         HeldDrag.register();
         NeoForge.EVENT_BUS.addListener(CreateControllingClient::onMouseScroll);
         NeoForge.EVENT_BUS.addListener(CabinetDoors::onUseKey);
+        NeoForge.EVENT_BUS.addListener(PiecePick::onPickKey);
         NeoForge.EVENT_BUS.addListener(AnalogDrag::onUseKey);
         NeoForge.EVENT_BUS.addListener(OperatePart::onAttackKey);
         NeoForge.EVENT_BUS.addListener(OperatePart::onClientTick);
@@ -91,6 +92,7 @@ public final class CreateControllingClient {
         /*MinecraftForge.EVENT_BUS.addListener(CreateControllingClient::onPlaySound);
         MinecraftForge.EVENT_BUS.addListener(CreateControllingClient::onMouseScroll);
         MinecraftForge.EVENT_BUS.addListener(CabinetDoors::onUseKey);
+        MinecraftForge.EVENT_BUS.addListener(PiecePick::onPickKey);
         MinecraftForge.EVENT_BUS.addListener(AnalogDrag::onUseKey);
         MinecraftForge.EVENT_BUS.addListener(OperatePart::onAttackKey);
         MinecraftForge.EVENT_BUS.addListener(OperatePart::onClientTick);

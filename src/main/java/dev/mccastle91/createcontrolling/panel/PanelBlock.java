@@ -1188,6 +1188,10 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
                 ConsoleItemContents.of(stack, null).rememberedSize() != null, look);
         if (placed == null)
             return false;
+        // not into somebody standing there, by the shape the game asks about when it places a block itself
+        if (!level.isUnobstructed(null, ConsoleShapes.collision(placed, fitShape(placed, ConsoleShape.FLAT))
+                .move(pos.getX(), pos.getY(), pos.getZ())))
+            return false;
         if (level.isClientSide)
             return true;
         // the world's state stays as it is, so nothing else asks other mods (land claims) about this
@@ -1301,7 +1305,9 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
             BlockPos pos, Player player) {
         ItemStack stack = super.getCloneItemStack(state, target, level, pos, player);
         if (stack.is(asItem()) && level.getBlockEntity(pos) instanceof PanelBlockEntity panel && panel.consoles().size() > 1)
-            return itemOf(panel.consoleAt(target.getLocation().subtract(Vec3.atLowerCornerOf(pos))));
+            return itemOf(panel.consoleAt((level instanceof Level world
+                    ? dev.mccastle91.createcontrolling.util.BlockSpace.point(world, pos, target.getLocation()) : target.getLocation())
+                    .subtract(Vec3.atLowerCornerOf(pos))));
         return stack;
     }
 

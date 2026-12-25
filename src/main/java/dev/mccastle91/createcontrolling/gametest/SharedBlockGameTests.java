@@ -509,6 +509,25 @@ public class SharedBlockGameTests {
     private static final Click[] ROUND = { new Click(0, 0, 1, 1, Direction.NORTH), new Click(1, 0, 0, 1, Direction.NORTH),
             new Click(1, 1, 0, 0, Direction.NORTH), new Click(0, 1, 1, 0, Direction.NORTH) };
 
+    /** As with any block: not into somebody standing there, but beside them. */
+    @GameTest(template = EMPTY)
+    public void aPieceIsNotPlacedIntoSomebody(GameTestHelper helper) {
+        ItemStack stack = new ItemStack(OUTER, 8);
+        use(helper, stack, false, ROUND[0]);
+        Vec3 over = Quarters.centre(helper.getBlockState(SPOT), 1 << ROUND[1].x + 2 * ROUND[1].z);
+        net.minecraft.world.entity.Entity chicken = helper.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.CHICKEN,
+                new Vec3(SPOT.getX() + over.x, SPOT.getY(), SPOT.getZ() + over.z));
+        use(helper, stack, false, ROUND[1]);
+        check(console(helper, SPOT).consoles().size() == 1, "A console went into the chicken");
+        check(stack.getCount() == 7, "The console refused was used up");
+        use(helper, stack, false, ROUND[2]);
+        check(console(helper, SPOT).consoles().size() == 2, "The chicken keeps a console out of the quarter beside it");
+        chicken.discard();
+        use(helper, stack, false, ROUND[1]);
+        check(console(helper, SPOT).consoles().size() == 3, "With the chicken gone there is still no room");
+        helper.succeed();
+    }
+
     @GameTest(template = EMPTY)
     public void aClaimKeepsEveryLaterPieceOut(GameTestHelper helper) {
         BlockPos abs = helper.absolutePos(SPOT);

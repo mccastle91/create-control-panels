@@ -79,7 +79,8 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
             renderConsole((T) console, partialTick, poseStack, buffers, packedLight, packedOverlay);
     }
 
-    private void renderConsole(T panel, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int packedLight, int packedOverlay) {
+    /** Draws this console's paint and parts, and not those of the others in its block. */
+    public void renderConsole(T panel, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int packedLight, int packedOverlay) {
         BlockState state = panel.getBlockState();
         if (!(state.getBlock() instanceof PanelBlock) || panel.getLayout().isBlank())
             return;

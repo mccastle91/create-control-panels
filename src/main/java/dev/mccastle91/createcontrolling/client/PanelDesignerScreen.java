@@ -107,6 +107,10 @@ public class PanelDesignerScreen extends Screen {
     private final BlockPos panelPos;
     /** The slot of the console being designed in its block (see {@link PanelBlockEntity#slot}). */
     private final int slot;
+    /** For how many ticks that console has been gone. */
+    private int gone;
+    /** After this many the screen closes: when a block changes hands its data can come a moment after the block. */
+    private static final int GONE_TICKS = 2;
     /** The hand holding the blueprint being drawn on, or null when the screen is open on a console. */
     private final InteractionHand blueprintHand;
     /** The blueprint's design, as last read off the held item (see {@link #tick}). */
@@ -330,6 +334,14 @@ public class PanelDesignerScreen extends Screen {
         if (onBlueprint() && !readBlueprint()) {
             onClose();
             return;
+        }
+        // taken out or broken by somebody: the next console to get its slot is not the one being designed
+        if (!onBlueprint()) {
+            gone = panel() == null ? gone + 1 : 0;
+            if (gone > GONE_TICKS) {
+                onClose();
+                return;
+            }
         }
         if (partNameHold > 0)
             partNameHold--;
