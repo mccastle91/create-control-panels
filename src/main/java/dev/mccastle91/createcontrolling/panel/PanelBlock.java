@@ -6,6 +6,7 @@ import dev.mccastle91.createcontrolling.item.PanelBlueprintItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -73,6 +74,8 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      */
     public static final EnumProperty<CornerSize> SIZE = EnumProperty.create("size", CornerSize.class,
             size -> size != CornerSize.FULL);
+    /** Whether a second half console stands in the other half of the block (see {@link PanelBlockEntity#twin}); only half panels have it. */
+    public static final BooleanProperty DOUBLE = BooleanProperty.create("double");
 
     /** How many joined cabinets open and shut as one. */
     private static final int MAX_DOOR_GROUP = 64;
@@ -167,7 +170,7 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         if (cabinetKind != null)
             registerDefaultState(defaultBlockState().setValue(OPEN, false));
         if (half)
-            registerDefaultState(defaultBlockState().setValue(HALF, Half.TOP));
+            registerDefaultState(defaultBlockState().setValue(HALF, Half.TOP).setValue(DOUBLE, false));
         if (halfCorner)
             registerDefaultState(defaultBlockState().setValue(SIZE, CornerSize.LONG));
     }
@@ -191,6 +194,20 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         if (!(state.getBlock() instanceof PanelBlock block) || block.cornerKind() == null)
             return null;
         return CornerGeometry.of(block.cornerKind(), cornerSize(state), shape, state.getValue(FACE) == AttachFace.CEILING);
+    }
+
+    public static boolean isDouble(BlockState state) {
+        return state.hasProperty(DOUBLE) && state.getValue(DOUBLE);
+    }
+
+    /**
+     * The state of the second console in the block of {@code state}: in the
+     * other half, and on a floor or ceiling facing the same way or turned round.
+     */
+    public static BlockState twinState(BlockState state, boolean sameWay) {
+        if (sameWay || state.getValue(FACE) == AttachFace.WALL)
+            return state.setValue(HALF, state.getValue(HALF) == Half.TOP ? Half.BOTTOM : Half.TOP);
+        return state.setValue(FACING, state.getValue(FACING).getOpposite());
     }
 
     /** Whether this is a half panel: a console half a block deep, in the half of its block named by {@link #HALF}. */
@@ -246,11 +263,22 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      * where {@code FACING} points), {@link Half#BOTTOM} the front.
      */
     public static Half aimedHalf(BlockState state, Vec3 local) {
+        return pastMiddle(state, local) >= 0 ? Half.TOP : Half.BOTTOM;
+    }
+
+    /** How far a point within the block is into the {@link Half#TOP} half; negative in the other one. */
+    private static double pastMiddle(BlockState state, Vec3 local) {
         if (state.getValue(FACE) == AttachFace.WALL)
-            return local.y >= 0.5 ? Half.TOP : Half.BOTTOM;
+            return local.y - 0.5;
         Direction facing = state.getValue(FACING);
-        double along = (local.x - 0.5) * facing.getStepX() + (local.z - 0.5) * facing.getStepZ();
-        return along >= 0 ? Half.TOP : Half.BOTTOM;
+        return (local.x - 0.5) * facing.getStepX() + (local.z - 0.5) * facing.getStepZ();
+    }
+
+    /** How near the line between the halves counts as on it: a click's position is rounded on its way to the server. */
+    static final double BETWEEN = 1e-3;
+
+    static boolean betweenHalves(BlockState state, Vec3 local) {
+        return Math.abs(pastMiddle(state, local)) < BETWEEN;
     }
 
     /**
@@ -303,7 +331,10 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         if (BUILDING.get() != null)
             builder.add(OPEN);
         if (Boolean.TRUE.equals(BUILDING_HALF.get()))
-            builder.add(BUILDING_CORNER.get() == null ? HALF : SIZE);
+            if (BUILDING_CORNER.get() == null)
+                builder.add(HALF, DOUBLE);
+            else
+                builder.add(SIZE);
     }
 
     // --- Shapes -------------------------------------------------------------
@@ -321,8 +352,13 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     private VoxelShape fallbackShape(BlockState state) {
         CabinetKind cabinet = cabinet();
         // the game keeps this one for the state, as a whole console keeps its 2 px slab: a flat one in its half
-        if (cabinet == null && half)
-            return ConsoleShapes.collision(state, fitShape(state, ConsoleShape.FLAT));
+        if (cabinet == null && half) {
+            VoxelShape shape = ConsoleShapes.collision(state, fitShape(state, ConsoleShape.FLAT));
+            if (!isDouble(state))
+                return shape;
+            BlockState twin = twinState(state, false); // either way it fills the other half
+            return net.minecraft.world.phys.shapes.Shapes.or(shape, ConsoleShapes.collision(twin, fitShape(twin, ConsoleShape.FLAT)));
+        }
         return cabinet == null ? FALLBACK_SHAPE : ConsoleShapes.collision(state, cabinet.shape());
     }
 
@@ -485,7 +521,16 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     public BlockState updateShape(BlockState state, Direction direction, BlockState neighborState,
             LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
         // not super: it pops the block off when what it was placed on goes (see canSurvive)
+        if (isDouble(state) && level.getBlockEntity(pos) instanceof PanelBlockEntity panel && panel.twin() != null)
+            updateTwinConnections(panel, level, pos);
         return withConnections(state, level, pos);
+    }
+
+    private void updateTwinConnections(PanelBlockEntity panel, BlockGetter level, BlockPos pos) {
+        PanelBlockEntity twin = panel.twin();
+        BlockState updated = withConnections(twin.getBlockState(), twin, level, pos);
+        if (updated != twin.getBlockState())
+            panel.twinStateChanged(updated);
     }
 
     /**
@@ -515,20 +560,68 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
                     BlockState updated = block.withConnections(state, level, at);
                     if (updated != state)
                         level.setBlock(at, updated, Block.UPDATE_CLIENTS);
+                    if (isDouble(state) && level.getBlockEntity(at) instanceof PanelBlockEntity panel && panel.twin() != null)
+                        block.updateTwinConnections(panel, level, at);
                 }
     }
 
     private BlockState withConnections(BlockState state, BlockGetter level, BlockPos pos) {
+        return withConnections(state, null, level, pos);
+    }
+
+    private BlockState withConnections(BlockState state, @org.jetbrains.annotations.Nullable PanelBlockEntity self,
+                                       BlockGetter level, BlockPos pos) {
         ConsoleOrientation orientation = ConsoleOrientation.of(state);
         return state
-                .setValue(CONNECT_N, joins(state, orientation, level, pos, 0, -1))
-                .setValue(CONNECT_S, joins(state, orientation, level, pos, 0, 1))
-                .setValue(CONNECT_W, joins(state, orientation, level, pos, -1, 0))
-                .setValue(CONNECT_E, joins(state, orientation, level, pos, 1, 0))
-                .setValue(DIAG_NE, joins(state, orientation, level, pos, 1, -1))
-                .setValue(DIAG_NW, joins(state, orientation, level, pos, -1, -1))
-                .setValue(DIAG_SE, joins(state, orientation, level, pos, 1, 1))
-                .setValue(DIAG_SW, joins(state, orientation, level, pos, -1, 1));
+                .setValue(CONNECT_N, joins(state, self, orientation, level, pos, 0, -1))
+                .setValue(CONNECT_S, joins(state, self, orientation, level, pos, 0, 1))
+                .setValue(CONNECT_W, joins(state, self, orientation, level, pos, -1, 0))
+                .setValue(CONNECT_E, joins(state, self, orientation, level, pos, 1, 0))
+                .setValue(DIAG_NE, joins(state, self, orientation, level, pos, 1, -1))
+                .setValue(DIAG_NW, joins(state, self, orientation, level, pos, -1, -1))
+                .setValue(DIAG_SE, joins(state, self, orientation, level, pos, 1, 1))
+                .setValue(DIAG_SW, joins(state, self, orientation, level, pos, -1, 1));
+    }
+
+    /** One console in a block, with its own state: a double block holds two (see {@link PanelBlockEntity#twin}). */
+    private record Placed(BlockState state, @org.jetbrains.annotations.Nullable PanelBlockEntity console) {
+
+        ConsoleShape shape() {
+            CabinetKind cabinet = cabinetOf(state);
+            return cabinet != null ? cabinet.shape() : console != null ? console.shape() : defaultShape(state);
+        }
+    }
+
+    private static java.util.List<Placed> consolesAt(BlockGetter level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof PanelBlock))
+            return java.util.List.of();
+        PanelBlockEntity panel = level.getBlockEntity(pos) instanceof PanelBlockEntity found ? found : null;
+        Placed first = new Placed(state, panel);
+        if (panel == null || panel.twin() == null)
+            return java.util.List.of(first);
+        return java.util.List.of(first, new Placed(panel.twin().getBlockState(), panel.twin()));
+    }
+
+    @org.jetbrains.annotations.Nullable
+    private static PanelBlockEntity matchAt(BlockGetter level, BlockPos pos, BlockState likeState, ConsoleShape likeShape) {
+        for (Placed placed : consolesAt(level, pos))
+            if (placed.console() != null && placed.state().getValue(FACE) == likeState.getValue(FACE)
+                    && placed.state().getValue(FACING) == likeState.getValue(FACING)
+                    && placed.console().shape().zStart() == likeShape.zStart())
+                return placed.console();
+        return null;
+    }
+
+    /** The world side of a console a step along model x or z goes through. */
+    private static Direction stepDirection(ConsoleOrientation orientation, int mx, int mz) {
+        Vec3 d = orientation.rotate(new Vec3(mx, 0, mz));
+        return Direction.getNearest(d.x, d.y, d.z);
+    }
+
+    private static BlockPos step(BlockPos pos, ConsoleOrientation orientation, int mx, int mz) {
+        Vec3 d = orientation.rotate(new Vec3(mx, 0, mz));
+        return pos.offset((int) Math.round(d.x), (int) Math.round(d.y), (int) Math.round(d.z));
     }
 
     /**
@@ -540,44 +633,64 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      * consoles join only side by side (front-to-back neighbours make a
      * sawtooth, and half a console's front or back meets nothing), a diagonal
      * neighbour only when it is joined to both consoles between, and cabinets
-     * only where their doors fit together.
+     * only where their doors fit together. In a double block each console
+     * joins on its own, to whichever console beside it matches.
      */
-    private boolean joins(BlockState state, ConsoleOrientation orientation, BlockGetter level, BlockPos pos, int mx, int mz) {
-        Vec3 d = orientation.rotate(new Vec3(mx, 0, mz));
-        BlockPos other = pos.offset((int) Math.round(d.x), (int) Math.round(d.y), (int) Math.round(d.z));
-        BlockState neighbor = level.getBlockState(other);
-        if (cornerKind != null || isCorner(neighbor))
-            return cornerJoins(state, level, pos, other, neighbor, mx, mz, d);
-        if (!neighbor.is(this) || neighbor.getValue(FACE) != state.getValue(FACE)
-                || neighbor.getValue(FACING) != state.getValue(FACING))
-            return false;
-        // an edge a player has parted stays parted; a diagonal neighbour is only
-        // part of the surface if it is joined to both consoles between
-        if (mx == 0 || mz == 0) {
-            if (sealedBetween(level, pos, other, mx, mz))
-                return false;
-        } else {
-            Vec3 a = orientation.rotate(new Vec3(mx, 0, 0)), b = orientation.rotate(new Vec3(0, 0, mz));
-            BlockPos besideA = pos.offset((int) Math.round(a.x), (int) Math.round(a.y), (int) Math.round(a.z));
-            BlockPos besideB = pos.offset((int) Math.round(b.x), (int) Math.round(b.y), (int) Math.round(b.z));
-            if (sealedBetween(level, other, besideA, 0, -mz) || sealedBetween(level, other, besideB, -mx, 0))
-                return false;
-        }
-        // cabinets join only where their doors make sense together
-        if (cabinet() != null && !doorsAt(level, pos).joins(doorsAt(level, other), mx))
-            return false;
-        ConsoleShape shape = shapeAt(level, pos, state);
+    private boolean joins(BlockState state, @org.jetbrains.annotations.Nullable PanelBlockEntity self, ConsoleOrientation orientation,
+                          BlockGetter level, BlockPos pos, int mx, int mz) {
+        PanelBlockEntity own = self != null ? self : level.getBlockEntity(pos) instanceof PanelBlockEntity found ? found : null;
+        Placed me = new Placed(state, own);
+        BlockPos other = step(pos, orientation, mx, mz);
+        if (cornerKind != null || isCorner(level.getBlockState(other)))
+            return (mx == 0 || mz == 0) && cornerNeighbour(level, me, other, stepDirection(orientation, mx, mz)) != null;
+        ConsoleShape shape = me.shape();
         if (mz != 0 && !shape.isFlat())
             return false;
         // a half panel's front or back edge meets nothing: the other half of the block is empty
         if (mz != 0 && shape.isPartial())
             return false;
-        return shape.equals(shapeAt(level, other, neighbor)) && casingAt(level, pos) == casingAt(level, other)
-                && materialAt(level, pos) == materialAt(level, other);
+        for (Placed neighbor : consolesAt(level, other)) {
+            if (!neighbor.state().is(this) || neighbor.state().getValue(FACE) != state.getValue(FACE)
+                    || neighbor.state().getValue(FACING) != state.getValue(FACING))
+                continue;
+            if (!shape.equals(neighbor.shape()))
+                continue;
+            // an edge a player has parted stays parted; a diagonal neighbour is only
+            // part of the surface if it is joined to both consoles between
+            if (mx == 0 || mz == 0) {
+                if (sealedBetween(own, neighbor.console(), edgeIndex(mx, mz)))
+                    continue;
+            } else {
+                PanelBlockEntity besideA = matchAt(level, step(pos, orientation, mx, 0), state, shape);
+                PanelBlockEntity besideB = matchAt(level, step(pos, orientation, 0, mz), state, shape);
+                if (sealedBetween(neighbor.console(), besideA, edgeIndex(0, -mz))
+                        || sealedBetween(neighbor.console(), besideB, edgeIndex(-mx, 0)))
+                    continue;
+            }
+            // cabinets join only where their doors make sense together
+            if (cabinet() != null && !doorsOf(own).joins(doorsOf(neighbor.console()), mx))
+                continue;
+            if (casingOf(own) == casingOf(neighbor.console()) && materialOf(own) == materialOf(neighbor.console()))
+                return true;
+        }
+        return false;
     }
 
     private static boolean isCorner(BlockState state) {
         return state.getBlock() instanceof PanelBlock block && block.cornerKind() != null;
+    }
+
+    /**
+     * The console in the block at {@code other} that {@code me} joins across
+     * its side {@code towards}, where either of them is a corner; null if none
+     * does. A block of two half consoles offers both.
+     */
+    @org.jetbrains.annotations.Nullable
+    private Placed cornerNeighbour(BlockGetter level, Placed me, BlockPos other, Direction towards) {
+        for (Placed neighbor : consolesAt(level, other))
+            if (cornerJoins(me, neighbor, towards))
+                return neighbor;
+        return null;
     }
 
     /**
@@ -587,25 +700,26 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      * along the edge between them (see {@link #edgeFace}), the edge not parted
      * on either side, and the same casing and copied block.
      */
-    private boolean cornerJoins(BlockState state, BlockGetter level, BlockPos pos, BlockPos other, BlockState neighbor,
-            int mx, int mz, Vec3 d) {
-        if (mx != 0 && mz != 0)
+    private boolean cornerJoins(Placed me, Placed neighbor, Direction towards) {
+        if (!sameKind(neighbor.state()))
             return false;
-        if (!(neighbor.getBlock() instanceof PanelBlock block) || block.getClass() != getClass()
-                || cabinet() != null || block.cabinet() != null)
+        EdgeFace mine = edgeFace(me, towards);
+        if (mine == null || !mine.equals(edgeFace(neighbor, towards.getOpposite())))
             return false;
-        Direction towards = Direction.getNearest(d.x, d.y, d.z);
-        EdgeFace mine = edgeFace(level, pos, state, towards);
-        if (mine == null || !mine.equals(edgeFace(level, other, neighbor, towards.getOpposite())))
+        if (sealedToward(me, towards) || sealedToward(neighbor, towards.getOpposite()))
             return false;
-        if (sealedToward(level, pos, state, towards) || sealedToward(level, other, neighbor, towards.getOpposite()))
-            return false;
-        return casingAt(level, pos) == casingAt(level, other) && materialAt(level, pos) == materialAt(level, other);
+        return casingOf(me.console()) == casingOf(neighbor.console()) && materialOf(me.console()) == materialOf(neighbor.console());
+    }
+
+    /** Whether a corner could join the two at all: both copycat or both not, and neither a cabinet. */
+    private boolean sameKind(BlockState neighbor) {
+        return neighbor.getBlock() instanceof PanelBlock block && block.getClass() == getClass()
+                && cabinet() == null && block.cabinet() == null;
     }
 
     /**
-     * The face that meets the side of the console at {@code pos} towards the
-     * world direction {@code towards}, or null where nothing may join it. An
+     * The face that meets the console's side towards the world direction
+     * {@code towards}, or null where nothing may join it. An
      * ordinary console offers its own facing, face and shape on its
      * side-by-side edges, and on its front and back edges only when flat and
      * whole (today's rule: sloped neighbours there make a sawtooth, and half a
@@ -614,13 +728,14 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      * nothing on its free edges.
      */
     @org.jetbrains.annotations.Nullable
-    public static EdgeFace edgeFace(BlockGetter level, BlockPos pos, BlockState state, Direction towards) {
+    private static EdgeFace edgeFace(Placed console, Direction towards) {
+        BlockState state = console.state();
         if (!(state.getBlock() instanceof PanelBlock block))
             return null;
         int edge = modelEdge(state, towards);
         if (edge < 0)
             return null;
-        ConsoleShape shape = shapeAt(level, pos, state);
+        ConsoleShape shape = console.shape();
         AttachFace face = state.getValue(FACE);
         if (block.cornerKind() == null) {
             if (edge < 2 && (!shape.isFlat() || shape.isPartial()))
@@ -666,10 +781,10 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         return edgeIndex(mx, mz);
     }
 
-    /** Whether the console at {@code pos} has parted its edge on the world side {@code towards}. */
-    private static boolean sealedToward(BlockGetter level, BlockPos pos, BlockState state, Direction towards) {
-        int edge = modelEdge(state, towards);
-        return edge >= 0 && level.getBlockEntity(pos) instanceof PanelBlockEntity panel && panel.edgeSealed(edge);
+    /** Whether the console has parted its edge on the world side {@code towards}. */
+    private static boolean sealedToward(Placed console, Direction towards) {
+        int edge = modelEdge(console.state(), towards);
+        return edge >= 0 && console.console() != null && console.console().edgeSealed(edge);
     }
 
     /**
@@ -679,17 +794,36 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      * view of the world the renderer has.
      */
     public boolean joinedToward(BlockState state, BlockGetter level, BlockPos pos, BlockPos target) {
+        return joinedToward(state, null, level, pos, target);
+    }
+
+    public boolean joinedToward(BlockState state, @org.jetbrains.annotations.Nullable PanelBlockEntity self,
+                                BlockGetter level, BlockPos pos, BlockPos target) {
         ConsoleOrientation orientation = ConsoleOrientation.of(state);
         for (int mx = -1; mx <= 1; mx++)
             for (int mz = -1; mz <= 1; mz++) {
                 if (mx == 0 && mz == 0)
                     continue;
-                Vec3 d = orientation.rotate(new Vec3(mx, 0, mz));
-                if (target.getX() - pos.getX() == (int) Math.round(d.x) && target.getY() - pos.getY() == (int) Math.round(d.y)
-                        && target.getZ() - pos.getZ() == (int) Math.round(d.z))
-                    return joins(state, orientation, level, pos, mx, mz);
+                if (step(pos, orientation, mx, mz).equals(target))
+                    return joins(state, self, orientation, level, pos, mx, mz);
             }
         return false;
+    }
+
+    private static final BooleanProperty[] JOINS = { CONNECT_N, CONNECT_S, CONNECT_W, CONNECT_E, DIAG_NE, DIAG_NW, DIAG_SE, DIAG_SW };
+
+    static int joinMask(BlockState state) {
+        int mask = 0;
+        for (int i = 0; i < JOINS.length; i++)
+            if (state.getValue(JOINS[i]))
+                mask |= 1 << i;
+        return mask;
+    }
+
+    static BlockState withJoins(BlockState state, int mask) {
+        for (int i = 0; i < JOINS.length; i++)
+            state = state.setValue(JOINS[i], (mask & 1 << i) != 0);
+        return state;
     }
 
     private static final BooleanProperty[] EDGES = { CONNECT_N, CONNECT_S, CONNECT_W, CONNECT_E };
@@ -702,14 +836,14 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      */
     public static java.util.List<PanelBlockEntity> joinedConsoles(Level level, BlockPos start, int max) {
         java.util.List<PanelBlockEntity> group = new java.util.ArrayList<>();
-        java.util.Set<BlockPos> seen = new java.util.HashSet<>();
-        java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>();
-        queue.add(start);
-        seen.add(start);
+        if (!level.isLoaded(start) || !(level.getBlockEntity(start) instanceof PanelBlockEntity first))
+            return group;
+        java.util.Set<PanelBlockEntity> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        java.util.ArrayDeque<PanelBlockEntity> queue = new java.util.ArrayDeque<>();
+        queue.add(first);
+        seen.add(first);
         while (!queue.isEmpty() && group.size() < max) {
-            BlockPos pos = queue.poll();
-            if (!level.isLoaded(pos) || !(level.getBlockEntity(pos) instanceof PanelBlockEntity console))
-                continue;
+            PanelBlockEntity console = queue.poll();
             group.add(console);
             BlockState state = console.getBlockState();
             if (!(state.getBlock() instanceof PanelBlock))
@@ -718,22 +852,23 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
             for (int i = 0; i < EDGES.length; i++) {
                 if (!state.getValue(EDGES[i]))
                     continue;
-                Vec3 d = orientation.rotate(new Vec3(EDGE_STEPS[i][0], 0, EDGE_STEPS[i][1]));
-                BlockPos next = pos.offset((int) Math.round(d.x), (int) Math.round(d.y), (int) Math.round(d.z));
-                if (seen.add(next))
-                    queue.add(next);
+                BlockPos next = step(console.getBlockPos(), orientation, EDGE_STEPS[i][0], EDGE_STEPS[i][1]);
+                if (!level.isLoaded(next))
+                    continue;
+                PanelBlockEntity joined;
+                if (isCorner(state) || isCorner(level.getBlockState(next))) {
+                    // round a corner the next console faces another way: go by the faces that meet
+                    Placed beside = ((PanelBlock) state.getBlock()).cornerNeighbour(level, new Placed(state, console), next,
+                            stepDirection(orientation, EDGE_STEPS[i][0], EDGE_STEPS[i][1]));
+                    joined = beside == null ? null : beside.console();
+                } else {
+                    joined = matchAt(level, next, state, console.shape());
+                }
+                if (joined != null && seen.add(joined))
+                    queue.add(joined);
             }
         }
         return group;
-    }
-
-    private static ConsoleShape shapeAt(BlockGetter level, BlockPos pos, BlockState state) {
-        CabinetKind cabinet = cabinetOf(state);
-        if (cabinet != null)
-            return cabinet.shape();
-        if (level.getBlockEntity(pos) instanceof PanelBlockEntity panel)
-            return panel.shape();
-        return defaultShape(state);
     }
 
     /** The index in {@link #EDGES} of the edge a step along model x or z crosses. */
@@ -741,11 +876,10 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         return mz < 0 ? 0 : mz > 0 ? 1 : mx < 0 ? 2 : 3;
     }
 
-    /** Whether the edge between two consoles, {@code to} a step (mx, mz) from {@code from}, was parted by a player on either side. */
-    private static boolean sealedBetween(BlockGetter level, BlockPos from, BlockPos to, int mx, int mz) {
-        int edge = edgeIndex(mx, mz);
-        return level.getBlockEntity(from) instanceof PanelBlockEntity a && a.edgeSealed(edge)
-                || level.getBlockEntity(to) instanceof PanelBlockEntity b && b.edgeSealed(edge ^ 1);
+    /** Whether the edge between two consoles, seen from {@code from}, was parted by a player on either side. */
+    private static boolean sealedBetween(@org.jetbrains.annotations.Nullable PanelBlockEntity from,
+                                         @org.jetbrains.annotations.Nullable PanelBlockEntity to, int edge) {
+        return from != null && from.edgeSealed(edge) || to != null && to.edgeSealed(edge ^ 1);
     }
 
     /**
@@ -755,14 +889,17 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      * there is no console of the same kind and placement on that side.
      */
     public boolean toggleEdge(Level level, BlockPos pos, @org.jetbrains.annotations.Nullable Player player, Vec3 hitLocation) {
-        BlockState state = level.getBlockState(pos);
-        if (level.isClientSide || !state.is(this) || !(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+        BlockState world = level.getBlockState(pos);
+        if (level.isClientSide || !world.is(this) || !(level.getBlockEntity(pos) instanceof PanelBlockEntity block))
             return false;
         Vec3 local = hitLocation.subtract(Vec3.atLowerCornerOf(pos));
+        PanelBlockEntity panel = block.consoleAt(local);
+        BlockState state = panel.getBlockState();
+        ConsoleOrientation orientation = ConsoleOrientation.of(state);
         double[] toEdge;
         if (cornerKind != null) {
             // a corner's two faces turn apart: go by the plan, whose edges are the model edges
-            Vec3 model = ConsoleOrientation.of(state).unapply(local).scale(ConsoleShape.BLOCK_PX);
+            Vec3 model = orientation.unapply(local).scale(ConsoleShape.BLOCK_PX);
             toEdge = new double[] { model.z, 16 - model.z, model.x, 16 - model.x };
         } else {
             Vec3 onFace = PanelFaceGeometry.of(state, panel.shape()).toFace(local);
@@ -772,14 +909,24 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         for (int i = 1; i < toEdge.length; i++)
             if (toEdge[i] < toEdge[edge])
                 edge = i;
-        Vec3 d = ConsoleOrientation.of(state).rotate(new Vec3(EDGE_STEPS[edge][0], 0, EDGE_STEPS[edge][1]));
-        BlockPos other = pos.offset((int) Math.round(d.x), (int) Math.round(d.y), (int) Math.round(d.z));
+        BlockPos other = step(pos, orientation, EDGE_STEPS[edge][0], EDGE_STEPS[edge][1]);
         BlockState neighbor = level.getBlockState(other);
-        Direction towards = Direction.getNearest(d.x, d.y, d.z);
-        // the neighbour's own edge back towards this console (the same edge turned round, unless one is a corner)
-        int back = neighbor.getBlock() instanceof PanelBlock ? modelEdge(neighbor, towards.getOpposite()) : -1;
-        if (!canPartFrom(state, level, pos, neighbor, other, towards) || back < 0
-                || !(level.getBlockEntity(other) instanceof PanelBlockEntity beside)) {
+        PanelBlockEntity beside = null;
+        int back = edge ^ 1;
+        if (cornerKind != null || isCorner(neighbor)) {
+            Direction towards = stepDirection(orientation, EDGE_STEPS[edge][0], EDGE_STEPS[edge][1]);
+            Placed me = new Placed(state, panel);
+            for (Placed placed : consolesAt(level, other))
+                if (placed.console() != null && canPartFrom(me, placed, towards)) {
+                    beside = placed.console();
+                    // the neighbour's own edge back towards this console: the two may be turned differently
+                    back = modelEdge(placed.state(), towards.getOpposite());
+                    break;
+                }
+        } else if (neighbor.is(this)) {
+            beside = matchAt(level, other, state, panel.shape());
+        }
+        if (beside == null || back < 0) {
             tell(player, "edge_none");
             return false;
         }
@@ -794,20 +941,17 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     }
 
     /**
-     * Whether the console at {@code other} is one {@link #toggleEdge} may part
-     * this one from: of the same kind and placement. Where a corner is one of
-     * them, placement means their faces meet in the same facing and face along
-     * that edge (the shapes may differ, as two ordinary consoles' may).
+     * Whether {@link #toggleEdge} may part {@code me} from {@code neighbor},
+     * where either is a corner: of the same kind, their faces meeting in the
+     * same facing and face along that edge and in the same half of the block
+     * (the slopes may differ, as two ordinary consoles' may).
      */
-    private boolean canPartFrom(BlockState state, BlockGetter level, BlockPos pos, BlockState neighbor, BlockPos other, Direction towards) {
-        if (cornerKind == null && !isCorner(neighbor))
-            return neighbor.is(this) && neighbor.getValue(FACE) == state.getValue(FACE)
-                    && neighbor.getValue(FACING) == state.getValue(FACING);
-        if (!(neighbor.getBlock() instanceof PanelBlock block) || block.getClass() != getClass()
-                || cabinet() != null || block.cabinet() != null)
+    private boolean canPartFrom(Placed me, Placed neighbor, Direction towards) {
+        if (!sameKind(neighbor.state()))
             return false;
-        EdgeFace mine = edgeFace(level, pos, state, towards), theirs = edgeFace(level, other, neighbor, towards.getOpposite());
-        return mine != null && theirs != null && mine.facing() == theirs.facing() && mine.face() == theirs.face();
+        EdgeFace mine = edgeFace(me, towards), theirs = edgeFace(neighbor, towards.getOpposite());
+        return mine != null && theirs != null && mine.facing() == theirs.facing() && mine.face() == theirs.face()
+                && mine.shape().zStart() == theirs.shape().zStart();
     }
 
     protected static void tell(@org.jetbrains.annotations.Nullable Player player, String key) {
@@ -819,13 +963,17 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         return level.getBlockEntity(pos) instanceof PanelBlockEntity panel ? panel.doorStyle() : DoorStyle.DEFAULT;
     }
 
-    private static ConsoleCasing casingAt(BlockGetter level, BlockPos pos) {
-        return level.getBlockEntity(pos) instanceof PanelBlockEntity panel ? panel.casing() : ConsoleCasing.DEFAULT;
+    private static DoorStyle doorsOf(@org.jetbrains.annotations.Nullable PanelBlockEntity panel) {
+        return panel != null ? panel.doorStyle() : DoorStyle.DEFAULT;
+    }
+
+    private static ConsoleCasing casingOf(@org.jetbrains.annotations.Nullable PanelBlockEntity panel) {
+        return panel != null ? panel.casing() : ConsoleCasing.DEFAULT;
     }
 
     @org.jetbrains.annotations.Nullable
-    private static BlockState materialAt(BlockGetter level, BlockPos pos) {
-        return level.getBlockEntity(pos) instanceof PanelBlockEntity panel ? panel.material() : null;
+    private static BlockState materialOf(@org.jetbrains.annotations.Nullable PanelBlockEntity panel) {
+        return panel != null ? panel.material() : null;
     }
 
     // --- Wrench and casing --------------------------------------------------
@@ -837,8 +985,13 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      * the crease) is skipped for the next one, until the cycle comes round.
      */
     public InteractionResult cycleShapePreset(BlockState state, Level level, BlockPos pos) {
-        if (!(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+        return cycleShapePreset(state, level, pos, null);
+    }
+
+    public InteractionResult cycleShapePreset(BlockState state, Level level, BlockPos pos, @org.jetbrains.annotations.Nullable Vec3 hitLocation) {
+        if (!(level.getBlockEntity(pos) instanceof PanelBlockEntity block))
             return InteractionResult.PASS;
+        PanelBlockEntity panel = hitLocation == null ? block : block.consoleAt(hitLocation.subtract(Vec3.atLowerCornerOf(pos)));
         boolean bothWays = state.getValue(FACE) == AttachFace.WALL;
         if (!level.isClientSide) {
             ConsoleShape current = panel.shape();
@@ -864,7 +1017,8 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      */
     protected boolean applyCasing(ItemStack stack, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         ConsoleCasing casing = ConsoleCasing.byItemId(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
-        if (casing == null || !(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+        PanelBlockEntity panel = consoleHit(level, pos, hit);
+        if (casing == null || panel == null)
             return false;
         if (level.isClientSide)
             return true;
@@ -890,10 +1044,20 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
             net.minecraft.world.level.storage.loot.LootParams.Builder params) {
         var drops = super.getDrops(state, params);
         if (params.getOptionalParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.BLOCK_ENTITY)
-                instanceof PanelBlockEntity panel)
+                instanceof PanelBlockEntity panel) {
+            boolean dropped = false;
             for (ItemStack stack : drops)
-                if (stack.is(asItem()))
+                if (stack.is(asItem())) {
                     panel.writeToItem(stack);
+                    dropped = true;
+                }
+            if (dropped && panel.twin() != null) {
+                ItemStack second = new ItemStack(asItem());
+                panel.twin().writeToItem(second);
+                drops = new java.util.ArrayList<>(drops);
+                drops.add(second);
+            }
+        }
         return drops;
     }
 
@@ -908,6 +1072,103 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         ItemStack stack = super.getCloneItemStack(level, pos, state);
         if (level.getBlockEntity(pos) instanceof PanelBlockEntity panel)
             panel.writeToItem(stack);
+        return stack;
+    }
+
+
+    public static boolean addTwin(Level level, Player player, net.minecraft.world.InteractionHand hand, BlockHitResult hit) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (hit == null || !(stack.getItem() instanceof net.minecraft.world.item.BlockItem item)
+                || !(item.getBlock() instanceof PanelBlock block) || !block.halfPanel() || block.cabinet() != null)
+            return false;
+        BlockPos pos = hit.getBlockPos().relative(hit.getDirection());
+        BlockState state = level.getBlockState(pos);
+        if (!state.is(block) || isDouble(state) || hit.getDirection() != supportSide(state)
+                || !(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+            return false;
+        Vec3 local = hit.getLocation().subtract(Vec3.atLowerCornerOf(pos));
+        if (aimedHalf(state, local) == state.getValue(HALF) || !player.mayUseItemAt(pos, hit.getDirection(), stack))
+            return false;
+        if (level.isClientSide)
+            return true;
+        // it faces as one placed on its own would, the way the player looks, along the line the halves allow
+        Vec3 look = dev.mccastle91.createcontrolling.util.BlockSpace.direction(level, pos,
+                Vec3.directionFromRotation(0, player.getYRot()));
+        Direction facing = state.getValue(FACING);
+        panel.setTwinSameWay(look.x * facing.getStepX() + look.z * facing.getStepZ() > 0);
+        level.setBlock(pos, block.withConnections(state.setValue(DOUBLE, true), level, pos), Block.UPDATE_ALL);
+        PanelBlockEntity twin = panel.twin();
+        if (twin == null)
+            return false;
+        CompoundTag design = dev.mccastle91.createcontrolling.util.McCompat.blockEntityData(stack);
+        if (design != null)
+            twin.loadDesign(design, level.registryAccess());
+        if (state.getValue(FACE) == AttachFace.WALL)
+            twin.setShape(ConsoleShape.FLAT);
+        twin.markLayoutChanged();
+        refreshConnections(level, pos);
+        net.minecraft.world.level.block.SoundType sound = state.getSoundType();
+        level.playSound(null, pos, sound.getPlaceSound(), net.minecraft.sounds.SoundSource.BLOCKS,
+                (sound.getVolume() + 1) / 2f, sound.getPitch() * 0.8f);
+        level.gameEvent(player, net.minecraft.world.level.gameevent.GameEvent.BLOCK_PLACE, pos);
+        if (!player.getAbilities().instabuild)
+            stack.shrink(1);
+        return true;
+    }
+
+    private static Direction supportSide(BlockState state) {
+        return switch (state.getValue(FACE)) {
+            case FLOOR -> Direction.UP;
+            case CEILING -> Direction.DOWN;
+            default -> state.getValue(FACING);
+        };
+    }
+
+    public ItemStack takeTwin(Level level, BlockPos pos, PanelBlockEntity taken) {
+        ItemStack item = new ItemStack(asItem());
+        if (!(level.getBlockEntity(pos) instanceof PanelBlockEntity panel) || panel.twin() == null)
+            return ItemStack.EMPTY;
+        taken.writeToItem(item);
+        BlockState state = level.getBlockState(pos);
+        if (taken == panel.twin()) {
+            level.setBlock(pos, withConnections(state.setValue(DOUBLE, false), level, pos), Block.UPDATE_ALL);
+            // the block it copied may have been what lit the place
+            panel.updateMaterialLight();
+        } else {
+            PanelBlockEntity kept = panel.twin();
+            CompoundTag data = kept.saveConsole(level.registryAccess());
+            BlockState alone = kept.getBlockState().setValue(DOUBLE, false);
+            panel.clearDrivenSignals();
+            level.setBlock(pos, alone, Block.UPDATE_ALL);
+            panel.loadDesign(data, level.registryAccess());
+            panel.markLayoutChanged();
+            level.setBlock(pos, withConnections(alone, level, pos), Block.UPDATE_ALL);
+        }
+        refreshConnections(level, pos);
+        return item;
+    }
+
+    @org.jetbrains.annotations.Nullable
+    public static PanelBlockEntity consoleHit(Level level, BlockPos pos, BlockHitResult hit) {
+        if (!(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+            return null;
+        if (panel.twin() == null)
+            return panel;
+        Vec3 point = dev.mccastle91.createcontrolling.util.BlockSpace.point(level, pos, hit.getLocation());
+        return panel.consoleAt(point.subtract(Vec3.atLowerCornerOf(pos)));
+    }
+
+    @Override
+    public ItemStack getCloneItemStack(BlockState state, net.minecraft.world.phys.HitResult target,
+            //? if >=1.21 {
+            net.minecraft.world.level.LevelReader level,
+            //?} else {
+            /*BlockGetter level,
+            *///?}
+            BlockPos pos, Player player) {
+        ItemStack stack = super.getCloneItemStack(state, target, level, pos, player);
+        if (isDouble(state) && stack.is(asItem()) && level.getBlockEntity(pos) instanceof PanelBlockEntity panel)
+            panel.consoleAt(target.getLocation().subtract(Vec3.atLowerCornerOf(pos))).writeToItem(stack);
         return stack;
     }
 
@@ -957,14 +1218,15 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      * Display Link writes the line. True if the click was the tag's.
      */
     private boolean nameReadout(ItemStack stack, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (!stack.is(net.minecraft.world.item.Items.NAME_TAG) || !dev.mccastle91.createcontrolling.util.McCompat.hasCustomName(stack)
-                || !(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+        if (!stack.is(net.minecraft.world.item.Items.NAME_TAG) || !dev.mccastle91.createcontrolling.util.McCompat.hasCustomName(stack))
             return false;
-        Optional<ConsolePicker.Pick> aimed = pick(level.getBlockState(pos), level, pos, player, hit,
+        Optional<ConsolePicker.Aimed> aim = aim(level, pos, player, hit,
                 part -> part instanceof dev.mccastle91.createcontrolling.panel.element.ReadoutElement
                         && !(part instanceof dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement));
-        if (aimed.isEmpty())
+        if (aim.isEmpty())
             return false;
+        PanelBlockEntity panel = aim.get().console();
+        Optional<ConsolePicker.Pick> aimed = Optional.of(aim.get().pick());
         dev.mccastle91.createcontrolling.panel.element.ReadoutElement readout =
                 (dev.mccastle91.createcontrolling.panel.element.ReadoutElement) aimed.get().element();
         int row = Math.max(0, Math.min(readout.rows() - 1, (int) (aimed.get().localY() / (readout.depth() / readout.rows()))));
@@ -1004,7 +1266,7 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
                 return true;
             }
             // behind shut doors only the outside can be worked on
-            if (!shut && applyPlateDye(stack, level, pos, player))
+            if (!shut && applyPlateDye(stack, level, pos, player, hit))
                 return true;
             if (applyCasing(stack, level, pos, player, hit))
                 return true;
@@ -1013,7 +1275,7 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         if (shut)
             return false;
         if (stack.getItem() instanceof PanelBlueprintItem) {
-            PanelBlueprintItem.useOnPanel(stack, level, pos, player);
+            PanelBlueprintItem.useOnPanel(stack, level, consoleHit(level, pos, hit), player);
             return true;
         }
         return false;
@@ -1186,9 +1448,10 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      * the standard plate back. One dye is used up, unless the plate already
      * has that colour. Returns true if the item was a dye.
      */
-    private boolean applyPlateDye(ItemStack stack, Level level, BlockPos pos, Player player) {
+    private boolean applyPlateDye(ItemStack stack, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         net.minecraft.world.item.DyeColor dye = net.minecraft.world.item.DyeColor.getColor(stack);
-        if (dye == null || !(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+        PanelBlockEntity panel = consoleHit(level, pos, hit);
+        if (dye == null || panel == null)
             return false;
         if (level.isClientSide || !panel.setPlateColor(dye))
             return true;
@@ -1267,13 +1530,18 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     /** As above, among the parts {@code pickable} accepts. */
     public static Optional<ConsolePicker.Pick> pick(BlockState state, Level level, BlockPos pos, Player player,
                                                      BlockHitResult hitResult, java.util.function.Predicate<dev.mccastle91.createcontrolling.panel.element.PanelElement> pickable) {
+        return aim(level, pos, player, hitResult, pickable).map(ConsolePicker.Aimed::pick);
+    }
+
+    public static Optional<ConsolePicker.Aimed> aim(Level level, BlockPos pos, Player player, BlockHitResult hitResult,
+                                                    java.util.function.Predicate<dev.mccastle91.createcontrolling.panel.element.PanelElement> pickable) {
         if (!(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
             return Optional.empty();
         Vec3 origin = Vec3.atLowerCornerOf(pos);
         // on a physics vehicle the console is in a space of its own; the eye and the hit have to be in it
         Vec3 eye = dev.mccastle91.createcontrolling.util.BlockSpace.eye(level, pos, player).subtract(origin);
         Vec3 direction = dev.mccastle91.createcontrolling.util.BlockSpace.point(level, pos, hitResult.getLocation()).subtract(origin).subtract(eye);
-        return ConsolePicker.pick(state, panel.shape(), panel.getLayout(), eye, direction, pickable);
+        return ConsolePicker.pick(panel, eye, direction, pickable);
     }
 
     private InteractionResult interact(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
@@ -1290,12 +1558,17 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
                 refuseLocked(level, pos, player);
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
-        Optional<ConsolePicker.Pick> pick = pick(state, level, pos, player, hitResult);
+        Optional<ConsolePicker.Aimed> aim = aim(level, pos, player, hitResult,
+                dev.mccastle91.createcontrolling.panel.element.PanelElement::takesClicks);
+        Optional<ConsolePicker.Pick> pick = aim.map(ConsolePicker.Aimed::pick);
 
         // Edit mode: sneak-use opens the designer (client screen), unless the
         // crosshair is on a component that takes sneak-clicks (knobs, sliders, guarded switches)
         if (sneaking && !pick.map(hit -> hit.element().takesSneakClicks()).orElse(false)) {
-            if (level.isClientSide && CCClientHooks.OPEN_DESIGNER != null)
+            PanelBlockEntity aimed = aim.map(ConsolePicker.Aimed::console).orElseGet(() -> consoleHit(level, pos, hitResult));
+            if (level.isClientSide && aimed != null && aimed.isTwin() && CCClientHooks.OPEN_TWIN_DESIGNER != null)
+                CCClientHooks.OPEN_TWIN_DESIGNER.accept(pos);
+            else if (level.isClientSide && CCClientHooks.OPEN_DESIGNER != null)
                 CCClientHooks.OPEN_DESIGNER.accept(pos);
             return InteractionResult.SUCCESS;
         }
@@ -1304,13 +1577,13 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
             setDoors(level, pos, false);
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
-        if (pick.isEmpty() || !(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+        if (aim.isEmpty())
             return InteractionResult.PASS;
 
         // Play mode: the component under the crosshair acts, server-side
         if (!level.isClientSide) {
-            ConsolePicker.Pick hit = pick.get();
-            panel.clickElement(hit.element().id(), hit.zone(), hit.localX(), hit.localY(), sneaking, player);
+            ConsolePicker.Pick hit = aim.get().pick();
+            aim.get().console().clickElement(hit.element().id(), hit.zone(), hit.localX(), hit.localY(), sneaking, player);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }

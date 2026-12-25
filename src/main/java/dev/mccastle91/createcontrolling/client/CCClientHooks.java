@@ -20,6 +20,8 @@ public final class CCClientHooks {
     /** Opens the Panel Designer screen for the panel at the given position. */
     public static Consumer<BlockPos> OPEN_DESIGNER;
 
+    public static Consumer<BlockPos> OPEN_TWIN_DESIGNER;
+
     /** Sends a designer edit operation to the server. */
     public static BiConsumer<BlockPos, CompoundTag> SEND_EDIT;
 

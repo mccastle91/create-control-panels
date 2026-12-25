@@ -38,6 +38,15 @@ public final class McCompat {
         *///?}
     }
 
+    /** Stops an NBT read once it has unpacked more than {@code maxBytes}. */
+    public static net.minecraft.nbt.NbtAccounter nbtAccounter(long maxBytes) {
+        //? if >=1.21 {
+        return net.minecraft.nbt.NbtAccounter.create(maxBytes);
+        //?} else {
+        /*return new net.minecraft.nbt.NbtAccounter(maxBytes);
+        *///?}
+    }
+
     /** Whether a player has named the stack (on an anvil). */
     public static boolean hasCustomName(ItemStack stack) {
         //? if >=1.21 {
@@ -100,6 +109,18 @@ public final class McCompat {
         return data == null ? null : data.copyTag();
         //?} else {
         /*CompoundTag tag = stack.getTag();
+        return tag == null ? null : tag.copy();
+        *///?}
+    }
+
+    @Nullable
+    public static CompoundTag blockEntityData(ItemStack stack) {
+        //? if >=1.21 {
+        net.minecraft.world.item.component.CustomData data =
+                stack.get(net.minecraft.core.component.DataComponents.BLOCK_ENTITY_DATA);
+        return data == null ? null : data.copyTag();
+        //?} else {
+        /*CompoundTag tag = net.minecraft.world.item.BlockItem.getBlockEntityData(stack);
         return tag == null ? null : tag.copy();
         *///?}
     }

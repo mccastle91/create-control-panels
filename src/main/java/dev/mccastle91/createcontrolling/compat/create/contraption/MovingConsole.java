@@ -173,7 +173,8 @@ public final class MovingConsole implements ConsoleHost {
                 moving.toggleDoors(player, entity);
             return;
         }
-        PanelElement element = moving.console.getLayout().elementById(elementId).orElse(null);
+        PanelBlockEntity console = moving.console.holding(elementId);
+        PanelElement element = console.getLayout().elementById(elementId).orElse(null);
         if (element == null || zone < 0 || zone >= element.pickBoxes().length)
             return;
         // on an elevator an actor switch with no filter picks floors: its press calls one and switches nothing
@@ -181,7 +182,7 @@ public final class MovingConsole implements ConsoleHost {
             moving.parts.pressFloor(moving.context, moving.console, selector);
             return;
         }
-        boolean worked = moving.console.clickElement(elementId, zone,
+        boolean worked = console.clickElement(elementId, zone,
                 Math.max(0, Math.min(element.width(), localX)), Math.max(0, Math.min(element.depth(), localY)), sneaking, player);
         if (worked && element instanceof FloorButtonElement button)
             RidingParts.callFloor(moving.context, button);
@@ -196,7 +197,8 @@ public final class MovingConsole implements ConsoleHost {
         MovingConsole moving = reached(player, entityId, localPos);
         if (moving == null)
             return;
-        PanelElement element = moving.console.getLayout().elementById(elementId).orElse(null);
+        PanelBlockEntity console = moving.console.holding(elementId);
+        PanelElement element = console.getLayout().elementById(elementId).orElse(null);
         if (relative && element instanceof ActorSwitchElement selector && RidingParts.selectsFloors(moving.context, selector)) {
             moving.parts.scrollFloor(moving.context, moving.console, selector, value);
             return;
@@ -204,9 +206,9 @@ public final class MovingConsole implements ConsoleHost {
         if (!(element instanceof AnalogElement analog))
             return;
         if (relative)
-            moving.console.setAnalogValue(elementId, analog.value() + Integer.signum(value));
+            console.setAnalogValue(elementId, analog.value() + Integer.signum(value));
         else
-            moving.console.setAnalogValue(elementId, value, player); // they hear each step from their own client
+            console.setAnalogValue(elementId, value, player); // they hear each step from their own client
     }
 
     /**

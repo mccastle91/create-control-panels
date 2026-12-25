@@ -35,6 +35,8 @@ public final class PanelEditOps {
      * op moves it to the other one.
      */
     public static final String KEY_SIDE = "Side";
+    /** The edit is for the second of two half consoles in one block (see {@link PanelBlockEntity#addressedBy}). */
+    public static final String KEY_TWIN = "Twin";
     public static final String OP_ADD = "add";
     public static final String OP_MOVE = "move";
     public static final String OP_DELETE = "delete";
@@ -59,6 +61,14 @@ public final class PanelEditOps {
 
     /** A blueprint only: wipes the design it holds. */
     public static final String OP_CLEAR = "clear";
+
+    /**
+     * A blueprint only: its design is replaced by the one in a blueprint file
+     * ({@link #KEY_FILE}, the file's bytes; see {@link BlueprintFile}). Never
+     * a console's op: its parts would come unpaid.
+     */
+    public static final String OP_LOAD = "load";
+    public static final String KEY_FILE = "File";
 
     /** A copycat console gives its copied block back and goes bare again. */
     public static final String OP_CLEAR_MATERIAL = "clear_material";
@@ -311,6 +321,12 @@ public final class PanelEditOps {
             String value = textOption.accept(op.getString("Value"));
             return value != null && element.setTextOption(key, value);
         }
+        // a choice only takes one of its own
+        if (element != null && element.options().stream().anyMatch(o -> o.key().equals(key)
+                && o.kind() == dev.mccastle91.createcontrolling.api.PartOption.Kind.CHOICE
+                && (!op.contains("Value", net.minecraft.nbt.Tag.TAG_INT)
+                || op.getInt("Value") < o.min() || op.getInt("Value") > o.max())))
+            return false;
         if (element != null && op.contains("Value", net.minecraft.nbt.Tag.TAG_INT)) {
             dev.mccastle91.createcontrolling.api.PartSize size = element.footprintFor(key, op.getInt("Value"));
             if (size != null)

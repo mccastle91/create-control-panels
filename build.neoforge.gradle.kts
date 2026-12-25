@@ -149,6 +149,8 @@ neoForge {
 
 tasks.test {
     useJUnitPlatform()
+    // each test class keeps the vanilla registries it builds: together they outgrow the default 512 MB
+    maxHeapSize = "2g"
 }
 
 val resourceProps = mapOf(

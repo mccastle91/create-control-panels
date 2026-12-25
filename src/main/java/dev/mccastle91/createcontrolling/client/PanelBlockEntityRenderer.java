@@ -73,14 +73,34 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
     private T shown;
 
     @Override
+    @SuppressWarnings("unchecked")
     public void render(T panel, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int packedLight, int packedOverlay) {
+        renderConsole(panel, partialTick, poseStack, buffers, packedLight, packedOverlay);
+        if (panel.twin() != null)
+            renderConsole((T) panel.twin(), partialTick, poseStack, buffers, packedLight, packedOverlay);
+    }
+
+    private void renderConsole(T panel, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int packedLight, int packedOverlay) {
         BlockState state = panel.getBlockState();
         if (!(state.getBlock() instanceof PanelBlock) || panel.getLayout().isBlank())
             return;
         // behind a cabinet's shut doors there is nothing to see, unless they are glazed
         if (PanelBlock.doorsClosed(state) && !panel.windowed())
             return;
+        renderParts(panel, partialTick, poseStack, buffers, packedLight, element -> true, true);
+    }
 
+    /** Draws only the parts {@code include} lets through, without the paint; for the designer. */
+    public void renderParts(T panel, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int packedLight,
+                            java.util.function.Predicate<PanelElement> include) {
+        renderParts(panel, partialTick, poseStack, buffers, packedLight, include, false);
+    }
+
+    private void renderParts(T panel, float partialTick, PoseStack poseStack, MultiBufferSource buffers, int packedLight,
+                             java.util.function.Predicate<PanelElement> include, boolean withPaint) {
+        BlockState state = panel.getBlockState();
+        if (!(state.getBlock() instanceof PanelBlock))
+            return;
         component = ComponentPainter.sprite(ComponentPainter.COMPONENT);
         brass = ComponentPainter.sprite(panel.casing().trimTexture());
         iron = ComponentPainter.sprite(ComponentPainter.IRON);
@@ -98,17 +118,19 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
         for (int side = 0; side < sides; side++) {
             PanelFaceGeometry face = PanelFaceGeometry.of(state, panel.shape(), side);
             ComponentPainter p = new ComponentPainter(face, poseStack.last().pose(), buffers);
-            paint(p, panel.getLayout(), side, dev.mccastle91.createcontrolling.panel.FacePaint.Edges.forSide(state, side),
-                    corner != null ? corner.creaseLine(side) : null);
-            parts(panel, p, font, side, partialTick);
+            if (withPaint)
+                paint(p, panel.getLayout(), side, dev.mccastle91.createcontrolling.panel.FacePaint.Edges.forSide(state, side),
+                        corner != null ? corner.creaseLine(side) : null);
+            parts(panel, p, font, side, partialTick, include);
         }
     }
 
-    /** The parts on that side (every part, on a console that is not a corner), drawn in that side's face. */
-    private void parts(T panel, ComponentPainter p, Font font, int side, float partialTick) {
+    /** The parts on that side (every part, on a console that is not a corner) that {@code include} lets through, in that side's face. */
+    private void parts(T panel, ComponentPainter p, Font font, int side, float partialTick,
+                       java.util.function.Predicate<PanelElement> include) {
         PartRenderContext context = null;
         for (PanelElement element : panel.getLayout().elements()) {
-            if (element.side() != side)
+            if (element.side() != side || !include.test(element))
                 continue;
             p.push();
             p.translate(element.x(), element.y(), 0);

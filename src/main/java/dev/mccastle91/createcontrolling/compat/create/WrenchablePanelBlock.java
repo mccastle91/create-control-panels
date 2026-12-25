@@ -25,7 +25,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * The same class is the cabinets' block (see {@code CabinetKind}): a cabinet
  * has no angle, so on one the wrench steps through its doors instead.
  */
-public class WrenchablePanelBlock extends PanelBlock implements IWrenchable {
+public class WrenchablePanelBlock extends PanelBlock implements IWrenchable,
+        com.simibubi.create.api.schematic.requirement.SpecialBlockItemRequirement {
 
     public WrenchablePanelBlock(Properties properties) {
         super(properties);
@@ -61,6 +62,15 @@ public class WrenchablePanelBlock extends PanelBlock implements IWrenchable {
         return super.getCollisionShape(state, level, pos, context);
     }
 
+    /** What the Schematicannon needs to print this: a console for each half that holds one. */
+    @Override
+    public com.simibubi.create.content.schematics.requirement.ItemRequirement getRequiredItems(BlockState state,
+            @org.jetbrains.annotations.Nullable net.minecraft.world.level.block.entity.BlockEntity blockEntity) {
+        return new com.simibubi.create.content.schematics.requirement.ItemRequirement(
+                com.simibubi.create.content.schematics.requirement.ItemRequirement.ItemUseType.CONSUME,
+                new net.minecraft.world.item.ItemStack(asItem(), isDouble(state) ? 2 : 1));
+    }
+
     @Override
     public InteractionResult onSneakWrenched(BlockState state, UseOnContext context) {
         // a locked cabinet is not picked up
@@ -68,11 +78,48 @@ public class WrenchablePanelBlock extends PanelBlock implements IWrenchable {
             refuseLocked(context.getLevel(), context.getClickedPos(), context.getPlayer());
             return InteractionResult.sidedSuccess(context.getLevel().isClientSide);
         }
+        if (!dev.mccastle91.createcontrolling.config.CCConfig.sneakWrenchOpensDesigner && isDouble(state))
+            return pickUpOne(context);
         if (!dev.mccastle91.createcontrolling.config.CCConfig.sneakWrenchOpensDesigner)
             return IWrenchable.super.onSneakWrenched(state, context);
-        if (context.getLevel().isClientSide && dev.mccastle91.createcontrolling.client.CCClientHooks.OPEN_DESIGNER != null)
-            dev.mccastle91.createcontrolling.client.CCClientHooks.OPEN_DESIGNER.accept(context.getClickedPos());
+        boolean second = context.getLevel().getBlockEntity(context.getClickedPos())
+                instanceof dev.mccastle91.createcontrolling.panel.PanelBlockEntity panel
+                && panel.consoleAt(context.getClickLocation().subtract(net.minecraft.world.phys.Vec3.atLowerCornerOf(context.getClickedPos()))).isTwin();
+        java.util.function.Consumer<BlockPos> open = second ? dev.mccastle91.createcontrolling.client.CCClientHooks.OPEN_TWIN_DESIGNER
+                : dev.mccastle91.createcontrolling.client.CCClientHooks.OPEN_DESIGNER;
+        if (context.getLevel().isClientSide && open != null)
+            open.accept(context.getClickedPos());
         return InteractionResult.SUCCESS;
+    }
+
+    private InteractionResult pickUpOne(UseOnContext context) {
+        net.minecraft.world.level.Level level = context.getLevel();
+        BlockPos pos = context.getClickedPos();
+        if (level.isClientSide)
+            return InteractionResult.SUCCESS;
+        if (!(level.getBlockEntity(pos) instanceof dev.mccastle91.createcontrolling.panel.PanelBlockEntity panel))
+            return InteractionResult.PASS;
+        // as Create does before its wrench picks a block up: a land claim may refuse
+        if (context.getPlayer() != null && breakRefused(level, pos, context.getPlayer()))
+            return InteractionResult.SUCCESS;
+        var taken = panel.consoleAt(context.getClickLocation().subtract(net.minecraft.world.phys.Vec3.atLowerCornerOf(pos)));
+        net.minecraft.world.item.ItemStack item = takeTwin(level, pos, taken);
+        net.minecraft.world.entity.player.Player player = context.getPlayer();
+        if (player != null && !player.isCreative() && !item.isEmpty())
+            player.getInventory().placeItemBackInInventory(item);
+        IWrenchable.playRemoveSound(level, pos);
+        return InteractionResult.SUCCESS;
+    }
+
+    private static boolean breakRefused(net.minecraft.world.level.Level level, BlockPos pos,
+                                        net.minecraft.world.entity.player.Player player) {
+        //? if neoforge {
+        return net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.BreakEvent(
+                level, pos, level.getBlockState(pos), player)).isCanceled();
+        //?} else {
+        /*return net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.level.BlockEvent.BreakEvent(
+                level, pos, level.getBlockState(pos), player));
+        *///?}
     }
 
     @Override
@@ -91,7 +138,7 @@ public class WrenchablePanelBlock extends PanelBlock implements IWrenchable {
                 IWrenchable.playRotateSound(level, context.getClickedPos());
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
-        InteractionResult cycled = cycleShapePreset(state, context.getLevel(), context.getClickedPos());
+        InteractionResult cycled = cycleShapePreset(state, context.getLevel(), context.getClickedPos(), context.getClickLocation());
         if (cycled == InteractionResult.PASS)
             return IWrenchable.super.onWrenched(state, context);
         IWrenchable.playRotateSound(context.getLevel(), context.getClickedPos());

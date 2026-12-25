@@ -13,6 +13,11 @@ import net.minecraft.world.item.DyeColor;
  * value it stops at, however it is worked (hand, drag or computer). The
  * handle keeps its place on the full 0-15 scale, so a limited control simply
  * stops short of the ends. The limits can meet but never cross.
+ *
+ * Worked by hand it sends as Create's Analog Lever does: the handle moves at
+ * once, the signal follows in one change when it has not been moved for
+ * {@link #SETTLE_TICKS}. Sending every step of a drag breaks kinetic blocks,
+ * which Create destroys when their speed changes too often in a short time.
  */
 public abstract class AnalogElement extends PanelElement implements ColorableElement {
 
@@ -21,8 +26,15 @@ public abstract class AnalogElement extends PanelElement implements ColorableEle
     public static final String TAG_MIN = "Min";
     public static final String TAG_MAX = "Max";
     public static final int MAX_VALUE = 15;
+    /** How long a hand has to leave the control alone before it sends, ticks: the delay of Create's Analog Lever. */
+    public static final int SETTLE_TICKS = 15;
 
+    /** Where the handle stands. */
     private int value;
+    /** What the control sends; behind {@link #value} while a hand is moving it. Never saved: a loaded control sends its value. */
+    private int sent;
+    /** Ticks until the value is sent; 0 when nothing is waiting. */
+    private int settling;
     private int min = 0;
     private int max = MAX_VALUE;
     private DyeColor color;
@@ -59,20 +71,41 @@ public abstract class AnalogElement extends PanelElement implements ColorableEle
         return turnTo(value + delta);
     }
 
+    /** A computer's setting is sent at once: a program that ramps a control would otherwise send nothing until it was done. */
     @Override
     public boolean operate(int strength) {
-        return turnTo(strength);
+        int before = sent;
+        boolean moved = turnTo(strength);
+        sendNow();
+        return moved || sent != before;
     }
 
     /**
-     * Moves the control as a hand (or a computer) would: like
-     * {@link #setValue}, and heard if it moved. Returns true if it moved.
+     * Moves the control as a hand would: heard if it moved, and sent once it
+     * is left alone (see {@link #SETTLE_TICKS}). Returns true if it moved.
      */
     public boolean turnTo(int requested) {
-        boolean changed = setValue(requested);
-        if (changed)
-            sound(PartSound.detent(value));
-        return changed;
+        int clamped = Mth.clamp(requested, min, max);
+        if (clamped == value)
+            return false;
+        value = clamped;
+        settling = SETTLE_TICKS;
+        sound(PartSound.detent(value));
+        return true;
+    }
+
+    @Override
+    public boolean tick() {
+        if (settling == 0 || --settling > 0)
+            return false;
+        int before = sent;
+        sendNow();
+        return sent != before;
+    }
+
+    private void sendNow() {
+        sent = value;
+        settling = 0;
     }
 
     @Override
@@ -82,18 +115,20 @@ public abstract class AnalogElement extends PanelElement implements ColorableEle
 
     @Override
     public int transmittedStrength() {
-        return value;
+        return sent;
     }
 
+    /** Where the handle stands, which is what it sends once it is left alone. */
     public int value() {
         return value;
     }
 
-    /** Returns true if the value changed. */
+    /** Sets the value outright, sent at once. Returns true if the value changed. */
     public boolean setValue(int value) {
         int clamped = Mth.clamp(value, min, max);
         boolean changed = clamped != this.value;
         this.value = clamped;
+        sendNow();
         return changed;
     }
 
@@ -135,7 +170,7 @@ public abstract class AnalogElement extends PanelElement implements ColorableEle
         if (requested < 0 || requested > max || requested == min)
             return false;
         min = requested;
-        value = Math.max(value, min);
+        turnToLimit();
         return true;
     }
 
@@ -144,8 +179,17 @@ public abstract class AnalogElement extends PanelElement implements ColorableEle
         if (requested > MAX_VALUE || requested < min || requested == max)
             return false;
         max = requested;
-        value = Math.min(value, max);
+        turnToLimit();
         return true;
+    }
+
+    /** A limit dragged in the designer can carry the handle along, step by step: that waits as a hand's own drag does. */
+    private void turnToLimit() {
+        int limited = Mth.clamp(value, min, max);
+        if (limited == value)
+            return;
+        value = limited;
+        settling = SETTLE_TICKS;
     }
 
     /** Click steps one forward; sneak-click steps one back. */

@@ -132,11 +132,11 @@ public final class ContraptionConsoles {
                 return false;
             if (info.state().getBlock() instanceof PanelBlock
                     && contraption.getBlockEntityClientSide(cell) instanceof PanelBlockEntity panel) {
-                Optional<ConsolePicker.Pick> pick = pick(panel, cell, from, to);
+                Optional<ConsolePicker.Aimed> pick = pick(panel, cell, from, to);
                 if (pick.isPresent()) {
                     // parts sit inside their console's block: where the ray enters it is near enough
                     double distance = new AABB(cell).clip(from, to).map(from::distanceTo).orElse(0.0);
-                    met[0] = new Met(distance, new Aim(entity, cell.immutable(), panel, pick.get()));
+                    met[0] = new Met(distance, new Aim(entity, cell.immutable(), pick.get().console(), pick.get().pick()));
                     return true;
                 }
                 BlockHitResult body = panel.selectionShape().clip(from, to, cell);
@@ -155,9 +155,9 @@ public final class ContraptionConsoles {
         return met[0];
     }
 
-    private static Optional<ConsolePicker.Pick> pick(PanelBlockEntity panel, BlockPos localPos, Vec3 from, Vec3 to) {
+    private static Optional<ConsolePicker.Aimed> pick(PanelBlockEntity panel, BlockPos localPos, Vec3 from, Vec3 to) {
         Vec3 corner = Vec3.atLowerCornerOf(localPos);
-        return ConsolePicker.pick(panel.getBlockState(), panel.shape(), panel.getLayout(), from.subtract(corner), to.subtract(from));
+        return ConsolePicker.pick(panel, from.subtract(corner), to.subtract(from), PanelElement::takesClicks);
     }
 
     /**
@@ -248,7 +248,7 @@ public final class ContraptionConsoles {
             // not where the console is drawn: then where Create's own ray, a tick ahead, found it
             Vec3 from = entity.toLocalVector(ray.getFirst(), 1);
             aim = pick(panel, localPos, from, entity.toLocalVector(ray.getSecond(), 1))
-                    .map(pick -> new Aim(entity, localPos, panel, pick)).orElse(null);
+                    .map(pick -> new Aim(entity, localPos, pick.console(), pick.pick())).orElse(null);
         }
         if (aim == null && cabinet) {
             // open, and no part under the crosshair: the click shuts the doors
@@ -266,7 +266,7 @@ public final class ContraptionConsoles {
         if (sneaking && !element.takesSneakClicks())
             return false;
         if (!sneaking && element instanceof AnalogElement analog) {
-            AnalogDrag.begin(dragTarget(aim.entity(), aim.localPos()), analog);
+            AnalogDrag.begin(dragTarget(aim.entity(), aim.localPos(), analog.id()), analog);
             return true;
         }
         CCNetwork.sendToServer(new ContraptionClickPayload(aim.entity().getId(), aim.localPos(), element.id(),
@@ -294,13 +294,13 @@ public final class ContraptionConsoles {
     }
 
     /** What a drag works on when its console rides a contraption. */
-    private static AnalogDragScreen.Target dragTarget(AbstractContraptionEntity entity, BlockPos localPos) {
+    private static AnalogDragScreen.Target dragTarget(AbstractContraptionEntity entity, BlockPos localPos, UUID elementId) {
         return new AnalogDragScreen.Target() {
             @Override
             public PanelBlockEntity console() {
                 Contraption contraption = entity.isRemoved() ? null : entity.getContraption();
                 return contraption != null && contraption.getBlockEntityClientSide(localPos) instanceof PanelBlockEntity panel
-                        ? panel : null;
+                        ? panel.holding(elementId) : null;
             }
 
             @Override

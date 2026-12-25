@@ -574,7 +574,7 @@ class PanelEditOpsTest {
         assertTrue(lever.isTransmitter() && lever.takesSneakClicks() && lever.dragsVertically());
 
         assertTrue(lever.click(0, 0, false));
-        assertEquals(1, lever.transmittedStrength(), "a click steps it forward");
+        assertEquals(1, lever.value(), "a click steps it forward");
         assertTrue(lever.click(0, 0, true));
         assertEquals(0, lever.value(), "a sneak-click steps it back");
 

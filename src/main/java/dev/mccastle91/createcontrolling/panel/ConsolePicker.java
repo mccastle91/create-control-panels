@@ -29,6 +29,12 @@ public final class ConsolePicker {
     public record Pick(PanelElement element, float localX, float localY, int zone, float[] box) {
     }
 
+    public record Aimed(PanelBlockEntity console, Pick pick) {
+    }
+
+    private record Hit(Pick pick, double t) {
+    }
+
     private ConsolePicker() {
     }
 
@@ -43,9 +49,59 @@ public final class ConsolePicker {
     /** As above, among the components {@code pickable} accepts (lamps and meters don't take clicks). */
     public static Optional<Pick> pick(BlockState state, ConsoleShape shape, PanelLayout layout, Vec3 eye, Vec3 direction,
                                       Predicate<PanelElement> pickable) {
+        Hit hit = nearest(state, shape, layout, eye, direction, pickable);
+        return hit == null ? Optional.empty() : Optional.of(hit.pick());
+    }
+
+    public static Optional<Aimed> pick(PanelBlockEntity console, Vec3 eye, Vec3 direction, Predicate<PanelElement> pickable) {
+        Aimed best = null;
+        double bestT = Double.MAX_VALUE;
+        for (PanelBlockEntity candidate : console.consoles()) {
+            Hit hit = nearest(candidate.getBlockState(), candidate.shape(), candidate.getLayout(), eye, direction, pickable);
+            if (hit != null && hit.t() < bestT && !hidden(console, candidate, eye, direction, hit.t())) {
+                bestT = hit.t();
+                best = new Aimed(candidate, hit.pick());
+            }
+        }
+        return Optional.ofNullable(best);
+    }
+
+    /** Whether the ray meets the body of the block's other console before it gets to a part of this one. */
+    private static boolean hidden(PanelBlockEntity block, PanelBlockEntity console, Vec3 eye, Vec3 direction, double t) {
+        for (PanelBlockEntity other : block.consoles())
+            if (other != console && entersBody(other.getBlockState(), other.shape(), eye, direction) < t - 1e-6)
+                return true;
+        return false;
+    }
+
+    /** Ray parameter where the ray enters a console's sloped body, or infinity if it misses it. */
+    private static double entersBody(BlockState state, ConsoleShape shape, Vec3 eye, Vec3 direction) {
+        ConsoleOrientation orientation = ConsoleOrientation.of(state);
+        Vec3 o = orientation.unapply(eye);
+        Vec3 d = orientation.unrotate(direction);
+        double enter = intersect(o, d, 0, 0, shape.zStart(), 1, 1, shape.zEnd());
+        if (enter < 0)
+            return Double.POSITIVE_INFINITY;
+        // of that box the body is what lies under the face
+        PanelFaceGeometry face = PanelFaceGeometry.model(shape);
+        double height = o.subtract(face.origin()).dot(face.normal());
+        double climb = d.dot(face.normal());
+        if (height + climb * enter <= 0)
+            return enter;
+        if (climb >= 0)
+            return Double.POSITIVE_INFINITY;
+        double through = -height / climb;
+        Vec3 at = o.add(d.scale(through));
+        double slack = 1e-9;
+        return at.x >= -slack && at.x <= 1 + slack && at.y >= -slack && at.z >= shape.zStart() - slack
+                && at.z <= shape.zEnd() + slack ? through : Double.POSITIVE_INFINITY;
+    }
+
+    private static Hit nearest(BlockState state, ConsoleShape shape, PanelLayout layout, Vec3 eye, Vec3 direction,
+                               Predicate<PanelElement> pickable) {
         // behind a cabinet's shut doors there is nothing to aim at
         if (PanelBlock.doorsClosed(state))
-            return Optional.empty();
+            return null;
         // a corner's two sides are two faces: each part is tested in its own side's,
         // and the ray parameter is the same in both (it scales the block-local ray)
         int sides = PanelBlock.corner(state, shape) != null ? CornerGeometry.SIDES : 1;
@@ -84,11 +140,11 @@ public final class ConsolePicker {
             }
         }
         if (best == null)
-            return Optional.empty();
+            return null;
         Vec3 hit = origins[best.side()].add(directions[best.side()].scale(bestT));
         float localX = (float) Math.max(0, Math.min(best.width(), hit.x - best.x()));
         float localY = (float) Math.max(0, Math.min(best.depth(), hit.y - best.y()));
-        return Optional.of(new Pick(best, localX, localY, bestZone, bestBox));
+        return new Hit(new Pick(best, localX, localY, bestZone, bestBox), bestT);
     }
 
     /** Slab test: ray parameter of the first hit on the box, or -1. */

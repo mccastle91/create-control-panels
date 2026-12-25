@@ -348,6 +348,61 @@ public class CornerGameTests {
         helper.succeed();
     }
 
+    /**
+     * A block of two half consoles offers a corner both: the long corner
+     * continues the front one, the short corner the back one, and the group of
+     * joined consoles goes on round the corner from that one only.
+     */
+    @GameTest(template = EMPTY)
+    public void aHalfCornerJoinsEitherConsoleOfADoubleBlock(GameTestHelper helper) {
+        floor(helper);
+        var level = helper.getLevel();
+        BlockPos west = CORNER.west(), north = CORNER.north();
+        for (boolean isShort : new boolean[] { false, true }) {
+            String what = isShort ? "Short corner" : "Long corner";
+            put(helper, west, placed(CCContent.HALF_CONTROL_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH)
+                    .setValue(PanelBlock.HALF, Half.TOP), 15);
+            var player = player(helper);
+            player.setYRot(180); // looking north, so the second console faces north as the first does
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CCContent.HALF_CONTROL_PANEL.get()));
+            check(PanelBlock.addTwin(level, player, InteractionHand.MAIN_HAND, new BlockHitResult(
+                    Vec3.atLowerCornerOf(helper.absolutePos(west)).add(0.5, 0, 0.75), Direction.UP,
+                    helper.absolutePos(west.below()), false)), what + ": no second console");
+            PanelBlockEntity back = console(helper, west), front = back.twin();
+            check(front.getBlockState().getValue(FaceAttachedHorizontalDirectionalBlock.FACING) == Direction.NORTH
+                    && front.getBlockState().getValue(PanelBlock.HALF) == Half.BOTTOM, what + ": the second console faces the wrong way");
+            front.setShape(ConsoleShape.of(15, 2f));
+            put(helper, CORNER, placed(CCContent.HALF_OUTER_CORNER_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.NORTH)
+                    .setValue(PanelBlock.SIZE, isShort ? CornerSize.SHORT : CornerSize.LONG), 15);
+            put(helper, north, placed(CCContent.HALF_CONTROL_PANEL.getDefaultState(), AttachFace.FLOOR, Direction.WEST)
+                    .setValue(PanelBlock.HALF, isShort ? Half.TOP : Half.BOTTOM), 15);
+            refresh(helper, CORNER, west, north);
+
+            PanelBlockEntity joined = isShort ? back : front, other = isShort ? front : back;
+            edges(helper, CORNER, what, true, false, true, false);
+            check(joined.getBlockState().getValue(PanelBlock.CONNECT_E), what + ": the console in its half did not join");
+            check(!other.getBlockState().getValue(PanelBlock.CONNECT_E), what + ": the console in the other half joined");
+            BlockPos corner = helper.absolutePos(CORNER);
+            for (BlockPos start : new BlockPos[] { corner, helper.absolutePos(north) }) {
+                var group = PanelBlock.joinedConsoles(level, start, 8);
+                check(group.size() == 3 && group.contains(joined) && !group.contains(other) && group.contains(console(helper, north)),
+                        what + ": the joined group does not go round the corner: " + group.size());
+            }
+
+            Vec3 nearWest = Vec3.atLowerCornerOf(corner).add(0.5 / 16, 0.2, 0.5);
+            check(CCContent.HALF_OUTER_CORNER_PANEL.get().toggleEdge(level, corner, null, nearWest), what + ": the edge was not parted");
+            check(!flag(helper, CORNER, PanelBlock.CONNECT_W) && !joined.getBlockState().getValue(PanelBlock.CONNECT_E),
+                    what + ": the parted edge is still joined");
+            // and joined again from the double block's own side, aimed at that console
+            BlockPos run = helper.absolutePos(west);
+            Vec3 nearEast = Vec3.atLowerCornerOf(run).add(15.5 / 16, 0.1, isShort ? 0.25 : 0.75);
+            check(CCContent.HALF_CONTROL_PANEL.get().toggleEdge(level, run, null, nearEast), what + ": the run's edge was not joined again");
+            check(flag(helper, CORNER, PanelBlock.CONNECT_W) && joined.getBlockState().getValue(PanelBlock.CONNECT_E),
+                    what + ": the edge did not join again");
+        }
+        helper.succeed();
+    }
+
     /*
      * A half corner's sides are half a block deep, so it takes the slopes a
      * half console takes: at 45° its front may stand up to 8 px, where a whole

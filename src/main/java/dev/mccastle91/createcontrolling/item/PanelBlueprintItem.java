@@ -1,6 +1,7 @@
 package dev.mccastle91.createcontrolling.item;
 
 import dev.mccastle91.createcontrolling.client.CCClientHooks;
+import dev.mccastle91.createcontrolling.panel.BlueprintFile;
 import dev.mccastle91.createcontrolling.panel.ComponentCosts;
 import dev.mccastle91.createcontrolling.panel.CornerGeometry;
 import dev.mccastle91.createcontrolling.panel.CornerKey;
@@ -98,6 +99,13 @@ public class PanelBlueprintItem extends Item {
         if (PanelEditOps.OP_CLEAR.equals(op.getString(PanelEditOps.KEY_OP))) {
             changed = !layout.isBlank();
             layout = new PanelLayout();
+        } else if (PanelEditOps.OP_LOAD.equals(op.getString(PanelEditOps.KEY_OP))) {
+            try {
+                layout = BlueprintFile.decode(op.getByteArray(PanelEditOps.KEY_FILE), registries).layout();
+                changed = true;
+            } catch (BlueprintFile.BadFile e) {
+                return false; // the drawing stays as it is
+            }
         } else {
             changed = PanelEditOps.applyToLayout(layout, op, registries, CostPayer.FREE);
         }
@@ -124,15 +132,22 @@ public class PanelBlueprintItem extends Item {
     @Override
     public InteractionResult useOn(UseOnContext context) {
         Level level = context.getLevel();
-        if (!(level.getBlockEntity(context.getClickedPos()) instanceof PanelBlockEntity))
+        if (!(level.getBlockEntity(context.getClickedPos()) instanceof PanelBlockEntity panel))
             return InteractionResult.PASS;
-        useOnPanel(context.getItemInHand(), level, context.getClickedPos(), context.getPlayer());
+        PanelBlockEntity aimed = panel.consoleAt(context.getClickLocation().subtract(
+                net.minecraft.world.phys.Vec3.atLowerCornerOf(context.getClickedPos())));
+        useOnPanel(context.getItemInHand(), level, aimed, context.getPlayer());
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     /** A click on a console with the blueprint in hand. Server-side only. */
     public static void useOnPanel(ItemStack stack, Level level, BlockPos pos, @Nullable Player player) {
-        if (level.isClientSide || !(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+        if (level.getBlockEntity(pos) instanceof PanelBlockEntity panel)
+            useOnPanel(stack, level, panel, player);
+    }
+
+    public static void useOnPanel(ItemStack stack, Level level, @Nullable PanelBlockEntity panel, @Nullable Player player) {
+        if (level.isClientSide || panel == null)
             return;
         // a cabinet's design is behind its doors: shut, there is nothing to copy from or draw on
         if (panel.doorsClosed())

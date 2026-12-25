@@ -46,13 +46,17 @@ public final class ConsoleOutline {
         if (mc.level == null || mc.player == null)
             return false;
         BlockState state = mc.level.getBlockState(pos);
-        if (!(state.getBlock() instanceof PanelBlock) || !(mc.level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+        if (!(state.getBlock() instanceof PanelBlock) || !(mc.level.getBlockEntity(pos) instanceof PanelBlockEntity block))
             return false;
 
         Vec3 origin = Vec3.atLowerCornerOf(pos);
         Vec3 eye = BlockSpace.eye(mc.level, pos, mc.player).subtract(origin);
-        Vec3 direction = BlockSpace.point(mc.level, pos, hit.getLocation()).subtract(origin).subtract(eye);
-        Optional<ConsolePicker.Pick> pick = ConsolePicker.pick(state, panel.shape(), panel.getLayout(), eye, direction);
+        Vec3 point = BlockSpace.point(mc.level, pos, hit.getLocation()).subtract(origin);
+        Optional<ConsolePicker.Aimed> aimed = ConsolePicker.pick(block, eye, point.subtract(eye),
+                dev.mccastle91.createcontrolling.panel.element.PanelElement::takesClicks);
+        Optional<ConsolePicker.Pick> pick = aimed.map(ConsolePicker.Aimed::pick);
+        PanelBlockEntity panel = aimed.map(ConsolePicker.Aimed::console).orElseGet(() -> block.consoleAt(point));
+        state = panel.getBlockState();
 
         poseStack.pushPose();
         Matrix4dc toWorld = BlockSpace.toWorld(mc.level, pos);

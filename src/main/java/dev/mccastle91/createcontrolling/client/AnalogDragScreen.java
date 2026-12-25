@@ -49,11 +49,17 @@ public class AnalogDragScreen extends Screen {
 
     /** The console block at {@code pos} in the client's world. */
     public static Target blockTarget(BlockPos pos) {
+        return blockTarget(pos, null);
+    }
+
+    public static Target blockTarget(BlockPos pos, @org.jetbrains.annotations.Nullable UUID elementId) {
         return new Target() {
             @Override
             public PanelBlockEntity console() {
                 net.minecraft.client.multiplayer.ClientLevel level = net.minecraft.client.Minecraft.getInstance().level;
-                return level != null && level.getBlockEntity(pos) instanceof PanelBlockEntity panel ? panel : null;
+                if (level == null || !(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+                    return null;
+                return elementId == null ? panel : panel.holding(elementId);
             }
 
             @Override
@@ -71,7 +77,7 @@ public class AnalogDragScreen extends Screen {
     private final boolean popup;
 
     public AnalogDragScreen(BlockPos pos, AnalogElement element, boolean popup) {
-        this(blockTarget(pos), element, popup);
+        this(blockTarget(pos, element.id()), element, popup);
     }
 
     public AnalogDragScreen(Target target, AnalogElement element, boolean popup) {

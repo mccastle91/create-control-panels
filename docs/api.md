@@ -1,6 +1,6 @@
 # Add-on API
 
-For mods that add their own components to consoles, or that read and work the consoles in a world. API version 3. Version 1 first shipped in Create Controlling 0.2.8, version 2 (cabinets) in 0.3.0; add-ons written for either work unchanged.
+For mods that add their own components to consoles, or that read and work the consoles in a world. API version 4. Version 1 first shipped in Create Controlling 0.2.8, version 2 (cabinets) in 0.3.0; add-ons written for an earlier one work unchanged.
 
 ## What is stable
 
@@ -115,11 +115,11 @@ Add three translations:
 "gui.mymod.springs": "Springs back"
 ```
 
-The first is the palette button (58 px wide, so keep it short); the second is the part's name everywhere else.
+The first is the name on the palette tile (54 px wide, so keep it short); the second is the part's name everywhere else.
 
 ## What you get without doing anything
 
-- The palette button, with the cost in its tooltip. Past 20 component types the palette turns pages.
+- A palette tile showing the part as your renderer draws it, with the cost in its tooltip. The search field above the palette finds it by either name.
 - Placing, dragging, selecting and removing in the designer; the cost charged and refunded; blueprints.
 - Frequency slots, the click ray, the outline under the crosshair (`pickBoxes()` if the part has more than one click zone).
 - Saving, syncing to clients, the dropped console keeping its design.
@@ -128,10 +128,11 @@ The first is the palette button (58 px wide, so keep it short); the second is th
 
 ## Options
 
-`options()` is asked every frame while the part is selected, so build it from the part's current state. Up to four rows are shown.
+`options()` is asked every frame while the part is selected, so build it from the part's current state. Up to five rows show at a time, fewer below settings the part gets from its class (color, limits). With more, they scroll.
 
 - `PartOption.toggle(key, label, on)` is one button that reads `label` and is green while on.
 - `PartOption.stepper(key, label, value, min, max, step)` is `label` between a - and a + button. Put the value in the label ("Delay: 5 t").
+- `PartOption.choice(key, label, choices, current)` (version 4) is a dropdown: a button that reads `label` and opens the list of `choices`. The value is the index of the picked one, and the server refuses any other.
 
 A click sends the new value to the server, which calls `setOption(key, value)`. Clamp it there. A part that implements `ColorableElement` also gets the Color button.
 
@@ -185,6 +186,10 @@ if (ConsoleApi.VERSION >= 2 && ConsoleApi.isCabinet(console)) {
 ```
 
 These only read. `setSignal` still works behind shut or locked doors, as a computer does: a lock keeps hands out, not signals. A Key Switch takes `setSignal` only while its key is in it.
+
+## Blueprint files
+
+A saved blueprint file holds what your part writes in `saveOptions`. Save item stacks the way `ItemStack` does. Files take every compound with a text `id` for a stack: they rewrite it to one plain item that both game versions read, and leave out items the reader doesn't have. Don't use the key `id` for text in any other compound, or a file will lose it. Your part can then be loaded with a stack missing, and from a file someone edited, so hold every value to its limits in `loadOptions`.
 
 ## Not in the API yet
 

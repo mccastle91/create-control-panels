@@ -4,6 +4,12 @@ Updated 2026-12-20 (0.3.1 tagged); before that 2026-12-08 (0.3.0 tagged; the aut
 
 Where a request is filed under "Planned" or "Add-on", that follows what the author already answered in public. Everything under "Requested, not decided" is waiting for a decision.
 
+## After 0.3.1
+
+| Feature | Source | Notes |
+|---|---|---|
+| Save and load console blueprints as files, for other worlds and players | A player's question, 2026-12 | **Built on branch `blueprint-files`; not merged, not seen in-game.** `console_blueprints` folder in the game directory; one file for both Minecraft versions; loading is free, building still costs. Text codes to paste were left out; they could be added on the same format. |
+
 ## 0.3.1: comments round (tagged `v0.3.1` on 2026-12-20, from branch `claude/project-thread-cehdqz`; tested in-game by the author)
 
 From YouTube, Discord and CurseForge comments the author passed on; the build order is the author's.

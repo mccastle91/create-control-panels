@@ -27,17 +27,21 @@ public class ConsoleDisplayTarget extends DisplayTarget {
         if (!(context.getTargetBlockEntity() instanceof PanelBlockEntity panel))
             return;
         boolean changed = false;
-        int lines = panel.getLayout().lineCount();
+        int lines = 0;
+        for (PanelBlockEntity console : panel.consoles())
+            lines = Math.max(lines, console.getLayout().lineCount());
         for (int i = 0; line + i < lines; i++) {
             if (i == 0)
                 reserve(line, panel, context);
             else if (isReserved(line + i, panel, context))
                 break;
-            changed |= panel.setDisplayLine(line + i + 1, i < text.size() ? text.get(i) : Component.empty());
-            // a link reading an Elevator Contact names a shaft: a Floor Gauge on its line follows that shaft
-            panel.setFloorSource(line + i + 1, i == 0 && context.getSourceBlockEntity()
-                    instanceof com.simibubi.create.content.contraptions.elevator.ElevatorContactBlockEntity contact
-                    ? contact.getBlockPos() : null);
+            for (PanelBlockEntity console : panel.consoles()) {
+                changed |= console.setDisplayLine(line + i + 1, i < text.size() ? text.get(i) : Component.empty());
+                // a link reading an Elevator Contact names a shaft: a Floor Gauge on its line follows that shaft
+                console.setFloorSource(line + i + 1, i == 0 && context.getSourceBlockEntity()
+                        instanceof com.simibubi.create.content.contraptions.elevator.ElevatorContactBlockEntity contact
+                        ? contact.getBlockPos() : null);
+            }
         }
         if (changed)
             panel.syncDisplayLines();
@@ -48,10 +52,13 @@ public class ConsoleDisplayTarget extends DisplayTarget {
         if (!(context.getTargetBlockEntity() instanceof PanelBlockEntity panel))
             return new DisplayTargetStats(1, DEFAULT_COLUMNS, this);
         int columns = 0;
-        for (PanelElement element : panel.getLayout().elements())
-            if (element instanceof ReadoutElement readout && readout.shows(context.blockEntity().targetLine + 1))
-                columns = Math.max(columns, readout.columns());
-        return new DisplayTargetStats(Math.max(1, panel.getLayout().lineCount()),
-                columns == 0 ? DEFAULT_COLUMNS : columns, this);
+        int lines = 1;
+        for (PanelBlockEntity console : panel.consoles()) {
+            for (PanelElement element : console.getLayout().elements())
+                if (element instanceof ReadoutElement readout && readout.shows(context.blockEntity().targetLine + 1))
+                    columns = Math.max(columns, readout.columns());
+            lines = Math.max(lines, console.getLayout().lineCount());
+        }
+        return new DisplayTargetStats(lines, columns == 0 ? DEFAULT_COLUMNS : columns, this);
     }
 }

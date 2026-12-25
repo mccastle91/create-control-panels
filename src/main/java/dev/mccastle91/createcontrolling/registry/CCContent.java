@@ -107,7 +107,8 @@ public final class CCContent {
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
                     .noOcclusion())
-            .item(ConsoleBlockItem::new).build()
+            .item(dev.mccastle91.createcontrolling.item.HalfConsoleItem::new)
+            .build()
             .register();
 
     public static final BlockEntry<CopycatConsoleBlock> COPYCAT_HALF_CONTROL_PANEL = REGISTRATE
@@ -116,7 +117,8 @@ public final class CCContent {
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
                     .noOcclusion())
-            .item(ConsoleBlockItem::new).build()
+            .item(dev.mccastle91.createcontrolling.item.HalfConsoleItem::new)
+            .build()
             .register();
 
     // --- Corner consoles: two faces meeting at a crease (see CornerGeometry) ---

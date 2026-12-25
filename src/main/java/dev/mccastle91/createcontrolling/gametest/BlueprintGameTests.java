@@ -2,6 +2,7 @@ package dev.mccastle91.createcontrolling.gametest;
 
 import dev.mccastle91.createcontrolling.CreateControlling;
 import dev.mccastle91.createcontrolling.item.PanelBlueprintItem;
+import dev.mccastle91.createcontrolling.panel.BlueprintFile;
 import dev.mccastle91.createcontrolling.panel.ComponentCosts;
 import dev.mccastle91.createcontrolling.panel.CostPayer;
 import dev.mccastle91.createcontrolling.panel.PanelBlockEntity;
@@ -185,7 +186,93 @@ public class BlueprintGameTests {
         helper.succeed();
     }
 
+    /** A design from a file: loading is as free as drawing, building it costs what it always does. */
+    @GameTest(template = EMPTY)
+    public void blueprintLoadsAFileForFreeAndStillChargesToBuild(GameTestHelper helper) throws BlueprintFile.BadFile {
+        PanelBlockEntity panel = placeConsole(helper, PANEL_POS);
+        Player player = payingPlayer(helper);
+        ItemStack source = new ItemStack(CCContent.PANEL_BLUEPRINT.get());
+        draw(helper, source, PanelElements.LAMP);
+        draw(helper, source, PanelElements.LARGE_LAMP);
+        byte[] file = BlueprintFile.encode(PanelBlueprintItem.design(source, helper.getLevel().registryAccess()),
+                helper.getLevel().registryAccess());
+
+        ItemStack blueprint = new ItemStack(CCContent.PANEL_BLUEPRINT.get());
+        draw(helper, blueprint, PanelElements.BUTTON);
+        if (!PanelBlueprintItem.edit(blueprint, loadOp(file), helper.getLevel().registryAccess()))
+            throw new GameTestAssertException("The file should have loaded");
+        if (PanelBlueprintItem.partCount(blueprint) != 2)
+            throw new GameTestAssertException("The file's two parts should replace the drawing, got "
+                    + PanelBlueprintItem.partCount(blueprint));
+
+        click(helper, player, PANEL_POS, blueprint, true);
+        if (!panel.getLayout().isEmpty())
+            throw new GameTestAssertException("A loaded design the player can't pay for must not be built");
+        give(player, Items.REDSTONE_LAMP, 3);
+        click(helper, player, PANEL_POS, blueprint, true);
+        if (panel.getLayout().elementCount() != 2 || count(player, Items.REDSTONE_LAMP) != 0)
+            throw new GameTestAssertException("Building the loaded design should take its 3 lamps, left "
+                    + count(player, Items.REDSTONE_LAMP) + " and built " + panel.getLayout().elementCount());
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void blueprintRefusesABadFile(GameTestHelper helper) {
+        ItemStack blueprint = new ItemStack(CCContent.PANEL_BLUEPRINT.get());
+        draw(helper, blueprint, PanelElements.BUTTON);
+        byte[] junk = new byte[20];
+        java.util.Arrays.fill(junk, (byte) 7);
+        if (PanelBlueprintItem.edit(blueprint, loadOp(junk), helper.getLevel().registryAccess()))
+            throw new GameTestAssertException("A junk file should change nothing");
+        if (PanelBlueprintItem.partCount(blueprint) != 1)
+            throw new GameTestAssertException("The drawing should survive a junk file");
+        helper.succeed();
+    }
+
+    /** Written by hand, so it is the same file on every game version this runs on. */
+    @GameTest(template = EMPTY)
+    public void blueprintFileStacksLoadOnThisVersion(GameTestHelper helper) throws java.io.IOException {
+        CompoundTag stack = new CompoundTag();
+        stack.putString("id", "minecraft:redstone");
+        stack.putByte("Count", (byte) 1);
+        stack.putInt("count", 1);
+        CompoundTag frequency = new CompoundTag();
+        frequency.put("First", stack);
+        CompoundTag lamp = new CompoundTag();
+        lamp.putString("Type", "lamp");
+        lamp.putFloat("X", 3);
+        lamp.putFloat("Y", 3);
+        lamp.put("Frequency", frequency);
+        net.minecraft.nbt.ListTag elements = new net.minecraft.nbt.ListTag();
+        elements.add(lamp);
+        CompoundTag layout = new CompoundTag();
+        layout.putInt("Version", PanelLayout.FORMAT_VERSION);
+        layout.put("Elements", elements);
+        CompoundTag root = new CompoundTag();
+        root.putInt("Format", 1);
+        root.put("Layout", layout);
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try (java.io.DataOutputStream out = new java.io.DataOutputStream(new java.util.zip.GZIPOutputStream(bytes))) {
+            net.minecraft.nbt.NbtIo.write(root, out);
+        }
+
+        ItemStack blueprint = new ItemStack(CCContent.PANEL_BLUEPRINT.get());
+        if (!PanelBlueprintItem.edit(blueprint, loadOp(bytes.toByteArray()), helper.getLevel().registryAccess()))
+            throw new GameTestAssertException("The file should have loaded");
+        PanelLayout design = PanelBlueprintItem.design(blueprint, helper.getLevel().registryAccess());
+        if (design.elementCount() != 1 || !design.elements().get(0).frequency().first().is(Items.REDSTONE))
+            throw new GameTestAssertException("The lamp should have redstone as its first frequency");
+        helper.succeed();
+    }
+
     // --- helpers -----------------------------------------------------------------
+
+    private static CompoundTag loadOp(byte[] file) {
+        CompoundTag op = new CompoundTag();
+        op.putString(PanelEditOps.KEY_OP, PanelEditOps.OP_LOAD);
+        op.putByteArray(PanelEditOps.KEY_FILE, file);
+        return op;
+    }
 
     private static PanelBlockEntity placeConsole(GameTestHelper helper, BlockPos pos) {
         for (int x = 0; x < 7; x++)
