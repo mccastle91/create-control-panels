@@ -32,7 +32,7 @@ class CornerMeshTest {
 
     private static final float[] ANGLES = { 0f, 15f, 30f, 45f };
 
-    private static TextureAtlasSprite sprite(String name) {
+    static TextureAtlasSprite sprite(String name) {
         ResourceLocation id = McCompat.id("create_controlling", name);
         //? if >=1.21 {
         SpriteContents contents = new SpriteContents(id, new FrameSize(16, 16),
@@ -47,14 +47,14 @@ class CornerMeshTest {
         };
     }
 
-    private static Vec3 vertex(BakedQuad quad, int i) {
+    static Vec3 vertex(BakedQuad quad, int i) {
         int[] data = quad.getVertices();
         return new Vec3(Float.intBitsToFloat(data[i * 8]), Float.intBitsToFloat(data[i * 8 + 1]),
                 Float.intBitsToFloat(data[i * 8 + 2]));
     }
 
     /** Twice the quad's area as a vector, pointing out of its front (its corners run counter-clockwise from outside). */
-    private static Vec3 areaVector(BakedQuad quad) {
+    static Vec3 areaVector(BakedQuad quad) {
         Vec3 a = vertex(quad, 0), b = vertex(quad, 1), c = vertex(quad, 2), d = vertex(quad, 3);
         return c.subtract(a).cross(d.subtract(b));
     }
@@ -169,7 +169,7 @@ class CornerMeshTest {
     }
 
     /** The texture u of a quad's corner, in the casing's own px (the test sprite sits at the atlas origin). */
-    private static double localU(BakedQuad quad, int i) {
+    static double localU(BakedQuad quad, int i) {
         return Float.intBitsToFloat(quad.getVertices()[i * 8 + 4]) * 256;
     }
 

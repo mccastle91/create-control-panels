@@ -73,7 +73,8 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
                        ConsoleMesh.Connections connections, @Nullable BlockState material,
                        @Nullable DyeColor plate, @Nullable RenderType layer, @Nullable ModelData context,
                        @Nullable CabinetKind cabinet, DoorStyle doors, boolean open, boolean windowed,
-                       boolean lock, int slot, @Nullable CornerMesh.Corner corner) {
+                       boolean lock, int slot, @Nullable CornerMesh.Corner corner,
+                       java.util.Set<ConsoleMesh.Seam> seams) {
     }
 
     /**
@@ -89,6 +90,9 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
      * which neighbours they join from it.
      */
     public static final ModelProperty<ModelData> WRAPPED_DATA = new ModelProperty<>();
+
+    /** Where a console's walls go on into those of others in its block; absent on one that is alone in it. */
+    private static final ModelProperty<java.util.Set<ConsoleMesh.Seam>> SEAMS = new ModelProperty<>();
 
     /**
      * The last mesh built with a context. Such meshes can't go in the cache
@@ -179,6 +183,7 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
         if (!data.has(CreatePanelBlockEntity.SHAPE_PROPERTY)
                 && level.getBlockEntity(pos) instanceof CreatePanelBlockEntity console)
             data = console.getModelData();
+        data = withSeams(state, data);
         List<CreatePanelBlockEntity.PieceModel> pieces = data.get(CreatePanelBlockEntity.PIECES_PROPERTY);
         if (pieces != null && level.getBlockEntity(pos) instanceof CreatePanelBlockEntity console) {
             List<CreatePanelBlockEntity.PieceModel> wrapped = new java.util.ArrayList<>(pieces.size());
@@ -190,6 +195,34 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
             data = data.derive().with(CreatePanelBlockEntity.PIECES_PROPERTY, wrapped).build();
         }
         return withCopiedData(level, pos, state, data, null);
+    }
+
+    /** Tells the consoles of a shared block where their walls meet: worked out once here, not for every side drawn. */
+    private static ModelData withSeams(BlockState state, ModelData data) {
+        List<CreatePanelBlockEntity.PieceModel> pieces = data.get(CreatePanelBlockEntity.PIECES_PROPERTY);
+        if (pieces == null)
+            return data;
+        List<ConsoleMesh.Body> bodies = new java.util.ArrayList<>(pieces.size() + 1);
+        bodies.add(body(state, data));
+        for (CreatePanelBlockEntity.PieceModel piece : pieces)
+            bodies.add(body(piece.state(), piece.data()));
+        List<java.util.Set<ConsoleMesh.Seam>> seams = ConsoleMesh.seams(bodies);
+        List<CreatePanelBlockEntity.PieceModel> told = new java.util.ArrayList<>(pieces.size());
+        for (int i = 0; i < pieces.size(); i++) {
+            CreatePanelBlockEntity.PieceModel piece = pieces.get(i);
+            told.add(new CreatePanelBlockEntity.PieceModel(piece.slot(), piece.state(),
+                    piece.data().derive().with(SEAMS, seams.get(i + 1)).build()));
+        }
+        return data.derive().with(SEAMS, seams.get(0)).with(CreatePanelBlockEntity.PIECES_PROPERTY, told).build();
+    }
+
+    private static ConsoleMesh.Body body(BlockState state, ModelData data) {
+        ConsoleShape shape = data.get(CreatePanelBlockEntity.SHAPE_PROPERTY);
+        ConsoleCasing casing = data.get(CreatePanelBlockEntity.CASING_PROPERTY);
+        // a copycat's texture, its bare frame included, is laid by its place in the block and runs through by itself
+        boolean skinned = casing == ConsoleCasing.COPYCAT || data.get(CreatePanelBlockEntity.MATERIAL_PROPERTY) != null;
+        return new ConsoleMesh.Body(ConsoleOrientation.of(state), shape == null ? PanelBlock.defaultShape(state) : shape,
+                ConsoleMesh.Connections.of(state), CornerMesh.Corner.of(state), skinned ? null : casing);
     }
 
     private static ModelData withCopiedData(net.minecraft.world.level.BlockAndTintGetter level, net.minecraft.core.BlockPos pos,
@@ -270,7 +303,7 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
             return new Key(ConsoleOrientation.of(AttachFace.FLOOR, Direction.NORTH),
                     itemShape,
                     defaultCasing, ConsoleMesh.Connections.NONE, null, null, null, null, cabinet, DoorStyle.DEFAULT, false, false, false, 0,
-                    itemCorner);
+                    itemCorner, java.util.Set.of());
         ConsoleShape shape = cabinet != null ? cabinet.shape() : data.get(CreatePanelBlockEntity.SHAPE_PROPERTY);
         DoorStyle doors = data.get(CreatePanelBlockEntity.DOORS_PROPERTY);
         ConsoleCasing casing = data.get(CreatePanelBlockEntity.CASING_PROPERTY);
@@ -285,7 +318,8 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
                 cabinet != null && Boolean.TRUE.equals(data.get(CreatePanelBlockEntity.LOCK_PROPERTY)),
                 // only a copied block's colours tell the consoles of a block apart
                 data.get(CreatePanelBlockEntity.MATERIAL_PROPERTY) != null ? slot : 0,
-                cabinet == null ? CornerMesh.Corner.of(state) : null);
+                cabinet == null ? CornerMesh.Corner.of(state) : null,
+                data.has(SEAMS) ? data.get(SEAMS) : java.util.Set.of());
     }
 
     private ConsoleMesh.Mesh build(Key key) {
@@ -312,7 +346,7 @@ public class ConsoleBakedModel extends BakedModelWrapper<BakedModel> {
                 key.layer() == null || key.layer() == RenderType.cutoutMipped(), key.lock());
         return ConsoleMesh.build(key.orientation(), key.shape(), key.connections(),
                 casingSprite(key.casing()), connectedTexture(key.casing()), plateSprite(key.plate()), skin, own,
-                glowing, doors, key.corner());
+                glowing, doors, key.corner(), key.seams());
     }
 
     private static List<ConsoleMesh.Layer> slotTint(List<ConsoleMesh.Layer> layers, int slot) {

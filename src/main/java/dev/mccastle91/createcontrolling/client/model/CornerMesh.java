@@ -128,7 +128,7 @@ public final class CornerMesh {
     // --- Walls and bottom ----------------------------------------------------
 
     /** The walls under every edge of each side's plan but the crease and the joined edges that are joined. */
-    private static void walls(ConsoleMesh mesh, CornerGeometry g, ConsoleMesh.Connections c, TextureAtlasSprite casing) {
+    static void walls(ConsoleMesh mesh, CornerGeometry g, ConsoleMesh.Connections c, @Nullable TextureAtlasSprite casing) {
         boolean[] joined = { c.n(), c.s(), c.w(), c.e() };
         // every wall to stand, first: one straight wall may be two pieces, one under each side
         List<float[][]> pieces = new ArrayList<>();

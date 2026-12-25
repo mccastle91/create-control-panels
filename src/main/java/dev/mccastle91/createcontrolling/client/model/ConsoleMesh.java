@@ -97,6 +97,63 @@ public final class ConsoleMesh {
                           boolean windowed, TextureAtlasSprite glass, boolean drawGlass, boolean lock) {
     }
 
+    /**
+     * A place on the surface a block's consoles stand on, block px, where the
+     * walls of two of them that both face {@code side} meet end to end. The
+     * casing runs through there as on one wall (see {@link #framedWall}).
+     */
+    public record Seam(Direction side, int x, int y, int z) {
+    }
+
+    /** One of the consoles sharing a block, as {@link #seams} takes it; {@code casing} null for one in a copied block's skin. */
+    public record Body(ConsoleOrientation orientation, ConsoleShape shape, Connections connections,
+                       @Nullable CornerMesh.Corner corner, @Nullable Object casing) {
+    }
+
+    /**
+     * For each of a block's consoles, the seams its walls have with the
+     * others': where both have a wall end, in the same casing and at the same
+     * height. Where one is taller it keeps its border, or its end would stand
+     * over the other without one.
+     */
+    public static List<java.util.Set<Seam>> seams(List<Body> bodies) {
+        List<java.util.Map<Seam, Double>> ends = new ArrayList<>();
+        for (Body body : bodies)
+            ends.add(body.casing() == null ? java.util.Map.of() : wallEnds(body));
+        List<java.util.Set<Seam>> all = new ArrayList<>();
+        for (int i = 0; i < bodies.size(); i++) {
+            java.util.Set<Seam> met = new java.util.HashSet<>();
+            for (int j = 0; j < bodies.size(); j++) {
+                if (i == j || !java.util.Objects.equals(bodies.get(i).casing(), bodies.get(j).casing()))
+                    continue;
+                java.util.Map<Seam, Double> others = ends.get(j);
+                ends.get(i).forEach((seam, height) -> {
+                    if (others.containsKey(seam) && Math.abs(others.get(seam) - height) < 1e-3)
+                        met.add(seam);
+                });
+            }
+            all.add(java.util.Set.copyOf(met));
+        }
+        return all;
+    }
+
+    /** The ends of a console's walls that are shorter than the block, with the wall's height there, blocks. */
+    private static java.util.Map<Seam, Double> wallEnds(Body body) {
+        ConsoleMesh mesh = new ConsoleMesh(body.orientation(), body.shape());
+        mesh.ends = new java.util.HashMap<>();
+        if (body.corner() != null)
+            CornerMesh.walls(mesh, body.corner().geometry(body.shape()), body.connections(), null);
+        else
+            mesh.body(body.shape(), body.connections(), null);
+        return mesh.ends;
+    }
+
+    private Seam seam(Vec3 modelNormal, Vec3 modelPoint) {
+        Vec3 side = orientation.rotate(modelNormal), at = orientation.apply(modelPoint).scale(16);
+        return new Seam(Direction.getNearest(side.x, side.y, side.z),
+                (int) Math.round(at.x), (int) Math.round(at.y), (int) Math.round(at.z));
+    }
+
     /** Lightmap value baked into a quad that glows whatever the light around it (magma, a lit lamp). */
     private static final int FULL_BRIGHT = 0xF000F0;
 
@@ -144,6 +201,12 @@ public final class ConsoleMesh {
     @Nullable
     private Cabinet cabinet;
 
+    /** Where this console's walls go on into those of others in its block. */
+    private java.util.Set<Seam> seams = java.util.Set.of();
+    /** Set while only the ends of the walls are asked for (see {@link #wallEnds}): nothing is drawn then. */
+    @Nullable
+    private java.util.Map<Seam, Double> ends;
+
     private ConsoleMesh(ConsoleOrientation orientation, ConsoleShape shape) {
         this.orientation = orientation;
         this.face = PanelFaceGeometry.model(shape);
@@ -180,7 +243,16 @@ public final class ConsoleMesh {
                              TextureAtlasSprite casing, @Nullable CTSpriteShiftEntry casingCt,
                              TextureAtlasSprite plate, @Nullable Skin skin, boolean ownTextures, boolean glowingSkin,
                              @Nullable Cabinet cabinet, @Nullable CornerMesh.Corner corner) {
+        return build(orientation, shape, c, casing, casingCt, plate, skin, ownTextures, glowingSkin, cabinet, corner, java.util.Set.of());
+    }
+
+    /** @param seams where its walls go on into those of others in the block (see {@link #seams}) */
+    public static Mesh build(ConsoleOrientation orientation, ConsoleShape shape, Connections c,
+                             TextureAtlasSprite casing, @Nullable CTSpriteShiftEntry casingCt,
+                             TextureAtlasSprite plate, @Nullable Skin skin, boolean ownTextures, boolean glowingSkin,
+                             @Nullable Cabinet cabinet, @Nullable CornerMesh.Corner corner, java.util.Set<Seam> seams) {
         ConsoleMesh mesh = new ConsoleMesh(orientation, shape);
+        mesh.seams = seams;
         mesh.cabinet = cabinet;
         mesh.skinLight = glowingSkin ? FULL_BRIGHT : 0;
         mesh.ct = skin == null ? casingCt : null;
@@ -296,13 +368,26 @@ public final class ConsoleMesh {
      * {@link #WALL_BORDER} px at each end take the border's columns instead
      * (u 0-3 at the left end, 13-16 at the right) and everything between
      * keeps its own place in the casing: the border runs round the wall and
-     * nothing is squeezed. A copycat skin lays itself by world position and
-     * ignores these u.
+     * nothing is squeezed. Where such an end meets another console's wall
+     * (a {@link Seam}) the two fill the block's side together, and each is
+     * laid as its part of a whole one. A copycat skin lays itself by world
+     * position and ignores these u.
      */
     void framedWall(TextureAtlasSprite casing, Vec3 normal, Vec3 a, Vec3 b, double ha, double hb, float ua, float ub,
                     float runLeft, float runRight) {
         float length = runRight - runLeft;
-        if (length >= 16f - 1e-4f) {
+        if (ends != null) {
+            if (length < 16f - 1e-4f) {
+                noteEnd(normal, a, ha, ua, runLeft, runRight);
+                noteEnd(normal, b, hb, ub, runLeft, runRight);
+            }
+            return;
+        }
+        boolean runsOn = false;
+        if (!seams.isEmpty())
+            for (float end : new float[] { runLeft, runRight })
+                runsOn |= seams.contains(seam(normal, a.add(b.subtract(a).scale((end - ua) / (ub - ua)))));
+        if (runsOn || length >= 16f - 1e-4f) {
             quad(casing, normal, a, ua, 16, b, ub, 16, b.add(0, hb, 0), ub, side(hb), a.add(0, ha, 0), ua, side(ha));
             return;
         }
@@ -321,6 +406,11 @@ public final class ConsoleMesh {
         float mid = (ua + ub) / 2f;
         float ma = framedU(ua, mid, runLeft, runRight, border), mb = framedU(ub, mid, runLeft, runRight, border);
         quad(casing, normal, a, ma, 16, b, mb, 16, b.add(0, hb, 0), mb, side(hb), a.add(0, ha, 0), ma, side(ha));
+    }
+
+    private void noteEnd(Vec3 normal, Vec3 at, double height, float u, float runLeft, float runRight) {
+        if (height > 1e-4 && (Math.abs(u - runLeft) < 1e-3f || Math.abs(u - runRight) < 1e-3f))
+            ends.put(seam(normal, at), height);
     }
 
     /**
@@ -881,6 +971,8 @@ public final class ConsoleMesh {
     void quad(TextureAtlasSprite sprite, Vec3 modelNormal,
                       Vec3 a, float ua, float va, Vec3 b, float ub, float vb,
                       Vec3 c, float uc, float vc, Vec3 d, float ud, float vd) {
+        if (ends != null)
+            return;
         // a cabinet's glass and its handles are its own whatever block it copies
         boolean glass = cabinet != null && sprite == cabinet.glass();
         if (glass && !cabinet.drawGlass())
