@@ -66,10 +66,14 @@ public class WrenchablePanelBlock extends PanelBlock implements IWrenchable,
     @Override
     public com.simibubi.create.content.schematics.requirement.ItemRequirement getRequiredItems(BlockState state,
             @org.jetbrains.annotations.Nullable net.minecraft.world.level.block.entity.BlockEntity blockEntity) {
+        java.util.List<net.minecraft.world.item.ItemStack> items = new java.util.ArrayList<>();
+        if (blockEntity instanceof dev.mccastle91.createcontrolling.panel.PanelBlockEntity panel)
+            for (dev.mccastle91.createcontrolling.panel.PanelBlockEntity console : panel.consoles())
+                items.add(new net.minecraft.world.item.ItemStack(console.getBlockState().getBlock()));
+        else
+            items.add(new net.minecraft.world.item.ItemStack(asItem()));
         return new com.simibubi.create.content.schematics.requirement.ItemRequirement(
-                com.simibubi.create.content.schematics.requirement.ItemRequirement.ItemUseType.CONSUME,
-                new net.minecraft.world.item.ItemStack(asItem(), blockEntity
-                instanceof dev.mccastle91.createcontrolling.panel.PanelBlockEntity panel ? panel.consoles().size() : 1));
+                com.simibubi.create.content.schematics.requirement.ItemRequirement.ItemUseType.CONSUME, items);
     }
 
     @Override

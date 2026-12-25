@@ -481,7 +481,7 @@ public class DoubleHalfPanelGameTests {
         helper.succeed();
     }
 
-    private static int paidFor(BlockState state, PanelBlockEntity console, Block block) {
+    static int paidFor(BlockState state, PanelBlockEntity console, Block block) {
         int count = 0;
         for (var needed : com.simibubi.create.content.schematics.requirement.ItemRequirement.of(state, console).getRequiredItems())
             if (needed.stack.is(block.asItem()))

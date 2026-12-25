@@ -32,6 +32,13 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.phys.BlockHitResult;
+import com.simibubi.create.AllItems;
+import dev.mccastle91.createcontrolling.compat.create.WrenchablePanelBlock;
+import dev.mccastle91.createcontrolling.panel.FrequencyPair;
+import dev.mccastle91.createcontrolling.panel.element.LampElement;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 //? if neoforge {
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -528,6 +535,174 @@ public class SharedBlockGameTests {
         }
         check(ids.size() == 4, "Parts share an id: " + ids);
         check(console(helper, SPOT).getLayout().elements().get(0).id().equals(part.id()), "The first copy's part got another id");
+        helper.succeed();
+    }
+
+    /** A half console and two short corners, each named after its slot, with a switch of that name on its own frequency. */
+    private static PanelBlockEntity threeKinds(GameTestHelper helper) {
+        helper.setBlock(SPOT.below(), Blocks.STONE.defaultBlockState());
+        PanelBlockEntity block = mixed(helper, SPOT, half(HALF, Direction.NORTH, Half.TOP),
+                corner(OUTER, Direction.WEST, CornerSize.SHORT), corner(INNER, Direction.NORTH, CornerSize.SHORT));
+        for (PanelBlockEntity piece : block.consoles()) {
+            SwitchElement toggle = switchOn(piece, 0);
+            toggle.setName("Part " + piece.slot());
+            toggle.setFrequency(frequency(piece.slot()));
+            piece.setName("Desk " + piece.slot());
+            piece.markLayoutChanged();
+        }
+        return block;
+    }
+
+    private static FrequencyPair frequency(int slot) {
+        return FrequencyPair.of(new ItemStack(Items.STICK), new ItemStack(slot == 1 ? Items.COAL : slot == 2 ? Items.BONE : Items.APPLE));
+    }
+
+    private static final Block[] KINDS = { HALF, OUTER, INNER };
+
+    private static BlockHitResult hitOn(GameTestHelper helper, int slot) {
+        BlockState state = console(helper, SPOT).piece(slot).getBlockState();
+        for (int quarter = 1; quarter < 16; quarter <<= 1)
+            if ((Quarters.of(state) & quarter) != 0) {
+                Vec3 centre = Quarters.centre(state, quarter);
+                BlockPos abs = helper.absolutePos(SPOT);
+                return new BlockHitResult(Vec3.atLowerCornerOf(abs).add(centre.x, 0.1, centre.z), Direction.UP, abs, false);
+            }
+        throw new GameTestAssertException("No quarters for " + state);
+    }
+
+    /** Whether that is the item of the console that had this slot in {@link #threeKinds}, with its design. */
+    private static boolean isItemOf(ItemStack stack, int slot) {
+        CompoundTag design = McCompat.blockEntityData(stack);
+        return stack.is(KINDS[slot - 1].asItem()) && stack.getCount() == 1 && design != null
+                && design.toString().contains("Part " + slot) && design.toString().contains("Desk " + slot)
+                && !design.contains(PanelBlockEntity.TAG_PIECES);
+    }
+
+    /** That the console with this slot is still as {@link #threeKinds} made it. */
+    private static void checkKept(GameTestHelper helper, int slot, BlockState was, String what) {
+        PanelBlockEntity piece = console(helper, SPOT).piece(slot);
+        check(piece != null, what + ": slot " + slot + " is gone");
+        check(piece.getBlockState() == was, what + ": slot " + slot + " became " + piece.getBlockState() + ", was " + was);
+        check(piece.name().equals("Desk " + slot), what + ": slot " + slot + " is called " + piece.name());
+        check(piece.getLayout().elements().size() == 1 && piece.getLayout().elements().get(0).name().equals("Part " + slot),
+                what + ": slot " + slot + " has other parts");
+    }
+
+    private static void wrench(GameTestHelper helper, Player player, int slot) {
+        player.getInventory().clearContent();
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(AllItems.WRENCH.get()));
+        player.setShiftKeyDown(true);
+        BlockState state = helper.getBlockState(SPOT);
+        ((WrenchablePanelBlock) state.getBlock()).onSneakWrenched(state, new UseOnContext(player, InteractionHand.MAIN_HAND, hitOn(helper, slot)));
+        player.setShiftKeyDown(false);
+    }
+
+    @GameTest(template = EMPTY)
+    public void anyPieceCanBeTaken(GameTestHelper helper) {
+        for (int slot = 1; slot <= 3; slot++) {
+            PanelBlockEntity block = threeKinds(helper);
+            BlockState[] states = { null, block.piece(1).getBlockState(), block.piece(2).getBlockState(), block.piece(3).getBlockState() };
+            ItemStack taken = PanelBlock.takePiece(helper.getLevel(), helper.absolutePos(SPOT), block.consoleAt(
+                    hitOn(helper, slot).getLocation().subtract(Vec3.atLowerCornerOf(helper.absolutePos(SPOT)))));
+            check(isItemOf(taken, slot), "Taking slot " + slot + " gave " + taken + " " + McCompat.blockEntityData(taken));
+            check(console(helper, SPOT).consoles().size() == 2, "Taking slot " + slot + " left " + console(helper, SPOT).consoles().size());
+            for (int other = 1; other <= 3; other++)
+                if (other != slot)
+                    checkKept(helper, other, states[other], "Slot " + slot + " taken");
+
+            // and by hand, with the wrench
+            threeKinds(helper);
+            Player player = DoubleHalfPanelGameTests.player(helper);
+            wrench(helper, player, slot);
+            check(console(helper, SPOT).piece(slot) == null && console(helper, SPOT).consoles().size() == 2,
+                    "The wrench did not take slot " + slot);
+            boolean given = player.isCreative();
+            for (int i = 0; i < player.getInventory().getContainerSize(); i++)
+                given |= isItemOf(player.getInventory().getItem(i), slot);
+            check(given, "The wrench did not give back the console from slot " + slot);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY, timeoutTicks = 100)
+    public void takingTheFirstPieceKeepsTheRest(GameTestHelper helper) {
+        PanelBlockEntity block = threeKinds(helper);
+        BlockState second = block.piece(2).getBlockState(), third = block.piece(3).getBlockState();
+        PanelBlockEntity far = mixed(helper, new BlockPos(0, 1, 0), half(HALF, Direction.NORTH, Half.TOP));
+        LampElement[] lamps = new LampElement[4];
+        for (int slot = 1; slot <= 3; slot++) {
+            lamps[slot] = PanelElements.LAMP.create();
+            lamps[slot].setPos(3 * slot, 2);
+            lamps[slot].setFrequency(frequency(slot));
+            check(far.getLayout().addElement(lamps[slot]), "No room for the lamps");
+        }
+        far.markLayoutChanged();
+        BlockPos abs = helper.absolutePos(SPOT);
+        helper.startSequence()
+                .thenExecuteAfter(2, () -> block.clickElement(block.getLayout().elements().get(0).id(), 1, 1, false))
+                .thenExecuteAfter(3, () -> {
+                    check(lamps[1].displayStrength() == 15, "The first console's switch does not light its lamp");
+                    check(isItemOf(PanelBlock.takePiece(helper.getLevel(), abs, block), 1), "The wrong item");
+                    check(helper.getBlockState(SPOT).is(OUTER), "The next console did not take over: " + helper.getBlockState(SPOT));
+                    PanelBlockEntity now = console(helper, SPOT);
+                    check(now.slot() == 2 && !now.isExtra() && now.consoles().size() == 2, "The block's first console is slot " + now.slot());
+                    checkKept(helper, 2, second, "First one taken");
+                    checkKept(helper, 3, third, "First one taken");
+                    for (PanelBlockEntity piece : now.consoles())
+                        check(piece.clickElement(piece.getLayout().elements().get(0).id(), 1, 1, false), "Slot " + piece.slot() + " can't be switched");
+                })
+                .thenExecuteAfter(3, () -> {
+                    check(lamps[1].displayStrength() == 0, "The console taken out still sends");
+                    check(lamps[2].displayStrength() == 15 && lamps[3].displayStrength() == 15, "The consoles left don't send: "
+                            + lamps[2].displayStrength() + ", " + lamps[3].displayStrength());
+                    PanelBlockEntity now = console(helper, SPOT);
+                    PanelBlockEntity copy = fresh(now);
+                    copy.loadDesign(now.saveConsole(helper.getLevel().registryAccess()), helper.getLevel().registryAccess());
+                    check(copy.slot() == 2 && copy.piece(3) != null && copy.piece(3).getBlockState().is(INNER), "They don't save");
+                    check(isItemOf(PanelBlock.takePiece(helper.getLevel(), abs, now), 2), "The wrong item from slot 2");
+                    check(helper.getBlockState(SPOT).is(INNER) && console(helper, SPOT).slot() == 3, "The last one did not take over");
+                    check(isItemOf(PanelBlock.takePiece(helper.getLevel(), abs, console(helper, SPOT)), 3), "The wrong item from slot 3");
+                    check(helper.getBlockState(SPOT).isAir(), "The block stayed without a console: " + helper.getBlockState(SPOT));
+                })
+                .thenExecuteAfter(3, () -> check(lamps[2].displayStrength() == 0 && lamps[3].displayStrength() == 0,
+                        "The consoles taken out still send"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void aBrokenBlockDropsEveryPiece(GameTestHelper helper) {
+        threeKinds(helper);
+        BlockPos abs = helper.absolutePos(SPOT);
+        helper.getLevel().destroyBlock(abs, true);
+        List<ItemEntity> drops = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(abs).inflate(1));
+        for (int slot = 1; slot <= 3; slot++) {
+            int which = slot;
+            check(drops.stream().filter(drop -> isItemOf(drop.getItem(), which)).count() == 1,
+                    "Slot " + slot + " did not drop as itself: " + drops.stream().map(ItemEntity::getItem).toList());
+        }
+        check(drops.size() == 3, "Dropped " + drops.size() + " items");
+        drops.forEach(ItemEntity::discard);
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void pickingCopiesThePieceAimedAt(GameTestHelper helper) {
+        threeKinds(helper);
+        for (int slot = 1; slot <= 3; slot++) {
+            ItemStack picked = helper.getBlockState(SPOT).getCloneItemStack(hitOn(helper, slot), helper.getLevel(),
+                    helper.absolutePos(SPOT), DoubleHalfPanelGameTests.player(helper));
+            check(isItemOf(picked, slot), "Picking slot " + slot + " gave " + picked + " " + McCompat.blockEntityData(picked));
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void aSchematicPaysForEveryPiece(GameTestHelper helper) {
+        PanelBlockEntity block = threeKinds(helper);
+        for (Block kind : KINDS)
+            check(DoubleHalfPanelGameTests.paidFor(block.getBlockState(), block, kind) == 1, "The schematic does not ask for one " + kind);
+        mixed(helper, SPOT, corner(OUTER, Direction.NORTH, CornerSize.SHORT), corner(OUTER, Direction.SOUTH, CornerSize.SHORT));
+        check(DoubleHalfPanelGameTests.paidFor(helper.getBlockState(SPOT), console(helper, SPOT), OUTER) == 2, "Two of a kind should cost two");
         helper.succeed();
     }
 

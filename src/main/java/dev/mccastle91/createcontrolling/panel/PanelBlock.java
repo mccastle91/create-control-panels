@@ -1082,11 +1082,8 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
             if (dropped && panel.consoles().size() > 1) {
                 drops = new java.util.ArrayList<>(drops);
                 for (PanelBlockEntity console : panel.consoles())
-                    if (console != panel) {
-                        ItemStack another = new ItemStack(asItem());
-                        console.writeToItem(another);
-                        drops.add(another);
-                    }
+                    if (console != panel)
+                        drops.add(itemOf(console));
             }
         }
         return drops;
@@ -1172,6 +1169,13 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         return true;
     }
 
+    /** The console as an item of its own block (consoles sharing a block can be of different ones), with its design. */
+    private static ItemStack itemOf(PanelBlockEntity console) {
+        ItemStack item = new ItemStack(console.getBlockState().getBlock());
+        console.writeToItem(item);
+        return item;
+    }
+
     /** Whether another mod refuses the player a block at {@code pos}, asked as the loader asks for one that is placed. */
     private static boolean placeRefused(Level level, BlockPos pos, Player player, Direction side) {
         //? if neoforge {
@@ -1199,8 +1203,7 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     public static ItemStack takePiece(Level level, BlockPos pos, PanelBlockEntity taken) {
         if (!(level.getBlockEntity(pos) instanceof PanelBlockEntity panel) || !panel.consoles().contains(taken))
             return ItemStack.EMPTY;
-        ItemStack item = new ItemStack(level.getBlockState(pos).getBlock());
-        taken.writeToItem(item);
+        ItemStack item = itemOf(taken);
         if (taken.isExtra()) {
             panel.removePiece(taken);
         } else if (panel.consoles().size() == 1) {
@@ -1240,7 +1243,7 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
             BlockPos pos, Player player) {
         ItemStack stack = super.getCloneItemStack(state, target, level, pos, player);
         if (stack.is(asItem()) && level.getBlockEntity(pos) instanceof PanelBlockEntity panel && panel.consoles().size() > 1)
-            panel.consoleAt(target.getLocation().subtract(Vec3.atLowerCornerOf(pos))).writeToItem(stack);
+            return itemOf(panel.consoleAt(target.getLocation().subtract(Vec3.atLowerCornerOf(pos))));
         return stack;
     }
 
