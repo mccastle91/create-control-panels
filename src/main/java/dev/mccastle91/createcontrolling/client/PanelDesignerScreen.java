@@ -235,6 +235,8 @@ public class PanelDesignerScreen extends Screen {
     private ThemedButton resetButton;
     /** The last Reset press found too little room and asked for a second one. */
     private boolean resetArmed;
+    /** The Reset button's tooltip as last set. */
+    private Component resetShownTooltip;
     private boolean resetShownArmed;
 
     // --- Corners: the canvas shows one side's face at a time ------------------------
@@ -602,8 +604,9 @@ public class PanelDesignerScreen extends Screen {
         // the row above Paint: back to blank, ready for a recipe
         resetArmed = false;
         resetShownArmed = false;
+        resetShownTooltip = resetTooltip(current);
         resetButton = button(Component.translatable("gui.create_controlling.reset"), b -> pressReset(), sideX, y + 64, COLUMN - 2)
-                .tooltip(Component.translatable("gui.create_controlling.reset.tooltip"));
+                .tooltip(resetShownTooltip);
         nameOnly.add(resetButton);
         // ...and, on a copycat console, takes the copied block off again
         if (current != null && current.casing() == ConsoleCasing.COPYCAT) {
@@ -633,6 +636,20 @@ public class PanelDesignerScreen extends Screen {
         }
         resetArmed = false;
         send(op(PanelEditOps.OP_RESET));
+    }
+
+    /** What Reset does in one line, and what to expect of it in bullets while Shift is held. */
+    private Component resetTooltip(PanelBlockEntity panel) {
+        if (resetArmed)
+            return Component.translatable("gui.create_controlling.reset.confirm.tooltip");
+        MutableComponent text = Component.translatable("gui.create_controlling.reset.tooltip");
+        if (!hasShiftDown())
+            return text;
+        text.append("\n").append(Component.translatable("gui.create_controlling.reset.tooltip.removes").withStyle(ChatFormatting.GRAY));
+        text.append("\n").append(Component.translatable("gui.create_controlling.reset.tooltip.returns").withStyle(ChatFormatting.GRAY));
+        if (panel != null && ConsoleReset.needsCasing(panel))
+            text.append("\n").append(Component.translatable("gui.create_controlling.reset.tooltip.casing").withStyle(ChatFormatting.GRAY));
+        return text;
     }
 
     /** The footer's front-height slider: the least it is squeezed to by its caption, and the space between the two. */
@@ -2792,8 +2809,11 @@ public class PanelDesignerScreen extends Screen {
                 resetButton.setMessage(resetArmed
                         ? Component.translatable("gui.create_controlling.reset.confirm").withStyle(ChatFormatting.RED)
                         : Component.translatable("gui.create_controlling.reset"));
-                resetButton.tooltip(Component.translatable(resetArmed
-                        ? "gui.create_controlling.reset.confirm.tooltip" : "gui.create_controlling.reset.tooltip"));
+            }
+            Component tooltip = resetTooltip(panel);
+            if (!tooltip.equals(resetShownTooltip)) {
+                resetShownTooltip = tooltip;
+                resetButton.tooltip(tooltip);
             }
         }
         if (clearButton != null)
