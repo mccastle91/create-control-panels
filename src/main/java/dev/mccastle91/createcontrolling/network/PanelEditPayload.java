@@ -44,7 +44,10 @@ public record PanelEditPayload(BlockPos pos, CompoundTag op)
         var level = player.level();
         if (op == null || !level.isLoaded(pos) || !McCompat.canReach(player, pos))
             return;
-        if (level.getBlockEntity(pos) instanceof PanelBlockEntity panel)
-            PanelEditOps.apply(panel.addressedBy(op), op, level.registryAccess(), CostPayer.of(player), player);
+        if (!(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+            return;
+        PanelBlockEntity console = panel.addressedBy(op);
+        if (console != null)
+            PanelEditOps.apply(console, op, level.registryAccess(), CostPayer.of(player), player);
     }
 }

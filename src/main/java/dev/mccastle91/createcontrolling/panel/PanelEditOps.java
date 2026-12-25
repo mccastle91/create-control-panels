@@ -35,8 +35,12 @@ public final class PanelEditOps {
      * op moves it to the other one.
      */
     public static final String KEY_SIDE = "Side";
-    /** The edit is for the second of two half consoles in one block (see {@link PanelBlockEntity#addressedBy}). */
-    public static final String KEY_TWIN = "Twin";
+    /**
+     * Which console of its block the edit is for, by its slot (int; see
+     * {@link PanelBlockEntity#addressedBy}). Not "Slot": that is a part's
+     * frequency slot.
+     */
+    public static final String KEY_PIECE = "Piece";
     public static final String OP_ADD = "add";
     public static final String OP_MOVE = "move";
     public static final String OP_DELETE = "delete";

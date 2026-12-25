@@ -89,7 +89,7 @@ public final class ConsoleGroup {
 
     private static PanelBlockEntity byPosition(PanelBlockEntity attached, BlockPos pos, boolean second) {
         for (PanelBlockEntity console : of(attached))
-            if (console.getBlockPos().equals(pos) && console.isTwin() == second)
+            if (console.getBlockPos().equals(pos) && (console.slot() != 1) == second)
                 return console;
         throw new IllegalArgumentException("No joined " + (second ? "second " : "") + "console at " + pos.getX() + ", " + pos.getY() + ", " + pos.getZ());
     }
@@ -103,7 +103,7 @@ public final class ConsoleGroup {
         table.put("x", pos.getX());
         table.put("y", pos.getY());
         table.put("z", pos.getZ());
-        if (console.isTwin())
+        if (console.slot() != 1)
             table.put("second", true);
         return table;
     }
@@ -204,7 +204,7 @@ public final class ConsoleGroup {
     public static List<String> groupSignature(PanelBlockEntity attached) {
         List<String> signature = new ArrayList<>();
         for (PanelBlockEntity console : of(attached))
-            signature.add(console.getBlockPos().asLong() + (console.isTwin() ? "b " : " ") + console.name());
+            signature.add(console.getBlockPos().asLong() + " " + console.slot() + " " + console.name());
         return signature;
     }
 

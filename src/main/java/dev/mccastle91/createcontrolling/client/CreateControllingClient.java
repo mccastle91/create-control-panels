@@ -57,8 +57,7 @@ public final class CreateControllingClient {
     }
 
     public static void init(IEventBus modEventBus) {
-        CCClientHooks.OPEN_DESIGNER = pos -> Minecraft.getInstance().setScreen(new PanelDesignerScreen(pos));
-        CCClientHooks.OPEN_TWIN_DESIGNER = pos -> Minecraft.getInstance().setScreen(new PanelDesignerScreen(pos, true));
+        CCClientHooks.OPEN_DESIGNER = (pos, slot) -> Minecraft.getInstance().setScreen(new PanelDesignerScreen(pos, slot));
         CCClientHooks.SEND_EDIT = CCNetwork::sendEditToServer;
         CCClientHooks.OPEN_BLUEPRINT = hand -> Minecraft.getInstance().setScreen(new PanelDesignerScreen(hand));
         CCClientHooks.SEND_BLUEPRINT_EDIT = CCNetwork::sendBlueprintEditToServer;
@@ -188,12 +187,12 @@ public final class CreateControllingClient {
         event.register((state, level, pos, tintIndex) -> {
             if (level == null || pos == null || !(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
                 return -1;
-            boolean second = tintIndex >= ConsoleBakedModel.SECOND_TINT;
-            PanelBlockEntity console = second ? panel.twin() : panel;
+            int slot = tintIndex / ConsoleBakedModel.SLOT_TINT; // 0 for the block's first console
+            PanelBlockEntity console = slot > 0 ? panel.piece(slot) : panel;
             if (console == null || console.material() == null)
                 return -1;
             return Minecraft.getInstance().getBlockColors().getColor(console.material(), level, pos,
-                    second ? tintIndex - ConsoleBakedModel.SECOND_TINT : tintIndex);
+                    tintIndex - slot * ConsoleBakedModel.SLOT_TINT);
         }, CCContent.COPYCAT_CONTROL_PANEL.get(), CCContent.COPYCAT_SURFACE_CABINET.get(),
                 CCContent.COPYCAT_EMBEDDED_CABINET.get(), CCContent.COPYCAT_HALF_CONTROL_PANEL.get(),
                 CCContent.COPYCAT_OUTER_CORNER_PANEL.get(), CCContent.COPYCAT_INNER_CORNER_PANEL.get(),

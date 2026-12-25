@@ -472,11 +472,11 @@ public class ContraptionGameTests {
         Player builder = playerBeside(helper);
         builder.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, copy);
         BlockPos support = helper.absolutePos(CABIN);
-        if (!dev.mccastle91.createcontrolling.panel.PanelBlock.addTwin(helper.getLevel(), builder,
+        if (!dev.mccastle91.createcontrolling.panel.PanelBlock.addPiece(helper.getLevel(), builder,
                 net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(
                         Vec3.atLowerCornerOf(support).add(0.5, 0.25, 1), Direction.SOUTH, support, false)))
             throw new GameTestAssertException("The free half took no console");
-        java.util.UUID second = placed.twin().getLayout().elements().get(0).id();
+        java.util.UUID second = placed.piece(2).getLayout().elements().get(0).id();
         BlockPos local = CONSOLE.subtract(CABIN);
 
         helper.startSequence()
@@ -500,11 +500,11 @@ public class ContraptionGameTests {
     }
 
     private static void assertSwitches(PanelBlockEntity console, java.util.UUID off, java.util.UUID on, String where) {
-        if (console.twin() == null)
+        if (console.piece(2) == null)
             throw new GameTestAssertException("The second console is missing, " + where);
         if (!(console.getLayout().elementById(off).orElse(null) instanceof SwitchElement first) || first.isOn())
             throw new GameTestAssertException("The first console's switch should be there and off, " + where);
-        if (!(console.twin().getLayout().elementById(on).orElse(null) instanceof SwitchElement second) || !second.isOn())
+        if (!(console.piece(2).getLayout().elementById(on).orElse(null) instanceof SwitchElement second) || !second.isOn())
             throw new GameTestAssertException("The second console's switch should be there and on, " + where);
     }
 

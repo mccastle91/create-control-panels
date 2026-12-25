@@ -55,8 +55,12 @@ public class PanelBlockEntity extends BlockEntity {
     public static final String TAG_WINDOW = "Window";
     public static final String TAG_LOCK = "Lock";
     public static final String TAG_LOCKED = "Locked";
-    public static final String TAG_TWIN = "Twin";
-    public static final String TAG_JOINS = "Joins";
+    /** The other consoles of the block (see {@link #consoles}): each its {@link #TAG_SLOT}, {@link #TAG_STATE} and own data. */
+    public static final String TAG_PIECES = "Pieces";
+    public static final String TAG_SLOT = "Slot";
+    public static final String TAG_STATE = "State";
+    /** How many consoles fit one block: four short corners. */
+    public static final int MAX_PIECES = 4;
     public static final int MAX_NAME_LENGTH = PanelElement.MAX_NAME_LENGTH;
 
     private PanelLayout layout = new PanelLayout();
@@ -99,13 +103,18 @@ public class PanelBlockEntity extends BlockEntity {
     @org.jetbrains.annotations.Nullable
     private ConsoleHost host;
 
-    @org.jetbrains.annotations.Nullable
-    private PanelBlockEntity twin;
+    /**
+     * The other consoles in this one's block, in the order of their slots.
+     * The game knows one state and one block entity per block: that is the
+     * first console, and it owns the rest. Replaced whole on every change,
+     * since chunks are drawn from it on other threads.
+     */
+    private volatile List<PanelBlockEntity> extras = List.of();
+    /** The console that owns this one, or null for the first of its block, which the game knows. */
     @org.jetbrains.annotations.Nullable
     private PanelBlockEntity owner;
-    /** Whether the second console on a floor or ceiling faces as this one does; otherwise it is turned round. */
-    private boolean twinSameWay;
-    public static final String TAG_SAME_WAY = "SameWay";
+    /** This console's number in its block, 1 to {@link #MAX_PIECES}; it keeps it whatever comes and goes beside it. */
+    private int slot = 1;
 
     /** Text Display Links last sent, by line number. Saved with the console, but not on its item. */
     private final Map<Integer, Component> displayLines = new HashMap<>();
@@ -144,37 +153,111 @@ public class PanelBlockEntity extends BlockEntity {
      */
     public void setHost(ConsoleHost host) {
         this.host = host;
-        if (twin != null)
-            twin.host = host;
+        for (PanelBlockEntity extra : extras)
+            extra.host = host;
     }
 
-    @org.jetbrains.annotations.Nullable
-    public PanelBlockEntity twin() {
-        if (owner != null)
-            return null;
-        if (twin == null && PanelBlock.isDouble(getBlockState()) && !isRemoved())
-            twin = makeTwin();
-        return twin;
+    /** This console's number in its block (see {@link #slot}). */
+    public int slot() {
+        return slot;
     }
 
-    /** Set before the block is made double: which way its second console will face. */
-    void setTwinSameWay(boolean sameWay) {
-        twinSameWay = sameWay;
-    }
-
-    public boolean isTwin() {
+    /** Whether this console belongs to another one, the first of its block, rather than to the block itself. */
+    public boolean isExtra() {
         return owner != null;
     }
 
+    /** Every console of the block, this one first and the rest by slot; on one of the rest, only itself. */
     public List<PanelBlockEntity> consoles() {
-        PanelBlockEntity second = twin();
-        return second == null ? List.of(this) : List.of(this, second);
+        List<PanelBlockEntity> others = extras;
+        if (others.isEmpty())
+            return List.of(this);
+        List<PanelBlockEntity> all = new java.util.ArrayList<>(others.size() + 1);
+        all.add(this);
+        all.addAll(others);
+        return all;
+    }
+
+    /** The console with this number, this one included; null if there is none. */
+    @org.jetbrains.annotations.Nullable
+    public PanelBlockEntity piece(int slot) {
+        for (PanelBlockEntity console : consoles())
+            if (console.slot == slot)
+                return console;
+        return null;
+    }
+
+    /**
+     * Puts another console of {@code state} into the block, in the lowest
+     * free slot; null if it holds {@link #MAX_PIECES}. Whether it fits beside
+     * the others is the caller's to know (see {@code PanelBlock.addPiece}).
+     */
+    @org.jetbrains.annotations.Nullable
+    public PanelBlockEntity addPiece(BlockState state) {
+        int free = 1;
+        while (free <= MAX_PIECES && piece(free) != null)
+            free++;
+        PanelBlockEntity made = free > MAX_PIECES ? null : makePiece(free, state);
+        if (made == null)
+            return null;
+        List<PanelBlockEntity> all = new java.util.ArrayList<>(extras);
+        all.add(made);
+        setExtras(all);
+        piecesChanged();
+        return made;
+    }
+
+    /** Takes one of the other consoles out of the block. */
+    public void removePiece(PanelBlockEntity extra) {
+        List<PanelBlockEntity> left = new java.util.ArrayList<>(extras);
+        if (!left.remove(extra))
+            return;
+        extras = List.copyOf(left);
+        extra.setRemoved();
+        piecesChanged();
+        updateMaterialLight(); // the block it copied may have been what lit the place
+    }
+
+    @org.jetbrains.annotations.Nullable
+    private PanelBlockEntity makePiece(int slot, BlockState state) {
+        if (!(state.getBlock() instanceof PanelBlock block)
+                || !(block.newBlockEntity(worldPosition, state) instanceof PanelBlockEntity made))
+            return null;
+        made.owner = this;
+        made.slot = slot;
+        made.host = host;
+        if (level != null)
+            made.setLevel(level);
+        return made;
+    }
+
+    private void setExtras(List<PanelBlockEntity> pieces) {
+        pieces.sort(java.util.Comparator.comparingInt(PanelBlockEntity::slot));
+        extras = List.copyOf(pieces);
+    }
+
+    /** After a console came, went or changed its state: the block's shape and drawing hold all of them. */
+    private void piecesChanged() {
+        invalidateShapes();
+        if (level != null && level.isClientSide) {
+            requestModelDataUpdate();
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 8);
+        } else {
+            setChanged();
+            syncToClients();
+        }
+    }
+
+    /** Gives one of the other consoles a new state (its joined edges). */
+    public void pieceStateChanged(PanelBlockEntity extra, BlockState state) {
+        extra.setBlockState(state);
+        piecesChanged();
     }
 
     public PanelBlockEntity consoleAt(net.minecraft.world.phys.Vec3 local) {
-        PanelBlockEntity second = twin();
-        if (second == null)
+        if (extras.isEmpty())
             return this;
+        PanelBlockEntity second = extras.get(0);
         BlockState state = getBlockState();
         // on the line between the halves stands the back wall of the taller console: the point is
         // on whichever body reaches it
@@ -195,54 +278,40 @@ public class PanelBlockEntity extends BlockEntity {
     }
 
     /**
-     * Gives the parts here that share an id with one of the block's other
-     * console an id of their own (one design can be used for both): clicks
-     * and edits find a part, and its console, by its id.
+     * Gives the parts here that share an id with one of another console in
+     * the block an id of their own (one design can be used for several):
+     * clicks and edits find a part, and its console, by its id.
      */
     private void keepPartsApart() {
-        PanelBlockEntity other = owner != null ? owner : twin();
-        if (other == null || level == null || level.isClientSide)
+        if (level == null || level.isClientSide)
             return;
-        for (PanelElement element : layout.elements())
-            if (other.layout.elementById(element.id()).isPresent())
-                element.renewId();
+        for (PanelBlockEntity other : (owner != null ? owner : this).consoles()) {
+            if (other == this)
+                continue;
+            for (PanelElement element : layout.elements())
+                if (other.layout.elementById(element.id()).isPresent())
+                    element.renewId();
+        }
     }
 
+    /** The console of this block that has the part; this one if none has. */
     public PanelBlockEntity holding(UUID elementId) {
-        PanelBlockEntity second = twin();
-        return second != null && layout.elementById(elementId).isEmpty() && second.layout.elementById(elementId).isPresent()
-                ? second : this;
+        for (PanelBlockEntity console : consoles())
+            if (console.layout.elementById(elementId).isPresent())
+                return console;
+        return this;
     }
 
-    public PanelBlockEntity addressedBy(CompoundTag op) {
-        PanelBlockEntity second = twin();
-        if (second == null)
-            return this;
-        if (op.getBoolean(PanelEditOps.KEY_TWIN))
-            return second;
-        return op.hasUUID("Id") ? holding(op.getUUID("Id")) : this;
-    }
-
+    /**
+     * The console of this block an edit is for: the one it names (see
+     * {@link PanelEditOps#KEY_PIECE}; null if that one is gone), else the one
+     * with the part it names, else the first.
+     */
     @org.jetbrains.annotations.Nullable
-    private PanelBlockEntity makeTwin() {
-        BlockState state = PanelBlock.withJoins(PanelBlock.twinState(getBlockState(), twinSameWay), 0);
-        if (!(getType().create(worldPosition, state) instanceof PanelBlockEntity made))
-            return null;
-        made.owner = this;
-        made.host = host;
-        if (level != null)
-            made.setLevel(level);
-        return made;
-    }
-
-    void twinStateChanged(BlockState state) {
-        if (twin == null)
-            return;
-        twin.setBlockState(state);
-        if (level != null && level.isClientSide)
-            requestModelDataUpdate();
-        else
-            syncToClients();
+    public PanelBlockEntity addressedBy(CompoundTag op) {
+        if (op.contains(PanelEditOps.KEY_PIECE))
+            return piece(op.getInt(PanelEditOps.KEY_PIECE));
+        return op.hasUUID("Id") ? holding(op.getUUID("Id")) : this;
     }
 
     public void loadDesign(CompoundTag data, HolderLookup.Provider registries) {
@@ -258,15 +327,15 @@ public class PanelBlockEntity extends BlockEntity {
     @Override
     public void setLevel(net.minecraft.world.level.Level level) {
         super.setLevel(level);
-        if (twin != null)
-            twin.setLevel(level);
+        for (PanelBlockEntity extra : extras)
+            extra.setLevel(level);
     }
 
     @Override
     public void clearRemoved() {
         super.clearRemoved();
-        if (twin != null)
-            twin.clearRemoved();
+        for (PanelBlockEntity extra : extras)
+            extra.clearRemoved();
     }
 
     /** Where the console is in the world: its own position, or wherever its host has carried it. */
@@ -654,9 +723,8 @@ public class PanelBlockEntity extends BlockEntity {
         var cached = selectionShape;
         if (cached == null) {
             cached = ConsoleShapes.selection(getBlockState(), shape, layout, doorStyle);
-            PanelBlockEntity second = twin();
-            if (second != null)
-                cached = net.minecraft.world.phys.shapes.Shapes.or(cached, second.selectionShape());
+            for (PanelBlockEntity extra : extras)
+                cached = net.minecraft.world.phys.shapes.Shapes.or(cached, extra.selectionShape());
             selectionShape = cached;
         }
         return cached;
@@ -666,9 +734,8 @@ public class PanelBlockEntity extends BlockEntity {
         var cached = collisionShape;
         if (cached == null) {
             cached = ConsoleShapes.collision(getBlockState(), shape);
-            PanelBlockEntity second = twin();
-            if (second != null)
-                cached = net.minecraft.world.phys.shapes.Shapes.or(cached, second.collisionShape());
+            for (PanelBlockEntity extra : extras)
+                cached = net.minecraft.world.phys.shapes.Shapes.or(cached, extra.collisionShape());
             collisionShape = cached;
         }
         return cached;
@@ -677,21 +744,9 @@ public class PanelBlockEntity extends BlockEntity {
     @Override
     @SuppressWarnings("deprecation")
     public void setBlockState(BlockState state) {
-        boolean wasDouble = PanelBlock.isDouble(getBlockState());
         super.setBlockState(state);
         syncCorner();
         invalidateShapes();
-        // the body is drawn from this console's model data, which holds the second one: it came or went
-        if (owner == null && level != null && level.isClientSide && wasDouble != PanelBlock.isDouble(state))
-            requestModelDataUpdate();
-        if (owner != null || twin == null)
-            return;
-        if (!PanelBlock.isDouble(state)) {
-            twin.setRemoved();
-            twin = null;
-        } else {
-            twin.setBlockState(PanelBlock.withJoins(PanelBlock.twinState(state, twinSameWay), PanelBlock.joinMask(twin.getBlockState())));
-        }
     }
 
     private void syncToClients() {
@@ -717,8 +772,8 @@ public class PanelBlockEntity extends BlockEntity {
     public void setRemoved() {
         unloadLinkPorts();
         super.setRemoved();
-        if (twin != null)
-            twin.setRemoved();
+        for (PanelBlockEntity extra : extras)
+            extra.setRemoved();
     }
 
     public void unloadLinkPorts() {
@@ -730,8 +785,8 @@ public class PanelBlockEntity extends BlockEntity {
         drivePorts.values().forEach(LinkPort::remove);
         drivePorts.clear();
         portsInitialized = false;
-        if (twin != null)
-            twin.unloadLinkPorts();
+        for (PanelBlockEntity extra : extras)
+            extra.unloadLinkPorts();
     }
 
     public void rebuildLinkPorts() {
@@ -810,8 +865,8 @@ public class PanelBlockEntity extends BlockEntity {
     public void linkPositionChanged() {
         linkPorts.values().forEach(LinkPort::positionChanged);
         inputPorts.forEach(LinkPort::positionChanged);
-        if (twin != null)
-            twin.linkPositionChanged();
+        for (PanelBlockEntity extra : extras)
+            extra.linkPositionChanged();
     }
 
     private void onStrengthReceived(PanelElement element, int strength) {
@@ -1098,9 +1153,8 @@ public class PanelBlockEntity extends BlockEntity {
         java.util.function.Consumer<PanelBlockEntity> tick = dev.mccastle91.createcontrolling.client.CCClientHooks.CLIENT_TICK;
         if (tick != null)
             tick.accept(this);
-        PanelBlockEntity second = twin();
-        if (second != null)
-            second.clientTick();
+        for (PanelBlockEntity extra : extras)
+            extra.clientTick();
     }
 
     /** Lets elements run timers (button pulses); registered by PanelBlock server-side only. */
@@ -1137,9 +1191,8 @@ public class PanelBlockEntity extends BlockEntity {
             syncToClients();
         if (host == null)
             feedFloorGauges();
-        PanelBlockEntity second = twin();
-        if (second != null)
-            second.serverTick();
+        for (PanelBlockEntity extra : extras)
+            extra.serverTick();
     }
 
     // --- Persistence & sync ------------------------------------------------
@@ -1254,6 +1307,8 @@ public class PanelBlockEntity extends BlockEntity {
         // by a contraption is rebuilt from this data, and no Display Link reaches it there
         if (savingToItem)
             return;
+        if (slot != 1)
+            tag.putInt(TAG_SLOT, slot);
         if (sealedEdges != 0)
             tag.putInt(TAG_SEALED, sealedEdges);
         ListTag lines = new ListTag();
@@ -1280,15 +1335,82 @@ public class PanelBlockEntity extends BlockEntity {
                 integrations.put(key, savedIntegrationData.getCompound(key).copy());
         if (!integrations.isEmpty())
             tag.put(TAG_INTEGRATIONS, integrations);
-        PanelBlockEntity second = twin();
-        if (second != null) {
-            CompoundTag saved = new CompoundTag();
-            second.writeData(saved, registries);
-            if (twinSameWay)
-                saved.putBoolean(TAG_SAME_WAY, true);
-            saved.putInt(TAG_JOINS, PanelBlock.joinMask(second.getBlockState()));
-            tag.put(TAG_TWIN, saved);
+        writePieces(tag, extras, registries, false);
+    }
+
+    /** Saves the other consoles; {@code blank}, only which there are and how they stand. */
+    private static void writePieces(CompoundTag tag, List<PanelBlockEntity> pieces, HolderLookup.Provider registries, boolean blank) {
+        if (pieces.isEmpty())
+            return;
+        ListTag saved = new ListTag();
+        for (PanelBlockEntity extra : pieces) {
+            CompoundTag piece = new CompoundTag();
+            if (!blank)
+                extra.writeData(piece, registries);
+            piece.putInt(TAG_SLOT, extra.slot);
+            piece.put(TAG_STATE, net.minecraft.nbt.NbtUtils.writeBlockState(extra.getBlockState()));
+            saved.add(piece);
         }
+        tag.put(TAG_PIECES, saved);
+    }
+
+    /** The other consoles as the Schematicannon prints them: blank, like this one, which it prints from its state alone. */
+    protected void writeBlankPieces(CompoundTag tag, HolderLookup.Provider registries) {
+        writePieces(tag, extras, registries, true);
+    }
+
+    /** What is left of the block without this, its first console, saved as one: the next takes over the block and keeps its slot. */
+    CompoundTag saveRest(HolderLookup.Provider registries) {
+        CompoundTag tag = extras.get(0).saveConsole(registries);
+        writePieces(tag, extras.subList(1, extras.size()), registries, false);
+        return tag;
+    }
+
+    /** Leaves this console alone in its block. */
+    void dropExtras() {
+        for (PanelBlockEntity extra : extras)
+            removePiece(extra);
+    }
+
+    /** Takes over the other consoles saved, keeping the ones that were there already: a screen may be open on them. */
+    private void readPieces(ListTag saved, HolderLookup.Provider registries) {
+        List<PanelBlockEntity> before = extras;
+        if (saved.isEmpty() && before.isEmpty())
+            return;
+        Map<PanelBlockEntity, CompoundTag> read = new java.util.LinkedHashMap<>();
+        boolean changed = false;
+        for (int i = 0; i < saved.size(); i++) {
+            CompoundTag tag = saved.getCompound(i);
+            int at = tag.getInt(TAG_SLOT);
+            BlockState state = net.minecraft.nbt.NbtUtils.readBlockState(
+                    net.minecraft.core.registries.BuiltInRegistries.BLOCK.asLookup(), tag.getCompound(TAG_STATE));
+            if (at < 1 || at > MAX_PIECES || at == slot || read.keySet().stream().anyMatch(other -> other.slot == at))
+                continue;
+            PanelBlockEntity piece = piece(at);
+            if (piece == null || !state.is(piece.getBlockState().getBlock())) {
+                piece = makePiece(at, state);
+                if (piece == null)
+                    continue;
+                changed = true;
+            } else if (piece.getBlockState() != state) {
+                piece.setBlockState(state);
+                changed = true;
+            }
+            read.put(piece, tag);
+        }
+        setExtras(new java.util.ArrayList<>(read.keySet()));
+        for (PanelBlockEntity gone : before)
+            if (!read.containsKey(gone)) {
+                gone.setRemoved();
+                changed = true;
+            }
+        read.forEach((piece, tag) -> piece.readData(tag, registries));
+        if (!changed)
+            return;
+        invalidateShapes();
+        updateMaterialLight();
+        if (level != null && level.isClientSide)
+            piecesChanged();
     }
 
     private void readData(CompoundTag tag, HolderLookup.Provider registries) {
@@ -1299,7 +1421,9 @@ public class PanelBlockEntity extends BlockEntity {
         ConsoleCasing previousCasing = casing;
         BlockState previousMaterial = material;
         net.minecraft.world.item.DyeColor previousPlate = plateColor;
-        // every full save and update tag of a cabinet carries its doors
+        // the block's first console goes by the slot it was saved with; the others are given theirs
+        if (owner == null)
+            slot = tag.contains(TAG_SLOT) ? Math.max(1, Math.min(MAX_PIECES, tag.getInt(TAG_SLOT))) : 1;
         // every full save and update tag carries the parted edges when there are any
         sealedEdges = tag.getInt(TAG_SEALED);
         // kept as they are when the data is the same: a source holds what it last read of its shaft
@@ -1387,22 +1511,9 @@ public class PanelBlockEntity extends BlockEntity {
             displayLines.put(entry.getInt(TAG_DISPLAY_LINE),
                     McCompat.componentFromJson(entry.getString(TAG_DISPLAY_TEXT), registries));
         }
-        if (owner == null && tag.contains(TAG_TWIN, Tag.TAG_COMPOUND)) {
-            twinSameWay = tag.getCompound(TAG_TWIN).getBoolean(TAG_SAME_WAY);
-            PanelBlockEntity second = twin();
-            if (second != null)
-                second.readTwin(tag.getCompound(TAG_TWIN), registries);
-        }
-    }
-
-    private void readTwin(CompoundTag tag, HolderLookup.Provider registries) {
-        BlockState before = getBlockState();
-        setBlockState(PanelBlock.withJoins(PanelBlock.twinState(owner.getBlockState(), owner.twinSameWay), tag.getInt(TAG_JOINS)));
-        readData(tag, registries);
-        if (level != null && level.isClientSide && getBlockState() != before) {
-            owner.requestModelDataUpdate();
-            level.sendBlockUpdated(worldPosition, owner.getBlockState(), owner.getBlockState(), 8);
-        }
+        // every full save and update tag carries the block's other consoles when there are any
+        if (owner == null)
+            readPieces(tag.getList(TAG_PIECES, Tag.TAG_COMPOUND), registries);
     }
 
     // Full layout goes to clients with chunk data / block updates. Panels are
@@ -1424,8 +1535,12 @@ public class PanelBlockEntity extends BlockEntity {
         }
         if (!runtime.isEmpty())
             tag.put(TAG_RUNTIME, runtime);
-        if (twin != null && tag.contains(TAG_TWIN, Tag.TAG_COMPOUND))
-            twin.buildUpdateTag(tag.getCompound(TAG_TWIN), registries);
+        ListTag pieces = tag.getList(TAG_PIECES, Tag.TAG_COMPOUND);
+        for (int i = 0; i < pieces.size(); i++) {
+            PanelBlockEntity extra = piece(pieces.getCompound(i).getInt(TAG_SLOT));
+            if (extra != null)
+                extra.buildUpdateTag(pieces.getCompound(i), registries);
+        }
         return tag;
     }
 

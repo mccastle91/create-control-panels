@@ -26,7 +26,8 @@ import java.util.List;
  * Goggles overlay, mirroring how Create surfaces frequencies and analog
  * values on its own link blocks.
  */
-public class CreatePanelBlockEntity extends PanelBlockEntity implements IHaveGoggleInformation {
+public class CreatePanelBlockEntity extends PanelBlockEntity implements IHaveGoggleInformation,
+        com.simibubi.create.api.schematic.nbt.PartialSafeNBT {
 
     /** Model data the console body is generated from (see ConsoleBakedModel). */
     public static final ModelProperty<ConsoleShape> SHAPE_PROPERTY = new ModelProperty<>();
@@ -37,8 +38,12 @@ public class CreatePanelBlockEntity extends PanelBlockEntity implements IHaveGog
     public static final ModelProperty<Boolean> WINDOW_PROPERTY = new ModelProperty<>();
     /** Whether a lock is fitted: the doors then show its plate. */
     public static final ModelProperty<Boolean> LOCK_PROPERTY = new ModelProperty<>();
-    public static final ModelProperty<BlockState> TWIN_STATE_PROPERTY = new ModelProperty<>();
-    public static final ModelProperty<ModelData> TWIN_DATA_PROPERTY = new ModelProperty<>();
+    /** The block's other consoles (see {@link #consoles}); absent where there are none. */
+    public static final ModelProperty<List<PieceModel>> PIECES_PROPERTY = new ModelProperty<>();
+
+    /** What one of a block's other consoles is drawn from: its own state and model data. */
+    public record PieceModel(int slot, BlockState state, ModelData data) {
+    }
 
     private static final int MAX_GOGGLE_LINES = 8;
     /**
@@ -55,8 +60,12 @@ public class CreatePanelBlockEntity extends PanelBlockEntity implements IHaveGog
     @Override
     public ModelData getModelData() {
         ModelData.Builder data = ModelData.builder();
-        if (twin() instanceof CreatePanelBlockEntity second)
-            data.with(TWIN_STATE_PROPERTY, second.getBlockState()).with(TWIN_DATA_PROPERTY, second.getModelData());
+        List<PieceModel> pieces = new java.util.ArrayList<>();
+        for (PanelBlockEntity console : consoles())
+            if (console != this && console instanceof CreatePanelBlockEntity extra)
+                pieces.add(new PieceModel(extra.slot(), extra.getBlockState(), extra.getModelData()));
+        if (!pieces.isEmpty())
+            data.with(PIECES_PROPERTY, List.copyOf(pieces));
         return data
                 .with(SHAPE_PROPERTY, shape())
                 .with(CASING_PROPERTY, casing())
@@ -71,11 +80,22 @@ public class CreatePanelBlockEntity extends PanelBlockEntity implements IHaveGog
     @Override
     public void onLoad() {
         super.onLoad();
-        rebuildLinkPorts();
-        if (twin() != null)
-            twin().rebuildLinkPorts();
+        for (PanelBlockEntity console : consoles())
+            console.rebuildLinkPorts();
         updateMaterialLight();
     }
+
+    /** What a Schematicannon may print beyond the block's state: the other consoles it asks payment for. */
+    @Override
+    //? if >=1.21 {
+    public void writeSafe(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
+        writeBlankPieces(tag, registries);
+    }
+    //?} else {
+    /*public void writeSafe(net.minecraft.nbt.CompoundTag tag) {
+        writeBlankPieces(tag, null);
+    }
+    *///?}
 
     @Override
     public void onChunkUnloaded() {

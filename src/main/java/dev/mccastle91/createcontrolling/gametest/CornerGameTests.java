@@ -365,10 +365,10 @@ public class CornerGameTests {
             var player = player(helper);
             player.setYRot(180); // looking north, so the second console faces north as the first does
             player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CCContent.HALF_CONTROL_PANEL.get()));
-            check(PanelBlock.addTwin(level, player, InteractionHand.MAIN_HAND, new BlockHitResult(
+            check(PanelBlock.addPiece(level, player, InteractionHand.MAIN_HAND, new BlockHitResult(
                     Vec3.atLowerCornerOf(helper.absolutePos(west)).add(0.5, 0, 0.75), Direction.UP,
                     helper.absolutePos(west.below()), false)), what + ": no second console");
-            PanelBlockEntity back = console(helper, west), front = back.twin();
+            PanelBlockEntity back = console(helper, west), front = back.piece(2);
             check(front.getBlockState().getValue(FaceAttachedHorizontalDirectionalBlock.FACING) == Direction.NORTH
                     && front.getBlockState().getValue(PanelBlock.HALF) == Half.BOTTOM, what + ": the second console faces the wrong way");
             front.setShape(ConsoleShape.of(15, 2f));
