@@ -499,6 +499,68 @@ public class ContraptionGameTests {
                 .thenSucceed();
     }
 
+    /** A half console and two half corners in one block, riding: each switch works, and all come back where they stood. */
+    @GameTest(template = EMPTY, timeoutTicks = 400)
+    public void everyPieceRidesAlong(GameTestHelper helper) {
+        build(helper);
+        // the cabin takes slime along, and the slime what stands on it
+        helper.setBlock(CONSOLE, Blocks.SLIME_BLOCK.defaultBlockState());
+        BlockPos top = CONSOLE.above();
+        BlockState corner = CCContent.HALF_OUTER_CORNER_PANEL.getDefaultState()
+                .setValue(dev.mccastle91.createcontrolling.panel.PanelBlock.SIZE, dev.mccastle91.createcontrolling.panel.CornerSize.SHORT);
+        helper.setBlock(top, CCContent.HALF_CONTROL_PANEL.getDefaultState());
+        PanelBlockEntity placed = shared(helper, top);
+        for (Direction facing : new Direction[] { Direction.WEST, Direction.SOUTH })
+            if (placed.addPiece(corner.setValue(FaceAttachedHorizontalDirectionalBlock.FACING, facing)) == null)
+                throw new GameTestAssertException("No room for a corner");
+        java.util.Map<java.util.UUID, Integer> quarters = new java.util.LinkedHashMap<>();
+        for (PanelBlockEntity piece : placed.consoles()) {
+            quarters.put(SharedBlockGameTests.switchOn(piece, 0).id(),
+                    dev.mccastle91.createcontrolling.panel.Quarters.of(piece.getBlockState()));
+            piece.markLayoutChanged();
+        }
+        BlockPos local = top.subtract(CABIN);
+
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    if (pulley(helper).getSpeed() == 0)
+                        throw new GameTestAssertException("The motor has not reached the elevator pulley yet");
+                })
+                .thenExecute(() -> pulley(helper).clicked())
+                .thenWaitUntil(() -> {
+                    if (MovingConsole.at(elevator(helper), local) == null)
+                        throw new GameTestAssertException("No running console on the elevator");
+                })
+                .thenExecuteAfter(2, () -> {
+                    AbstractContraptionEntity entity = elevator(helper);
+                    for (java.util.UUID part : quarters.keySet())
+                        MovingConsole.click(playerBeside(helper), entity.getId(), local, part, 0, 1f, 1f, false);
+                    assertAllOn(MovingConsole.at(entity, local).console(), quarters, "riding");
+                })
+                .thenExecuteAfter(2, () -> pulley(helper).clicked())
+                .thenWaitUntil(() -> assertAllOn(shared(helper, top), quarters, "back in the world"))
+                .thenSucceed();
+    }
+
+    private static PanelBlockEntity shared(GameTestHelper helper, BlockPos pos) {
+        if (!(helper.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+            throw new GameTestAssertException("No console at " + pos + ": " + helper.getBlockState(pos));
+        return panel;
+    }
+
+    /** That the block holds a console with each of these switches, on, in these quarters. */
+    private static void assertAllOn(PanelBlockEntity block, java.util.Map<java.util.UUID, Integer> quarters, String where) {
+        if (block.consoles().size() != quarters.size())
+            throw new GameTestAssertException(block.consoles().size() + " consoles, " + where);
+        for (PanelBlockEntity piece : block.consoles())
+            quarters.forEach((id, covered) -> piece.getLayout().elementById(id).ifPresent(part -> {
+                if (!((SwitchElement) part).isOn())
+                    throw new GameTestAssertException("Slot " + piece.slot() + "'s switch is off, " + where);
+                if (dev.mccastle91.createcontrolling.panel.Quarters.of(piece.getBlockState()) != covered)
+                    throw new GameTestAssertException("Slot " + piece.slot() + " stands elsewhere, " + where + ": " + piece.getBlockState());
+            }));
+    }
+
     private static void assertSwitches(PanelBlockEntity console, java.util.UUID off, java.util.UUID on, String where) {
         if (console.piece(2) == null)
             throw new GameTestAssertException("The second console is missing, " + where);

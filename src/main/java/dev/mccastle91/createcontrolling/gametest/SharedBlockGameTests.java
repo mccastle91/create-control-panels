@@ -39,6 +39,8 @@ import dev.mccastle91.createcontrolling.panel.element.LampElement;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.phys.Vec3;
 //? if neoforge {
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -110,7 +112,11 @@ public class SharedBlockGameTests {
 
     /** An empty console of {@code like}'s block, as the game makes one before it reads its data. */
     private static PanelBlockEntity fresh(PanelBlockEntity like) {
-        return (PanelBlockEntity) ((PanelBlock) like.getBlockState().getBlock()).newBlockEntity(like.getBlockPos(), like.getBlockState());
+        return fresh(like, like.getBlockState());
+    }
+
+    private static PanelBlockEntity fresh(PanelBlockEntity like, BlockState state) {
+        return (PanelBlockEntity) ((PanelBlock) state.getBlock()).newBlockEntity(like.getBlockPos(), state);
     }
 
     private static void check(boolean condition, String message) {
@@ -348,7 +354,7 @@ public class SharedBlockGameTests {
     }
 
     /** A switch on that side, at the first spot it fits. */
-    private static SwitchElement switchOn(PanelBlockEntity console, int side) {
+    static SwitchElement switchOn(PanelBlockEntity console, int side) {
         SwitchElement toggle = PanelElements.TOGGLE_SWITCH.create();
         toggle.setSide(side);
         PanelLayout layout = console.getLayout();
@@ -703,6 +709,130 @@ public class SharedBlockGameTests {
             check(DoubleHalfPanelGameTests.paidFor(block.getBlockState(), block, kind) == 1, "The schematic does not ask for one " + kind);
         mixed(helper, SPOT, corner(OUTER, Direction.NORTH, CornerSize.SHORT), corner(OUTER, Direction.SOUTH, CornerSize.SHORT));
         check(DoubleHalfPanelGameTests.paidFor(helper.getBlockState(SPOT), console(helper, SPOT), OUTER) == 2, "Two of a kind should cost two");
+        helper.succeed();
+    }
+
+    /** That each console of {@code turned} stands as the one of its slot in {@code expected}: turned the same way, and as large. */
+    private static void checkStand(String what, PanelBlockEntity turned, Map<Integer, BlockState> expected) {
+        check(turned.consoles().size() == expected.size(), what + ": " + turned.consoles().size() + " consoles");
+        for (PanelBlockEntity piece : turned.consoles()) {
+            BlockState is = piece.getBlockState(), wanted = expected.get(piece.slot());
+            check(is.is(wanted.getBlock()) && Quarters.of(is) == Quarters.of(wanted)
+                    && is.getValue(FaceAttachedHorizontalDirectionalBlock.FACING) == wanted.getValue(FaceAttachedHorizontalDirectionalBlock.FACING)
+                    && is.getValue(FaceAttachedHorizontalDirectionalBlock.FACE) == wanted.getValue(FaceAttachedHorizontalDirectionalBlock.FACE)
+                    && (!is.hasProperty(PanelBlock.SIZE) || is.getValue(PanelBlock.SIZE) == wanted.getValue(PanelBlock.SIZE))
+                    && (!is.hasProperty(PanelBlock.HALF) || is.getValue(PanelBlock.HALF) == wanted.getValue(PanelBlock.HALF)),
+                    what + ": slot " + piece.slot() + " stands as " + is + ", not " + wanted);
+        }
+    }
+
+    private static Map<Integer, BlockState> states(PanelBlockEntity block, java.util.function.UnaryOperator<BlockState> turn) {
+        Map<Integer, BlockState> states = new LinkedHashMap<>();
+        for (PanelBlockEntity piece : block.consoles())
+            states.put(piece.slot(), turn.apply(piece.getBlockState()));
+        return states;
+    }
+
+    private static List<PanelBlockEntity> arrangements(GameTestHelper helper, AttachFace face) {
+        BlockState[][] mixes = {
+                { corner(OUTER, Direction.NORTH, CornerSize.LONG), corner(OUTER, Direction.NORTH, CornerSize.SHORT) },
+                { half(HALF, Direction.NORTH, Half.TOP), corner(OUTER, Direction.WEST, CornerSize.SHORT), corner(INNER, Direction.NORTH, CornerSize.SHORT) },
+                { corner(OUTER, Direction.NORTH, CornerSize.OFFSET), half(HALF, Direction.EAST, Half.TOP) },
+                { half(HALF, Direction.EAST, Half.TOP), corner(OUTER, Direction.NORTH, CornerSize.OFFSET) } };
+        List<PanelBlockEntity> blocks = new java.util.ArrayList<>();
+        for (int i = 0; i < mixes.length; i++) {
+            BlockState[] states = mixes[i];
+            for (int j = 0; j < states.length; j++)
+                states[j] = states[j].setValue(FaceAttachedHorizontalDirectionalBlock.FACE, face);
+            BlockPos pos = new BlockPos(i % 2 * 2, 1, i / 2 * 2);
+            blocks.add(mixed(helper, pos, states[0], java.util.Arrays.copyOfRange(states, 1, states.length)));
+        }
+        return blocks;
+    }
+
+    /** Structures turn and mirror the world's block, and then give it the data it was saved with. */
+    @GameTest(template = EMPTY)
+    public void aTurnedOrMirroredCopyKeepsItsArrangement(GameTestHelper helper) {
+        var registries = helper.getLevel().registryAccess();
+        for (AttachFace face : new AttachFace[] { AttachFace.FLOOR, AttachFace.CEILING })
+            for (PanelBlockEntity block : arrangements(helper, face)) {
+                CompoundTag saved = block.saveConsole(registries);
+                for (Mirror mirror : Mirror.values())
+                    for (Rotation rotation : Rotation.values()) {
+                        PanelBlockEntity copy = fresh(block, block.getBlockState().mirror(mirror).rotate(rotation));
+                        copy.loadDesign(saved, registries);
+                        String what = face + ", " + mirror + ", " + rotation + ", " + block.getBlockState();
+                        Map<Integer, BlockState> expected = states(block, state -> state.mirror(mirror).rotate(rotation));
+                        checkStand(what, copy, expected);
+                        // and it stays that way when it is saved and loaded, whichever console is first by then
+                        PanelBlockEntity again = fresh(copy);
+                        again.loadDesign(copy.saveConsole(registries), registries);
+                        checkStand(what + ", loaded again", again, expected);
+                    }
+            }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void mirroringTwiceChangesNothing(GameTestHelper helper) {
+        var registries = helper.getLevel().registryAccess();
+        for (PanelBlockEntity block : arrangements(helper, AttachFace.FLOOR))
+            for (Mirror mirror : Mirror.values()) {
+                PanelBlockEntity once = fresh(block, block.getBlockState().mirror(mirror));
+                once.loadDesign(block.saveConsole(registries), registries);
+                PanelBlockEntity twice = fresh(once, once.getBlockState().mirror(mirror));
+                twice.loadDesign(once.saveConsole(registries), registries);
+                check(PanelBlock.withJoins(twice.getBlockState(), 0) == PanelBlock.withJoins(block.getBlockState(), 0),
+                        mirror + " twice makes " + twice.getBlockState() + " of " + block.getBlockState());
+                checkStand(mirror + " twice", twice, states(block, state -> state));
+            }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void aBlockTurnedInPlaceTurnsItsPieces(GameTestHelper helper) {
+        PanelBlockEntity block = threeKinds(helper);
+        BlockState was = block.getBlockState();
+        Map<Integer, BlockState> expected = states(block, state -> state.rotate(Rotation.CLOCKWISE_90));
+        helper.setBlock(SPOT, was.rotate(Rotation.CLOCKWISE_90));
+        check(console(helper, SPOT) == block, "The block was replaced, not turned");
+        checkStand("Turned in place", block, expected);
+        // a client may hear of the turn from the block's data first, and only then from its state
+        PanelBlockEntity client = fresh(block, was);
+        client.loadDesign(block.saveConsole(helper.getLevel().registryAccess()), helper.getLevel().registryAccess());
+        client.setBlockState(block.getBlockState());
+        checkStand("Told of the turn late", client, expected);
+        helper.succeed();
+    }
+
+    /** A contraption can turn a floor into a wall, where only the two halves above one another are left. */
+    @GameTest(template = EMPTY)
+    public void aBlockTurnedOntoAWallKeepsBothHalves(GameTestHelper helper) {
+        var registries = helper.getLevel().registryAccess();
+        for (Direction second : new Direction[] { Direction.NORTH, Direction.SOUTH }) {
+            PanelBlockEntity block = mixed(helper, SPOT, half(HALF, Direction.NORTH, Half.TOP),
+                    half(HALF, second, second == Direction.NORTH ? Half.BOTTOM : Half.TOP));
+            PanelBlockEntity copy = fresh(block, block.getBlockState().setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.WALL)
+                    .setValue(FaceAttachedHorizontalDirectionalBlock.FACING, Direction.EAST));
+            copy.loadDesign(block.saveConsole(registries), registries);
+            BlockState on = copy.piece(2).getBlockState();
+            check(on.getValue(FaceAttachedHorizontalDirectionalBlock.FACE) == AttachFace.WALL
+                    && on.getValue(FaceAttachedHorizontalDirectionalBlock.FACING) == Direction.EAST
+                    && (Quarters.of(on) & Quarters.of(copy.getBlockState())) == 0, "The second console hangs as " + on);
+        }
+        helper.succeed();
+    }
+
+    /** The next corner takes over a block of its own kind: nothing is made anew, and nothing may turn with it. */
+    @GameTest(template = EMPTY)
+    public void takingOneOfFourAlikeKeepsTheOthers(GameTestHelper helper) {
+        for (int slot = 1; slot <= 4; slot++) {
+            PanelBlockEntity block = fourShortCorners(helper, SPOT);
+            Map<Integer, BlockState> expected = states(block, state -> state);
+            expected.remove(slot);
+            PanelBlock.takePiece(helper.getLevel(), helper.absolutePos(SPOT), block.piece(slot));
+            checkStand("Slot " + slot + " taken", console(helper, SPOT), expected);
+        }
         helper.succeed();
     }
 

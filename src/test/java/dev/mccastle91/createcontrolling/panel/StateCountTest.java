@@ -21,7 +21,7 @@ class StateCountTest {
         assertEquals(3072, states(CCContent.CONTROL_PANEL.get()));
         assertEquals(6144, states(CCContent.SURFACE_CABINET.get()));
         assertEquals(192, states(CCContent.OUTER_CORNER_PANEL.get()));
-        assertEquals(96, states(CCContent.HALF_CONTROL_PANEL.get()));
-        assertEquals(768, states(CCContent.HALF_OUTER_CORNER_PANEL.get()));
+        assertEquals(192, states(CCContent.HALF_CONTROL_PANEL.get()));
+        assertEquals(1536, states(CCContent.HALF_OUTER_CORNER_PANEL.get()));
     }
 }

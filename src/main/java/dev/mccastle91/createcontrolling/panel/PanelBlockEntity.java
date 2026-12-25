@@ -59,6 +59,9 @@ public class PanelBlockEntity extends BlockEntity {
     public static final String TAG_PIECES = "Pieces";
     public static final String TAG_SLOT = "Slot";
     public static final String TAG_STATE = "State";
+    /** How the first console stood when the others were saved: a structure turns the block under its data, and they have to follow. */
+    public static final String TAG_PIECES_FACING = "PiecesFacing";
+    public static final String TAG_PIECES_MIRRORED = "PiecesMirrored";
     /** How many consoles fit one block: four short corners. */
     public static final int MAX_PIECES = 4;
     public static final int MAX_NAME_LENGTH = PanelElement.MAX_NAME_LENGTH;
@@ -759,7 +762,16 @@ public class PanelBlockEntity extends BlockEntity {
     @Override
     @SuppressWarnings("deprecation")
     public void setBlockState(BlockState state) {
+        BlockState before = getBlockState();
         super.setBlockState(state);
+        for (PanelBlockEntity extra : extras) {
+            BlockState carried = PanelBlock.carried(extra.getBlockState(), before, state);
+            if (carried != extra.getBlockState()) {
+                extra.setBlockState(carried);
+                if (level != null && level.isClientSide)
+                    requestModelDataUpdate();
+            }
+        }
         syncCorner();
         invalidateShapes();
     }
@@ -1350,11 +1362,12 @@ public class PanelBlockEntity extends BlockEntity {
                 integrations.put(key, savedIntegrationData.getCompound(key).copy());
         if (!integrations.isEmpty())
             tag.put(TAG_INTEGRATIONS, integrations);
-        writePieces(tag, extras, registries, false);
+        writePieces(tag, getBlockState(), extras, registries, false);
     }
 
-    /** Saves the other consoles; {@code blank}, only which there are and how they stand. */
-    private static void writePieces(CompoundTag tag, List<PanelBlockEntity> pieces, HolderLookup.Provider registries, boolean blank) {
+    /** Saves the consoles beside the one that stands as {@code first}; {@code blank}, only which there are and how they stand. */
+    private static void writePieces(CompoundTag tag, BlockState first, List<PanelBlockEntity> pieces, HolderLookup.Provider registries,
+                                    boolean blank) {
         if (pieces.isEmpty())
             return;
         ListTag saved = new ListTag();
@@ -1367,17 +1380,19 @@ public class PanelBlockEntity extends BlockEntity {
             saved.add(piece);
         }
         tag.put(TAG_PIECES, saved);
+        tag.putString(TAG_PIECES_FACING, first.getValue(PanelBlock.FACING).getSerializedName());
+        tag.putBoolean(TAG_PIECES_MIRRORED, first.getValue(PanelBlock.MIRRORED));
     }
 
     /** The other consoles as the Schematicannon prints them: blank, like this one, which it prints from its state alone. */
     protected void writeBlankPieces(CompoundTag tag, HolderLookup.Provider registries) {
-        writePieces(tag, extras, registries, true);
+        writePieces(tag, getBlockState(), extras, registries, true);
     }
 
     /** What is left of the block without this, its first console, saved as one: the next takes over the block and keeps its slot. */
     CompoundTag saveRest(HolderLookup.Provider registries) {
         CompoundTag tag = extras.get(0).saveConsole(registries);
-        writePieces(tag, extras.subList(1, extras.size()), registries, false);
+        writePieces(tag, extras.get(0).getBlockState(), extras.subList(1, extras.size()), registries, false);
         return tag;
     }
 
@@ -1388,10 +1403,15 @@ public class PanelBlockEntity extends BlockEntity {
     }
 
     /** Takes over the other consoles saved, keeping the ones that were there already: a screen may be open on them. */
-    private void readPieces(ListTag saved, HolderLookup.Provider registries) {
+    private void readPieces(CompoundTag data, HolderLookup.Provider registries) {
+        ListTag saved = data.getList(TAG_PIECES, Tag.TAG_COMPOUND);
         List<PanelBlockEntity> before = extras;
         if (saved.isEmpty() && before.isEmpty())
             return;
+        BlockState first = getBlockState();
+        net.minecraft.core.Direction facing = net.minecraft.core.Direction.byName(data.getString(TAG_PIECES_FACING));
+        BlockState savedUnder = facing == null || facing.getAxis().isVertical() || !first.hasProperty(PanelBlock.MIRRORED) ? null
+                : first.setValue(PanelBlock.FACING, facing).setValue(PanelBlock.MIRRORED, data.getBoolean(TAG_PIECES_MIRRORED));
         Map<PanelBlockEntity, CompoundTag> read = new java.util.LinkedHashMap<>();
         boolean changed = false;
         for (int i = 0; i < saved.size(); i++) {
@@ -1399,8 +1419,11 @@ public class PanelBlockEntity extends BlockEntity {
             int at = tag.getInt(TAG_SLOT);
             BlockState state = net.minecraft.nbt.NbtUtils.readBlockState(
                     net.minecraft.core.registries.BuiltInRegistries.BLOCK.asLookup(), tag.getCompound(TAG_STATE));
-            if (at < 1 || at > MAX_PIECES || at == slot || read.keySet().stream().anyMatch(other -> other.slot == at))
+            if (at < 1 || at > MAX_PIECES || at == slot || !(state.getBlock() instanceof PanelBlock)
+                    || read.keySet().stream().anyMatch(other -> other.slot == at))
                 continue;
+            if (savedUnder != null)
+                state = PanelBlock.carried(state, savedUnder, first);
             PanelBlockEntity piece = piece(at);
             if (piece == null || !state.is(piece.getBlockState().getBlock())) {
                 piece = makePiece(at, state);
@@ -1528,7 +1551,7 @@ public class PanelBlockEntity extends BlockEntity {
         }
         // every full save and update tag carries the block's other consoles when there are any
         if (owner == null)
-            readPieces(tag.getList(TAG_PIECES, Tag.TAG_COMPOUND), registries);
+            readPieces(tag, registries);
     }
 
     // Full layout goes to clients with chunk data / block updates. Panels are

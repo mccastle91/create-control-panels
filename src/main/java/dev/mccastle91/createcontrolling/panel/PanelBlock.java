@@ -57,6 +57,13 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
 
     /** Whether a cabinet's doors stand open. Only cabinet blocks have it (see {@link #cabinet()}). */
     public static final BooleanProperty OPEN = net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN;
+    /**
+     * Turns over each time a half console or half corner is mirrored. Nothing
+     * else about the block says so (a mirror can leave it facing the same way),
+     * and the other consoles in it, which only its block entity knows, have to
+     * follow (see {@link #carried}).
+     */
+    public static final BooleanProperty MIRRORED = BooleanProperty.create("mirrored");
 
     /**
      * Which half of its block a half panel takes, chosen by where the player
@@ -164,6 +171,8 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         registerDefaultState(withJoins(defaultBlockState(), 0));
         if (cabinetKind != null)
             registerDefaultState(defaultBlockState().setValue(OPEN, false));
+        if (half || halfCorner)
+            registerDefaultState(defaultBlockState().setValue(MIRRORED, false));
         if (half)
             registerDefaultState(defaultBlockState().setValue(HALF, Half.TOP));
         if (halfCorner)
@@ -313,11 +322,13 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
             builder.add(DIAG_NE, DIAG_NW, DIAG_SE, DIAG_SW);
         if (BUILDING.get() != null)
             builder.add(OPEN);
-        if (Boolean.TRUE.equals(BUILDING_HALF.get()))
-            if (BUILDING_CORNER.get() == null)
-                builder.add(HALF);
-            else
+        if (halfDeep) {
+            builder.add(MIRRORED);
+            if (corner)
                 builder.add(SIZE);
+            else
+                builder.add(HALF);
+        }
     }
 
     // --- Shapes -------------------------------------------------------------
@@ -432,6 +443,39 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      */
     @Override
     public BlockState mirror(BlockState state, net.minecraft.world.level.block.Mirror mirror) {
+        BlockState image = mirrorImage(state, mirror);
+        return image.hasProperty(MIRRORED) && mirror != net.minecraft.world.level.block.Mirror.NONE ? image.cycle(MIRRORED) : image;
+    }
+
+    /**
+     * {@code piece}, another console of a block, turned and mirrored as the
+     * block's first console was between {@code before} and {@code after}. Any
+     * mirror is one along z and a turn, so which way it faces and whether it
+     * was mirrored say it all.
+     */
+    static BlockState carried(BlockState piece, BlockState before, BlockState after) {
+        if (before.getValue(MIRRORED) != after.getValue(MIRRORED)) {
+            piece = piece.mirror(net.minecraft.world.level.block.Mirror.LEFT_RIGHT);
+            before = before.mirror(net.minecraft.world.level.block.Mirror.LEFT_RIGHT);
+        }
+        for (net.minecraft.world.level.block.Rotation rotation : net.minecraft.world.level.block.Rotation.values())
+            if (rotation.rotate(before.getValue(FACING)) == after.getValue(FACING)) {
+                piece = piece.rotate(rotation);
+                break;
+            }
+        // a contraption can tip a block onto another face: on a wall a second half console hangs over or under the first
+        AttachFace face = after.getValue(FACE);
+        if (piece.getValue(FACE) == face)
+            return piece;
+        piece = piece.setValue(FACE, face);
+        if (face == AttachFace.WALL && piece.hasProperty(HALF) && after.hasProperty(HALF))
+            piece = piece.setValue(FACING, after.getValue(FACING))
+                    .setValue(HALF, after.getValue(HALF) == Half.TOP ? Half.BOTTOM : Half.TOP);
+        return piece;
+    }
+
+    @SuppressWarnings("deprecation")
+    private BlockState mirrorImage(BlockState state, net.minecraft.world.level.block.Mirror mirror) {
         if (cornerKind == null || mirror == net.minecraft.world.level.block.Mirror.NONE)
             return super.mirror(state, mirror);
         float[] front = CornerGeometry.of(cornerKind, CornerSize.FULL, ConsoleShape.defaultFor(state.getValue(FACE)),
@@ -853,7 +897,7 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         return mask;
     }
 
-    static BlockState withJoins(BlockState state, int mask) {
+    public static BlockState withJoins(BlockState state, int mask) {
         for (int i = 0; i < JOINS.length; i++)
             if (state.hasProperty(JOINS[i]))
                 state = state.setValue(JOINS[i], (mask & 1 << i) != 0);
