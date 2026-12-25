@@ -162,11 +162,8 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         BUILDING_CORNER.remove();
         registerDefaultState(stateDefinition.any()
                 .setValue(FACE, AttachFace.FLOOR)
-                .setValue(FACING, Direction.NORTH)
-                .setValue(CONNECT_N, false).setValue(CONNECT_S, false)
-                .setValue(CONNECT_W, false).setValue(CONNECT_E, false)
-                .setValue(DIAG_NE, false).setValue(DIAG_NW, false)
-                .setValue(DIAG_SE, false).setValue(DIAG_SW, false));
+                .setValue(FACING, Direction.NORTH));
+        registerDefaultState(withJoins(defaultBlockState(), 0));
         if (cabinetKind != null)
             registerDefaultState(defaultBlockState().setValue(OPEN, false));
         if (half)
@@ -327,7 +324,13 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACE, FACING, CONNECT_N, CONNECT_S, CONNECT_W, CONNECT_E, DIAG_NE, DIAG_NW, DIAG_SE, DIAG_SW);
+        // only the joins this console can have (see joins): each one doubles the states the game keeps in memory
+        boolean halfDeep = Boolean.TRUE.equals(BUILDING_HALF.get()), corner = BUILDING_CORNER.get() != null;
+        builder.add(FACE, FACING, CONNECT_W, CONNECT_E);
+        if (corner || !halfDeep)
+            builder.add(CONNECT_N, CONNECT_S);
+        if (!corner && !halfDeep)
+            builder.add(DIAG_NE, DIAG_NW, DIAG_SE, DIAG_SW);
         if (BUILDING.get() != null)
             builder.add(OPEN);
         if (Boolean.TRUE.equals(BUILDING_HALF.get()))
@@ -572,15 +575,11 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     private BlockState withConnections(BlockState state, @org.jetbrains.annotations.Nullable PanelBlockEntity self,
                                        BlockGetter level, BlockPos pos) {
         ConsoleOrientation orientation = ConsoleOrientation.of(state);
-        return state
-                .setValue(CONNECT_N, joins(state, self, orientation, level, pos, 0, -1))
-                .setValue(CONNECT_S, joins(state, self, orientation, level, pos, 0, 1))
-                .setValue(CONNECT_W, joins(state, self, orientation, level, pos, -1, 0))
-                .setValue(CONNECT_E, joins(state, self, orientation, level, pos, 1, 0))
-                .setValue(DIAG_NE, joins(state, self, orientation, level, pos, 1, -1))
-                .setValue(DIAG_NW, joins(state, self, orientation, level, pos, -1, -1))
-                .setValue(DIAG_SE, joins(state, self, orientation, level, pos, 1, 1))
-                .setValue(DIAG_SW, joins(state, self, orientation, level, pos, -1, 1));
+        BlockState joined = state;
+        for (int i = 0; i < JOINS.length; i++)
+            if (state.hasProperty(JOINS[i]))
+                joined = joined.setValue(JOINS[i], joins(state, self, orientation, level, pos, JOIN_STEPS[i][0], JOIN_STEPS[i][1]));
+        return joined;
     }
 
     /** One console in a block, with its own state: a double block holds two (see {@link PanelBlockEntity#twin}). */
@@ -811,18 +810,31 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     }
 
     private static final BooleanProperty[] JOINS = { CONNECT_N, CONNECT_S, CONNECT_W, CONNECT_E, DIAG_NE, DIAG_NW, DIAG_SE, DIAG_SW };
+    /** The step along model x, z each of {@link #JOINS} is about. */
+    private static final int[][] JOIN_STEPS = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 }, { 1, -1 }, { -1, -1 }, { 1, 1 }, { -1, 1 } };
+
+    /**
+     * Whether the console is joined where {@code join} (one of the CONNECT and
+     * DIAG properties) says. A console block has only the joins it can ever
+     * have: a half console none at its front and back, and neither it nor a
+     * corner any diagonal ones. The others are always false.
+     */
+    public static boolean connected(BlockState state, BooleanProperty join) {
+        return state.hasProperty(join) && state.getValue(join);
+    }
 
     static int joinMask(BlockState state) {
         int mask = 0;
         for (int i = 0; i < JOINS.length; i++)
-            if (state.getValue(JOINS[i]))
+            if (connected(state, JOINS[i]))
                 mask |= 1 << i;
         return mask;
     }
 
     static BlockState withJoins(BlockState state, int mask) {
         for (int i = 0; i < JOINS.length; i++)
-            state = state.setValue(JOINS[i], (mask & 1 << i) != 0);
+            if (state.hasProperty(JOINS[i]))
+                state = state.setValue(JOINS[i], (mask & 1 << i) != 0);
         return state;
     }
 
@@ -850,7 +862,7 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
                 continue;
             ConsoleOrientation orientation = ConsoleOrientation.of(state);
             for (int i = 0; i < EDGES.length; i++) {
-                if (!state.getValue(EDGES[i]))
+                if (!connected(state, EDGES[i]))
                     continue;
                 BlockPos next = step(console.getBlockPos(), orientation, EDGE_STEPS[i][0], EDGE_STEPS[i][1]);
                 if (!level.isLoaded(next))

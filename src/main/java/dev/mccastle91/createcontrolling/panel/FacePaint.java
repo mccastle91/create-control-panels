@@ -128,12 +128,12 @@ public final class FacePaint {
         public static final Edges NONE = new Edges(false, false, false, false, false, false, false, false);
 
         public static Edges of(@org.jetbrains.annotations.Nullable net.minecraft.world.level.block.state.BlockState state) {
-            if (state == null || !state.hasProperty(PanelBlock.CONNECT_N))
+            if (state == null || !(state.getBlock() instanceof PanelBlock))
                 return NONE;
-            return new Edges(state.getValue(PanelBlock.CONNECT_N), state.getValue(PanelBlock.CONNECT_S),
-                    state.getValue(PanelBlock.CONNECT_W), state.getValue(PanelBlock.CONNECT_E),
-                    state.getValue(PanelBlock.DIAG_NE), state.getValue(PanelBlock.DIAG_NW),
-                    state.getValue(PanelBlock.DIAG_SE), state.getValue(PanelBlock.DIAG_SW));
+            return new Edges(PanelBlock.connected(state, PanelBlock.CONNECT_N), PanelBlock.connected(state, PanelBlock.CONNECT_S),
+                    PanelBlock.connected(state, PanelBlock.CONNECT_W), PanelBlock.connected(state, PanelBlock.CONNECT_E),
+                    PanelBlock.connected(state, PanelBlock.DIAG_NE), PanelBlock.connected(state, PanelBlock.DIAG_NW),
+                    PanelBlock.connected(state, PanelBlock.DIAG_SE), PanelBlock.connected(state, PanelBlock.DIAG_SW));
         }
 
         /**
@@ -149,7 +149,7 @@ public final class FacePaint {
             if (corner == null)
                 return of(state);
             int joined = corner.joinedEdge(side);
-            if (!state.getValue(EDGE_FLAGS[joined]))
+            if (!PanelBlock.connected(state, EDGE_FLAGS[joined]))
                 return NONE;
             // the side's own edge (n, s, w, e) that lands on the joined model edge
             boolean[] mine = new boolean[4];

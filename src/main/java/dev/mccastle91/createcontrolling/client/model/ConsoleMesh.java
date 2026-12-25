@@ -58,10 +58,10 @@ public final class ConsoleMesh {
         public static Connections of(@Nullable BlockState state) {
             if (state == null || !(state.getBlock() instanceof PanelBlock))
                 return NONE;
-            return new Connections(state.getValue(PanelBlock.CONNECT_N), state.getValue(PanelBlock.CONNECT_S),
-                    state.getValue(PanelBlock.CONNECT_W), state.getValue(PanelBlock.CONNECT_E),
-                    state.getValue(PanelBlock.DIAG_NE), state.getValue(PanelBlock.DIAG_NW),
-                    state.getValue(PanelBlock.DIAG_SE), state.getValue(PanelBlock.DIAG_SW));
+            return new Connections(PanelBlock.connected(state, PanelBlock.CONNECT_N), PanelBlock.connected(state, PanelBlock.CONNECT_S),
+                    PanelBlock.connected(state, PanelBlock.CONNECT_W), PanelBlock.connected(state, PanelBlock.CONNECT_E),
+                    PanelBlock.connected(state, PanelBlock.DIAG_NE), PanelBlock.connected(state, PanelBlock.DIAG_NW),
+                    PanelBlock.connected(state, PanelBlock.DIAG_SE), PanelBlock.connected(state, PanelBlock.DIAG_SW));
         }
     }
 

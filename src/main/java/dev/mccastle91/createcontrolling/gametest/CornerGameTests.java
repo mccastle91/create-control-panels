@@ -211,8 +211,8 @@ public class CornerGameTests {
                         check(Math.abs(after.x - wantX) < EPS && Math.abs(after.z - wantZ) < EPS,
                                 what + ": front point " + before + " went to " + after);
                         check(mirrored.getValue(FaceAttachedHorizontalDirectionalBlock.FACE) == face, what + ": changed face");
-                        check(mirrored.getValue(PanelBlock.CONNECT_N) && !mirrored.getValue(PanelBlock.CONNECT_W)
-                                && !mirrored.getValue(PanelBlock.CONNECT_E) && !mirrored.getValue(PanelBlock.CONNECT_S),
+                        check(PanelBlock.connected(mirrored, PanelBlock.CONNECT_N) && !PanelBlock.connected(mirrored, PanelBlock.CONNECT_W)
+                                && !PanelBlock.connected(mirrored, PanelBlock.CONNECT_E) && !PanelBlock.connected(mirrored, PanelBlock.CONNECT_S),
                                 what + ": the west edge's join did not move to the north edge");
                     }
         helper.succeed();
@@ -262,19 +262,19 @@ public class CornerGameTests {
     }
 
     private static boolean flag(GameTestHelper helper, BlockPos pos, BooleanProperty property) {
-        return helper.getBlockState(pos).getValue(property);
+        return PanelBlock.connected(helper.getBlockState(pos), property);
     }
 
     /** The four edge flags of the console at {@code pos} are n, s, w, e; every diagonal flag is false. */
     private static void edges(GameTestHelper helper, BlockPos pos, String what, boolean n, boolean s, boolean w, boolean e) {
         BlockState state = helper.getBlockState(pos);
-        String seen = "n " + state.getValue(PanelBlock.CONNECT_N) + ", s " + state.getValue(PanelBlock.CONNECT_S)
-                + ", w " + state.getValue(PanelBlock.CONNECT_W) + ", e " + state.getValue(PanelBlock.CONNECT_E);
-        check(state.getValue(PanelBlock.CONNECT_N) == n && state.getValue(PanelBlock.CONNECT_S) == s
-                && state.getValue(PanelBlock.CONNECT_W) == w && state.getValue(PanelBlock.CONNECT_E) == e,
+        String seen = "n " + PanelBlock.connected(state, PanelBlock.CONNECT_N) + ", s " + PanelBlock.connected(state, PanelBlock.CONNECT_S)
+                + ", w " + PanelBlock.connected(state, PanelBlock.CONNECT_W) + ", e " + PanelBlock.connected(state, PanelBlock.CONNECT_E);
+        check(PanelBlock.connected(state, PanelBlock.CONNECT_N) == n && PanelBlock.connected(state, PanelBlock.CONNECT_S) == s
+                && PanelBlock.connected(state, PanelBlock.CONNECT_W) == w && PanelBlock.connected(state, PanelBlock.CONNECT_E) == e,
                 what + ": edges " + seen + ", wanted n " + n + ", s " + s + ", w " + w + ", e " + e);
-        check(!state.getValue(PanelBlock.DIAG_NE) && !state.getValue(PanelBlock.DIAG_NW)
-                && !state.getValue(PanelBlock.DIAG_SE) && !state.getValue(PanelBlock.DIAG_SW), what + ": a diagonal joined");
+        check(!PanelBlock.connected(state, PanelBlock.DIAG_NE) && !PanelBlock.connected(state, PanelBlock.DIAG_NW)
+                && !PanelBlock.connected(state, PanelBlock.DIAG_SE) && !PanelBlock.connected(state, PanelBlock.DIAG_SW), what + ": a diagonal joined");
     }
 
     /*
@@ -526,8 +526,8 @@ public class CornerGameTests {
                             put(helper, run, placed(CCContent.CONTROL_PANEL.getDefaultState(), face, runFacing), 15);
                             refresh(helper, CORNER, run);
                             BlockState corner = helper.getBlockState(CORNER);
-                            boolean joined = corner.getValue(PanelBlock.CONNECT_N) || corner.getValue(PanelBlock.CONNECT_S)
-                                    || corner.getValue(PanelBlock.CONNECT_W) || corner.getValue(PanelBlock.CONNECT_E);
+                            boolean joined = PanelBlock.connected(corner, PanelBlock.CONNECT_N) || PanelBlock.connected(corner, PanelBlock.CONNECT_S)
+                                    || PanelBlock.connected(corner, PanelBlock.CONNECT_W) || PanelBlock.connected(corner, PanelBlock.CONNECT_E);
                             if (joined) {
                                 joins++;
                                 edgesJoined.add(toward);
