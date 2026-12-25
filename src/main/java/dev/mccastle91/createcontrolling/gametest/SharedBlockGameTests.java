@@ -1,6 +1,8 @@
 package dev.mccastle91.createcontrolling.gametest;
 
 import dev.mccastle91.createcontrolling.CreateControlling;
+import dev.mccastle91.createcontrolling.panel.ConsoleShape;
+import dev.mccastle91.createcontrolling.panel.CornerSize;
 import dev.mccastle91.createcontrolling.panel.PanelBlock;
 import dev.mccastle91.createcontrolling.panel.PanelBlockEntity;
 import dev.mccastle91.createcontrolling.registry.CCContent;
@@ -20,7 +22,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.phys.Vec3;
 //? if neoforge {
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -28,6 +32,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 /*import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 *///?}
+
+import java.util.List;
 
 /** Half consoles and half corners standing together in one block, and the block states they are kept in. */
 @GameTestHolder(CreateControlling.MOD_ID)
@@ -47,6 +53,40 @@ public class SharedBlockGameTests {
                 .setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.FLOOR)
                 .setValue(FaceAttachedHorizontalDirectionalBlock.FACING, facing)
                 .setValue(PanelBlock.HALF, half);
+    }
+
+    private static BlockState half(Block block, Direction facing, Half half) {
+        return at(block, facing).setValue(PanelBlock.HALF, half);
+    }
+
+    private static BlockState corner(Block block, Direction facing, CornerSize size) {
+        return at(block, facing).setValue(PanelBlock.SIZE, size);
+    }
+
+    private static BlockState at(Block block, Direction facing) {
+        return block.defaultBlockState().setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.FLOOR)
+                .setValue(FaceAttachedHorizontalDirectionalBlock.FACING, facing);
+    }
+
+    /** Several consoles in one block, put there without a player, all with the same slope. */
+    private static PanelBlockEntity mixed(GameTestHelper helper, BlockPos pos, BlockState first, BlockState... extras) {
+        helper.setBlock(pos, Blocks.AIR.defaultBlockState());
+        helper.setBlock(pos, first);
+        PanelBlockEntity panel = console(helper, pos);
+        for (BlockState extra : extras)
+            check(panel.addPiece(extra) != null, "No room for " + extra);
+        for (PanelBlockEntity one : panel.consoles())
+            one.setShape(ConsoleShape.of(15, 2f));
+        PanelBlock.refreshConnections(helper.getLevel(), helper.absolutePos(pos));
+        return panel;
+    }
+
+    private static boolean joined(PanelBlockEntity console, BooleanProperty edge) {
+        return PanelBlock.connected(console.getBlockState(), edge);
+    }
+
+    private static List<PanelBlockEntity> group(GameTestHelper helper, BlockPos pos) {
+        return PanelBlock.joinedConsoles(helper.getLevel(), helper.absolutePos(pos), 32);
     }
 
     /** An empty console of {@code like}'s block, as the game makes one before it reads its data. */
@@ -156,6 +196,107 @@ public class SharedBlockGameTests {
                 net.minecraft.world.level.GameType.SURVIVAL
                 ), item);
         check(placed.consoles().size() == 1, "An item placed " + placed.consoles().size() + " consoles");
+        helper.succeed();
+    }
+
+    private static final Block HALF = CCContent.HALF_CONTROL_PANEL.get();
+    private static final Block OUTER = CCContent.HALF_OUTER_CORNER_PANEL.get();
+    private static final Block INNER = CCContent.HALF_INNER_CORNER_PANEL.get();
+
+    /** Two rings of consoles turn the same block: the short corner's inside the long one's. */
+    @GameTest(template = EMPTY)
+    public void eachPieceOfAMixedBlockJoinsItsOwnRun(GameTestHelper helper) {
+        BlockPos pos = new BlockPos(2, 1, 2);
+        PanelBlockEntity west = mixed(helper, pos.west(), half(HALF, Direction.NORTH, Half.TOP), half(HALF, Direction.NORTH, Half.BOTTOM));
+        PanelBlockEntity north = mixed(helper, pos.north(), half(HALF, Direction.WEST, Half.BOTTOM), half(HALF, Direction.WEST, Half.TOP));
+        PanelBlockEntity block = mixed(helper, pos, corner(OUTER, Direction.NORTH, CornerSize.LONG),
+                corner(OUTER, Direction.NORTH, CornerSize.SHORT));
+        for (PanelBlockEntity one : block.consoles())
+            check(joined(one, PanelBlock.CONNECT_W) && joined(one, PanelBlock.CONNECT_N)
+                    && !joined(one, PanelBlock.CONNECT_E) && !joined(one, PanelBlock.CONNECT_S), "Wrong edges joined: " + one.getBlockState());
+        for (PanelBlockEntity run : List.of(west, west.piece(2)))
+            check(joined(run, PanelBlock.CONNECT_E) && !joined(run, PanelBlock.CONNECT_W), "West run: " + run.getBlockState());
+        List<PanelBlockEntity> inner = group(helper, pos.west()), outer = group(helper, pos.north());
+        check(inner.size() == 3 && inner.contains(west) && inner.contains(block.piece(2)) && inner.contains(north.piece(2)),
+                "The short corner's ring is not its own: " + inner.size());
+        check(outer.size() == 3 && outer.contains(north) && outer.contains(block) && outer.contains(west.piece(2)),
+                "The long corner's ring is not its own: " + outer.size());
+        helper.succeed();
+    }
+
+    /** Which console the game knows of a block must not decide what the others in it join. */
+    @GameTest(template = EMPTY)
+    public void aRunGoesPastTheFirstPiece(GameTestHelper helper) {
+        BlockPos pos = new BlockPos(2, 1, 2);
+        PanelBlockEntity west = mixed(helper, pos.west(), half(HALF, Direction.NORTH, Half.TOP));
+        PanelBlockEntity east = mixed(helper, pos.east(), half(HALF, Direction.NORTH, Half.BOTTOM));
+        BlockState corner = corner(OUTER, Direction.NORTH, CornerSize.SHORT), console = half(HALF, Direction.NORTH, Half.BOTTOM);
+        for (boolean cornerFirst : new boolean[] { true, false }) {
+            String what = cornerFirst ? "Corner first" : "Half console first";
+            PanelBlockEntity block = cornerFirst ? mixed(helper, pos, corner, console) : mixed(helper, pos, console, corner);
+            PanelBlockEntity turning = cornerFirst ? block : block.piece(2), straight = cornerFirst ? block.piece(2) : block;
+            check(joined(straight, PanelBlock.CONNECT_E) && joined(east, PanelBlock.CONNECT_W), what + ": the half consoles did not join");
+            check(joined(turning, PanelBlock.CONNECT_W) && joined(west, PanelBlock.CONNECT_E), what + ": the corner did not join");
+            List<PanelBlockEntity> fromWest = group(helper, pos.west()), fromEast = group(helper, pos.east());
+            check(fromWest.size() == 2 && fromWest.contains(turning), what + ": the corner's group is " + fromWest.size());
+            check(fromEast.size() == 2 && fromEast.contains(straight), what + ": the half consoles' group is " + fromEast.size());
+        }
+        helper.succeed();
+    }
+
+    /** A corner has the same facing and "half" as a back half console it does not touch; it is no match for it. */
+    @GameTest(template = EMPTY)
+    public void aGroupDoesNotLeakThroughAMixedBlock(GameTestHelper helper) {
+        BlockPos pos = new BlockPos(2, 1, 2);
+        PanelBlockEntity asking = mixed(helper, pos, half(HALF, Direction.NORTH, Half.TOP));
+        BlockState corner = corner(INNER, Direction.NORTH, CornerSize.SHORT), console = half(HALF, Direction.NORTH, Half.TOP);
+        for (boolean cornerFirst : new boolean[] { true, false }) {
+            PanelBlockEntity beside = cornerFirst ? mixed(helper, pos.west(), corner, console) : mixed(helper, pos.west(), console, corner);
+            PanelBlockEntity straight = cornerFirst ? beside.piece(2) : beside;
+            List<PanelBlockEntity> group = group(helper, pos);
+            check(group.size() == 2 && group.contains(asking) && group.contains(straight), "The group goes to the wrong console: " + group.size());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void aMixedBlocksEdgeCanBeParted(GameTestHelper helper) {
+        BlockPos pos = new BlockPos(2, 1, 2);
+        PanelBlockEntity west = mixed(helper, pos.west(), half(HALF, Direction.NORTH, Half.TOP));
+        PanelBlockEntity east = mixed(helper, pos.east(), half(HALF, Direction.NORTH, Half.BOTTOM));
+        PanelBlockEntity block = mixed(helper, pos, corner(OUTER, Direction.NORTH, CornerSize.SHORT), half(HALF, Direction.NORTH, Half.BOTTOM));
+        BlockPos abs = helper.absolutePos(pos);
+        Vec3 nearEast = Vec3.atLowerCornerOf(abs).add(15.5 / 16, 0.15, 0.75), nearWest = Vec3.atLowerCornerOf(abs).add(0.5 / 16, 0.15, 0.25);
+        for (boolean parted : new boolean[] { true, false }) {
+            check(((PanelBlock) OUTER).toggleEdge(helper.getLevel(), abs, null, nearEast), "No edge found beside the half console");
+            check(joined(block.piece(2), PanelBlock.CONNECT_E) != parted && joined(east, PanelBlock.CONNECT_W) != parted,
+                    "The half consoles are " + (parted ? "still joined" : "still parted"));
+            check(joined(block, PanelBlock.CONNECT_W) && joined(west, PanelBlock.CONNECT_E), "The corner's edge changed with it");
+        }
+        check(((PanelBlock) OUTER).toggleEdge(helper.getLevel(), abs, null, nearWest), "No edge found beside the corner");
+        check(!joined(block, PanelBlock.CONNECT_W) && !joined(west, PanelBlock.CONNECT_E) && joined(block.piece(2), PanelBlock.CONNECT_E),
+                "The corner's edge was not parted");
+        helper.succeed();
+    }
+
+    /** A copied block's connected texture asks for the block its own neighbour copies. */
+    @GameTest(template = EMPTY)
+    public void eachPieceShowsItsOwnCopiedBlock(GameTestHelper helper) {
+        Block copyHalf = CCContent.COPYCAT_HALF_CONTROL_PANEL.get(), copyCorner = CCContent.COPYCAT_HALF_OUTER_CORNER_PANEL.get();
+        BlockPos pos = new BlockPos(2, 1, 2), abs = helper.absolutePos(pos);
+        mixed(helper, pos.west(), half(copyHalf, Direction.NORTH, Half.TOP));
+        mixed(helper, pos.east(), half(copyHalf, Direction.NORTH, Half.BOTTOM));
+        BlockState corner = corner(copyCorner, Direction.NORTH, CornerSize.SHORT), console = half(copyHalf, Direction.NORTH, Half.BOTTOM);
+        for (boolean cornerFirst : new boolean[] { true, false }) {
+            PanelBlockEntity block = cornerFirst ? mixed(helper, pos, corner, console) : mixed(helper, pos, console, corner);
+            (cornerFirst ? block : block.piece(2)).setMaterial(Blocks.OAK_PLANKS.defaultBlockState(), new ItemStack(Blocks.OAK_PLANKS));
+            (cornerFirst ? block.piece(2) : block).setMaterial(Blocks.GLASS.defaultBlockState(), new ItemStack(Blocks.GLASS));
+            BlockState state = helper.getBlockState(pos);
+            check(state.getAppearance(helper.getLevel(), abs, Direction.UP, helper.getBlockState(pos.west()), abs.west()).is(Blocks.OAK_PLANKS),
+                    "The run beside the corner sees the wrong block, corner first: " + cornerFirst);
+            check(state.getAppearance(helper.getLevel(), abs, Direction.UP, helper.getBlockState(pos.east()), abs.east()).is(Blocks.GLASS),
+                    "The run beside the half console sees the wrong block, corner first: " + cornerFirst);
+        }
         helper.succeed();
     }
 

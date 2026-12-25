@@ -254,19 +254,34 @@ public class PanelBlockEntity extends BlockEntity {
         piecesChanged();
     }
 
+    /** The console of this block a point within it (0-1) belongs to: the one standing there, or the nearest over an empty quarter. */
     public PanelBlockEntity consoleAt(net.minecraft.world.phys.Vec3 local) {
-        if (extras.isEmpty())
+        List<PanelBlockEntity> all = consoles();
+        if (all.size() == 1)
             return this;
-        PanelBlockEntity second = extras.get(0);
-        BlockState state = getBlockState();
-        // on the line between the halves stands the back wall of the taller console: the point is
+        double[] away = new double[all.size()];
+        double least = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < away.length; i++)
+            least = Math.min(least, away[i] = Quarters.distance(all.get(i).getBlockState(), local));
+        // on the line between two consoles stands the wall of the taller one: the point is
         // on whichever body reaches it
-        if (PanelBlock.betweenHalves(state, local)) {
-            boolean here = reaches(local), there = second.reaches(local);
-            if (here != there)
-                return here ? this : second;
+        PanelBlockEntity reaching = null, standing = null, nearest = null;
+        boolean several = false;
+        int quarter = Quarters.at(getBlockState(), local);
+        for (int i = 0; i < away.length; i++) {
+            if (away[i] > least + PanelBlock.BETWEEN)
+                continue;
+            PanelBlockEntity console = all.get(i);
+            if (console.reaches(local)) {
+                several = reaching != null;
+                reaching = console;
+            }
+            if ((Quarters.of(console.getBlockState()) & quarter) != 0)
+                standing = console;
+            if (nearest == null)
+                nearest = console;
         }
-        return PanelBlock.aimedHalf(state, local) == state.getValue(PanelBlock.HALF) ? this : second;
+        return reaching != null && !several ? reaching : standing != null ? standing : nearest;
     }
 
     /** Whether a point (within the block) is in or on this console's own body. */
