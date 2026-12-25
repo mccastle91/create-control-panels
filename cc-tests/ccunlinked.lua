@@ -43,7 +43,7 @@ for _, p in ipairs(controls) do isControl[p.index] = true end
 print("Mirroring: work an unlinked control. Ctrl+T to stop.")
 while true do
   local _, _, index, value, source = os.pullEvent("console_signal")
-  if source.x == me.x and source.y == me.y and source.z == me.z and source.second == me.second and isControl[index] then
+  if source.x == me.x and source.y == me.y and source.z == me.z and source.slot == me.slot and isControl[index] then
     print(("  control #%d -> %d"):format(index, value))
     showAll(value)
   end

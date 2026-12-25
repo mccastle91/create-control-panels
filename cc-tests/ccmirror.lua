@@ -28,7 +28,7 @@ print(("Start: %s #%d = %d -> %s #%d"):format(fromName, fromIndex, value, toName
 while true do
   local _, _, index, v, source = os.pullEvent("console_signal")
   if index == fromIndex and source.x == src.x and source.y == src.y and source.z == src.z
-      and source.second == src.second then
+      and source.slot == src.slot then
     console.setValue(toIndex, v, to)
     print(("  %d -> %s #%d now %d"):format(v, toName, toIndex, console.getValue(toIndex, to)))
   end

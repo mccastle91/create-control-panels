@@ -52,8 +52,9 @@ public final class ConsoleGroup {
      * The console a selector names: nil for the attached console, a string
      * for the console with that name, or a table with {@code x}/{@code y}/{@code z}
      * (such as an entry of {@code getConsoles()} or an event's console table)
-     * for the console at that position, the second one of its block with
-     * {@code second} set; a table with only {@code name} goes by the name.
+     * for the console at that position, in a block that several share the
+     * one with that {@code slot}; a table with only {@code name} goes by the
+     * name.
      */
     public static PanelBlockEntity select(PanelBlockEntity attached, Object selector) {
         if (selector == null)
@@ -64,7 +65,7 @@ public final class ConsoleGroup {
             Object x = table.get("x"), y = table.get("y"), z = table.get("z");
             if (x instanceof Number nx && y instanceof Number ny && z instanceof Number nz)
                 return byPosition(attached, new BlockPos(nx.intValue(), ny.intValue(), nz.intValue()),
-                        Boolean.TRUE.equals(table.get("second")));
+                        table.get("slot") instanceof Number slot ? slot.intValue() : null);
             if (table.get("name") instanceof String name)
                 return byName(attached, name);
             throw new IllegalArgumentException("Console table needs x, y and z, or a name");
@@ -87,14 +88,23 @@ public final class ConsoleGroup {
         return found;
     }
 
-    private static PanelBlockEntity byPosition(PanelBlockEntity attached, BlockPos pos, boolean second) {
-        for (PanelBlockEntity console : of(attached))
-            if (console.getBlockPos().equals(pos) && (console.slot() != 1) == second)
+    /** Without a slot the console in slot 1, whose table carries none, or the block's first if that slot is empty. */
+    private static PanelBlockEntity byPosition(PanelBlockEntity attached, BlockPos pos, @org.jetbrains.annotations.Nullable Integer slot) {
+        PanelBlockEntity first = null;
+        for (PanelBlockEntity console : of(attached)) {
+            if (!console.getBlockPos().equals(pos))
+                continue;
+            if (console.slot() == (slot == null ? 1 : slot))
                 return console;
-        throw new IllegalArgumentException("No joined " + (second ? "second " : "") + "console at " + pos.getX() + ", " + pos.getY() + ", " + pos.getZ());
+            if (slot == null && !console.isExtra())
+                first = console;
+        }
+        if (first != null)
+            return first;
+        throw new IllegalArgumentException("No joined console " + (slot == null ? "" : "in slot " + slot + " ") + "at " + pos.getX() + ", " + pos.getY() + ", " + pos.getZ());
     }
 
-    /** {@code name} (absent when unnamed), {@code x}/{@code y}/{@code z} and {@code second} (only on a block's second console): what tells a console apart. */
+    /** {@code name} (absent when unnamed), {@code x}/{@code y}/{@code z} and {@code slot} (absent when 1; consoles sharing a block have others): what tells a console apart. */
     public static Map<String, Object> describe(PanelBlockEntity console) {
         Map<String, Object> table = new HashMap<>();
         if (!console.name().isEmpty())
@@ -104,7 +114,7 @@ public final class ConsoleGroup {
         table.put("y", pos.getY());
         table.put("z", pos.getZ());
         if (console.slot() != 1)
-            table.put("second", true);
+            table.put("slot", console.slot());
         return table;
     }
 

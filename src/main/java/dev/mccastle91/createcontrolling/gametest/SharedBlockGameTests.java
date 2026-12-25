@@ -33,6 +33,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.phys.BlockHitResult;
 import com.simibubi.create.AllItems;
+import dev.mccastle91.createcontrolling.compat.computercraft.ConsoleGroup;
 import dev.mccastle91.createcontrolling.compat.create.WrenchablePanelBlock;
 import dev.mccastle91.createcontrolling.panel.FrequencyPair;
 import dev.mccastle91.createcontrolling.panel.element.LampElement;
@@ -833,6 +834,42 @@ public class SharedBlockGameTests {
             PanelBlock.takePiece(helper.getLevel(), helper.absolutePos(SPOT), block.piece(slot));
             checkStand("Slot " + slot + " taken", console(helper, SPOT), expected);
         }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void aComputerTellsEveryPieceApart(GameTestHelper helper) {
+        PanelBlockEntity block = fourShortCorners(helper, SPOT);
+        BlockPos abs = helper.absolutePos(SPOT);
+        for (PanelBlockEntity piece : block.consoles()) {
+            Object slot = ConsoleGroup.describe(piece).get("slot");
+            check(piece.slot() == 1 ? slot == null : Integer.valueOf(piece.slot()).equals(slot), "Slot " + piece.slot() + " is described as " + slot);
+            check(ConsoleGroup.select(block, ConsoleGroup.describe(piece)) == piece, "The table of slot " + piece.slot() + " selects another console");
+        }
+        // as Lua sends numbers
+        check(ConsoleGroup.select(block, Map.of("x", (double) abs.getX(), "y", (double) abs.getY(), "z", (double) abs.getZ(), "slot", 3.0)) == block.piece(3),
+                "Slot 3 is not found by its number");
+        Map<String, Object> bare = Map.of("x", abs.getX(), "y", abs.getY(), "z", abs.getZ());
+        check(ConsoleGroup.select(block, bare) == block, "A table without a slot is not the first console");
+
+        Map<String, Object> third = ConsoleGroup.describe(block.piece(3));
+        PanelBlock.takePiece(helper.getLevel(), abs, block.piece(3));
+        String said = null;
+        try {
+            ConsoleGroup.select(block, third);
+        } catch (IllegalArgumentException e) {
+            said = e.getMessage();
+        }
+        check(("No joined console in slot 3 at " + abs.getX() + ", " + abs.getY() + ", " + abs.getZ()).equals(said), "An empty slot says: " + said);
+
+        // slot 2 takes over the block, and the next console added gets slot 1
+        PanelBlock.takePiece(helper.getLevel(), abs, console(helper, SPOT).piece(1));
+        PanelBlockEntity left = console(helper, SPOT);
+        check(left.slot() == 2 && ConsoleGroup.select(left, bare) == left, "Without slot 1 a table without a slot is not the block's first console");
+        PanelBlockEntity added = left.addPiece(corner(OUTER, Direction.NORTH, CornerSize.SHORT));
+        check(added.slot() == 1, "The new console is in slot " + added.slot());
+        for (PanelBlockEntity piece : left.consoles())
+            check(ConsoleGroup.select(left, ConsoleGroup.describe(piece)) == piece, "After the change the table of slot " + piece.slot() + " selects another");
         helper.succeed();
     }
 
