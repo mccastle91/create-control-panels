@@ -319,4 +319,59 @@ class BlueprintFileTest {
         assertTrue(file.length < BlueprintFile.MAX_FILE_BYTES, "the test's file should be small on disk");
         assertThrows(BlueprintFile.BadFile.class, () -> BlueprintFile.decode(file, registries));
     }
+
+    @Test
+    void aCornersDesignKeepsBothSides() throws Exception {
+        for (CornerKind kind : CornerKind.values())
+            for (boolean ceiling : new boolean[] { false, true }) {
+                CornerKey key = new CornerKey(kind, CornerSize.FULL, ceiling);
+                PanelLayout layout = new PanelLayout();
+                layout.setCorner(key, CornerGeometry.drawn(key));
+                for (int side = 0; side < CornerGeometry.SIDES; side++) {
+                    CompoundTag add = new CompoundTag();
+                    add.putString(PanelEditOps.KEY_OP, PanelEditOps.OP_ADD);
+                    add.putString("Type", "button");
+                    add.putInt(PanelEditOps.KEY_SIDE, side);
+                    assertTrue(PanelEditOps.applyToLayout(layout, add, registries, CostPayer.FREE), key + " side " + side);
+                    layout.paint(side).set(5 + side, 6, DyeColor.LIME);
+                }
+                BlueprintFile.Loaded loaded = BlueprintFile.decode(BlueprintFile.encode(layout, registries), registries);
+                PanelLayout back = loaded.layout();
+                assertEquals(0, loaded.partsLeftOut(), key.toString());
+                assertEquals(key, back.corner());
+                assertEquals(2, back.elementCount());
+                for (int side = 0; side < CornerGeometry.SIDES; side++) {
+                    assertEquals(side, back.elements().get(side).side());
+                    assertEquals(layout.elements().get(side).x(), back.elements().get(side).x());
+                    assertEquals(layout.elements().get(side).y(), back.elements().get(side).y());
+                    assertEquals(DyeColor.LIME, back.paint(side).get(5 + side, 6));
+                }
+            }
+    }
+
+    @Test
+    void partsOverACornersCreaseOrOnASideThatIsNotThereAreLeftOut() throws Exception {
+        CornerKey key = new CornerKey(CornerKind.OUTER, CornerSize.FULL);
+        PanelLayout empty = new PanelLayout();
+        empty.setCorner(key, CornerGeometry.drawn(key));
+        // a button in the middle of the face stands across the crease, whichever side it says it is on
+        PanelElement across = PanelElements.BUTTON.create();
+        across.setPos(6.5f, 6.5f);
+        empty.addElement(across);
+        PanelElement acrossToo = PanelElements.BUTTON.create();
+        acrossToo.setSide(1);
+        acrossToo.setPos(6.5f, 6.5f);
+        empty.addElement(acrossToo);
+        BlueprintFile.Loaded loaded = BlueprintFile.decode(BlueprintFile.encode(empty, registries), registries);
+        assertEquals(2, loaded.partsLeftOut());
+        assertEquals(key, loaded.layout().corner());
+
+        // an ordinary console's file that puts a part on a second side
+        PanelLayout plain = new PanelLayout();
+        PanelElement lost = PanelElements.BUTTON.create();
+        lost.setSide(1);
+        lost.setPos(2, 2);
+        plain.addElement(lost);
+        assertEquals(1, BlueprintFile.decode(BlueprintFile.encode(plain, registries), registries).partsLeftOut());
+    }
 }

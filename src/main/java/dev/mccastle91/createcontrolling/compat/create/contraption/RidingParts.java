@@ -60,16 +60,17 @@ final class RidingParts {
         if (entity == null)
             return;
         boolean floors = false;
-        for (PanelElement element : console.getLayout().elements()) {
-            if (element instanceof ActorSwitchElement actors && !selectsFloors(context, actors)) {
-                reconcile(entity, console, actors);
-                if (actors.showFloor("", false, 0))
-                    console.syncRuntime();
-            } else if (element instanceof ActorSwitchElement || element instanceof FloorButtonElement
-                    || element instanceof FloorReadoutElement || element instanceof dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement) {
-                floors = true;
+        for (PanelBlockEntity piece : console.consoles())
+            for (PanelElement element : piece.getLayout().elements()) {
+                if (element instanceof ActorSwitchElement actors && !selectsFloors(context, actors)) {
+                    reconcile(entity, piece, actors);
+                    if (actors.showFloor("", false, 0))
+                        piece.syncRuntime();
+                } else if (element instanceof ActorSwitchElement || element instanceof FloorButtonElement
+                        || element instanceof FloorReadoutElement || element instanceof dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement) {
+                    floors = true;
+                }
             }
-        }
         if (floors)
             showFloors(context, entity, console);
     }
@@ -85,13 +86,22 @@ final class RidingParts {
     // --- Actors ------------------------------------------------------------------
 
     /**
-     * The filters of the switches that stop their actors, read from a
-     * console's saved data. Asked while the contraption assembles, so that
+     * The filters of the switches that stop their actors, read from the saved
+     * data of a console and those sharing its block. Asked while the contraption assembles, so that
      * no actor gets a first tick it should not have had.
      */
     static void stopAtAssembly(MovementContext context) {
         CompoundTag data = context.blockEntityData;
-        if (data == null || !data.contains(PanelBlockEntity.TAG_LAYOUT))
+        if (data == null)
+            return;
+        stopAtAssembly(context, data);
+        net.minecraft.nbt.ListTag pieces = data.getList(PanelBlockEntity.TAG_PIECES, net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for (int i = 0; i < pieces.size(); i++)
+            stopAtAssembly(context, pieces.getCompound(i));
+    }
+
+    private static void stopAtAssembly(MovementContext context, CompoundTag data) {
+        if (!data.contains(PanelBlockEntity.TAG_LAYOUT))
             return;
         PanelLayout layout = PanelLayout.load(data.getCompound(PanelBlockEntity.TAG_LAYOUT), context.world.registryAccess());
         for (PanelElement element : layout.elements()) {
@@ -239,25 +249,26 @@ final class RidingParts {
         boolean called = target >= 0 && target != lastTarget;
         lastTarget = target;
         boolean changed = false;
-        for (PanelElement element : console.getLayout().elements()) {
-            if (element instanceof FloorButtonElement button) {
-                changed |= button.setLit(target >= 0 && button.calls(floors.get(target).getSecond().getFirst()));
-            } else if (element instanceof FloorReadoutElement readout) {
-                changed |= readout.setText(here);
-            } else if (element instanceof dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement gauge) {
-                changed |= gauge.show(needle, marks);
-            } else if (element instanceof ActorSwitchElement selector && selectsFloors(context, selector)) {
-                if (floors.isEmpty()) {
-                    // Create's block shows the same in a shaft with no floors yet
-                    changed |= selector.showFloor("X", true, 0);
-                    continue;
+        for (PanelBlockEntity piece : console.consoles())
+            for (PanelElement element : piece.getLayout().elements()) {
+                if (element instanceof FloorButtonElement button) {
+                    changed |= button.setLit(target >= 0 && button.calls(floors.get(target).getSecond().getFirst()));
+                } else if (element instanceof FloorReadoutElement readout) {
+                    changed |= readout.setText(here);
+                } else if (element instanceof dev.mccastle91.createcontrolling.panel.element.FloorGaugeElement gauge) {
+                    changed |= gauge.show(needle, marks);
+                } else if (element instanceof ActorSwitchElement selector && selectsFloors(context, selector)) {
+                    if (floors.isEmpty()) {
+                        // Create's block shows the same in a shaft with no floors yet
+                        changed |= selector.showFloor("X", true, 0);
+                        continue;
+                    }
+                    Integer was = picked.get(selector.id());
+                    int floor = Math.max(0, Math.min(floors.size() - 1, was == null || called ? Math.max(target, 0) : was));
+                    picked.put(selector.id(), floor);
+                    changed |= selector.showFloor(floors.get(floor).getSecond().getFirst(), floor == target, travel);
                 }
-                Integer was = picked.get(selector.id());
-                int floor = Math.max(0, Math.min(floors.size() - 1, was == null || called ? Math.max(target, 0) : was));
-                picked.put(selector.id(), floor);
-                changed |= selector.showFloor(floors.get(floor).getSecond().getFirst(), floor == target, travel);
             }
-        }
         if (changed)
             console.syncRuntime();
     }

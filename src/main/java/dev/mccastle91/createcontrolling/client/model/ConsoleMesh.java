@@ -58,10 +58,10 @@ public final class ConsoleMesh {
         public static Connections of(@Nullable BlockState state) {
             if (state == null || !(state.getBlock() instanceof PanelBlock))
                 return NONE;
-            return new Connections(state.getValue(PanelBlock.CONNECT_N), state.getValue(PanelBlock.CONNECT_S),
-                    state.getValue(PanelBlock.CONNECT_W), state.getValue(PanelBlock.CONNECT_E),
-                    state.getValue(PanelBlock.DIAG_NE), state.getValue(PanelBlock.DIAG_NW),
-                    state.getValue(PanelBlock.DIAG_SE), state.getValue(PanelBlock.DIAG_SW));
+            return new Connections(PanelBlock.connected(state, PanelBlock.CONNECT_N), PanelBlock.connected(state, PanelBlock.CONNECT_S),
+                    PanelBlock.connected(state, PanelBlock.CONNECT_W), PanelBlock.connected(state, PanelBlock.CONNECT_E),
+                    PanelBlock.connected(state, PanelBlock.DIAG_NE), PanelBlock.connected(state, PanelBlock.DIAG_NW),
+                    PanelBlock.connected(state, PanelBlock.DIAG_SE), PanelBlock.connected(state, PanelBlock.DIAG_SW));
         }
     }
 
@@ -97,6 +97,63 @@ public final class ConsoleMesh {
                           boolean windowed, TextureAtlasSprite glass, boolean drawGlass, boolean lock) {
     }
 
+    /**
+     * A place on the surface a block's consoles stand on, block px, where the
+     * walls of two of them that both face {@code side} meet end to end. The
+     * casing runs through there as on one wall (see {@link #framedWall}).
+     */
+    public record Seam(Direction side, int x, int y, int z) {
+    }
+
+    /** One of the consoles sharing a block, as {@link #seams} takes it; {@code casing} null for one in a copied block's skin. */
+    public record Body(ConsoleOrientation orientation, ConsoleShape shape, Connections connections,
+                       @Nullable CornerMesh.Corner corner, @Nullable Object casing) {
+    }
+
+    /**
+     * For each of a block's consoles, the seams its walls have with the
+     * others': where both have a wall end, in the same casing and at the same
+     * height. Where one is taller it keeps its border, or its end would stand
+     * over the other without one.
+     */
+    public static List<java.util.Set<Seam>> seams(List<Body> bodies) {
+        List<java.util.Map<Seam, Double>> ends = new ArrayList<>();
+        for (Body body : bodies)
+            ends.add(body.casing() == null ? java.util.Map.of() : wallEnds(body));
+        List<java.util.Set<Seam>> all = new ArrayList<>();
+        for (int i = 0; i < bodies.size(); i++) {
+            java.util.Set<Seam> met = new java.util.HashSet<>();
+            for (int j = 0; j < bodies.size(); j++) {
+                if (i == j || !java.util.Objects.equals(bodies.get(i).casing(), bodies.get(j).casing()))
+                    continue;
+                java.util.Map<Seam, Double> others = ends.get(j);
+                ends.get(i).forEach((seam, height) -> {
+                    if (others.containsKey(seam) && Math.abs(others.get(seam) - height) < 1e-3)
+                        met.add(seam);
+                });
+            }
+            all.add(java.util.Set.copyOf(met));
+        }
+        return all;
+    }
+
+    /** The ends of a console's walls that are shorter than the block, with the wall's height there, blocks. */
+    private static java.util.Map<Seam, Double> wallEnds(Body body) {
+        ConsoleMesh mesh = new ConsoleMesh(body.orientation(), body.shape());
+        mesh.ends = new java.util.HashMap<>();
+        if (body.corner() != null)
+            CornerMesh.walls(mesh, body.corner().geometry(body.shape()), body.connections(), null);
+        else
+            mesh.body(body.shape(), body.connections(), null);
+        return mesh.ends;
+    }
+
+    private Seam seam(Vec3 modelNormal, Vec3 modelPoint) {
+        Vec3 side = orientation.rotate(modelNormal), at = orientation.apply(modelPoint).scale(16);
+        return new Seam(Direction.getNearest(side.x, side.y, side.z),
+                (int) Math.round(at.x), (int) Math.round(at.y), (int) Math.round(at.z));
+    }
+
     /** Lightmap value baked into a quad that glows whatever the light around it (magma, a lit lamp). */
     private static final int FULL_BRIGHT = 0xF000F0;
 
@@ -106,7 +163,14 @@ public final class ConsoleMesh {
     }
 
     private final ConsoleOrientation orientation;
-    private final PanelFaceGeometry face;
+    /** The face being drawn: the console's, or the side of a corner being drawn (see {@link CornerMesh}). */
+    private PanelFaceGeometry face;
+    /**
+     * {a, b, c}: the face's quads are cut to {@code a·x + b·y + c >= 0} (design
+     * px), the crease of the corner side being drawn; null for no cut.
+     */
+    @Nullable
+    private float[] clip;
     private final List<BakedQuad> quads = new ArrayList<>();
     private final List<BakedQuad> bottom = new ArrayList<>();
     private List<BakedQuad> target = quads;
@@ -137,6 +201,12 @@ public final class ConsoleMesh {
     @Nullable
     private Cabinet cabinet;
 
+    /** Where this console's walls go on into those of others in its block. */
+    private java.util.Set<Seam> seams = java.util.Set.of();
+    /** Set while only the ends of the walls are asked for (see {@link #wallEnds}): nothing is drawn then. */
+    @Nullable
+    private java.util.Map<Seam, Double> ends;
+
     private ConsoleMesh(ConsoleOrientation orientation, ConsoleShape shape) {
         this.orientation = orientation;
         this.face = PanelFaceGeometry.model(shape);
@@ -165,13 +235,34 @@ public final class ConsoleMesh {
                              TextureAtlasSprite casing, @Nullable CTSpriteShiftEntry casingCt,
                              TextureAtlasSprite plate, @Nullable Skin skin, boolean ownTextures, boolean glowingSkin,
                              @Nullable Cabinet cabinet) {
+        return build(orientation, shape, c, casing, casingCt, plate, skin, ownTextures, glowingSkin, cabinet, null);
+    }
+
+    /** @param corner what makes the console a corner (see {@link CornerMesh}), or null; never with a cabinet */
+    public static Mesh build(ConsoleOrientation orientation, ConsoleShape shape, Connections c,
+                             TextureAtlasSprite casing, @Nullable CTSpriteShiftEntry casingCt,
+                             TextureAtlasSprite plate, @Nullable Skin skin, boolean ownTextures, boolean glowingSkin,
+                             @Nullable Cabinet cabinet, @Nullable CornerMesh.Corner corner) {
+        return build(orientation, shape, c, casing, casingCt, plate, skin, ownTextures, glowingSkin, cabinet, corner, java.util.Set.of());
+    }
+
+    /** @param seams where its walls go on into those of others in the block (see {@link #seams}) */
+    public static Mesh build(ConsoleOrientation orientation, ConsoleShape shape, Connections c,
+                             TextureAtlasSprite casing, @Nullable CTSpriteShiftEntry casingCt,
+                             TextureAtlasSprite plate, @Nullable Skin skin, boolean ownTextures, boolean glowingSkin,
+                             @Nullable Cabinet cabinet, @Nullable CornerMesh.Corner corner, java.util.Set<Seam> seams) {
         ConsoleMesh mesh = new ConsoleMesh(orientation, shape);
+        mesh.seams = seams;
         mesh.cabinet = cabinet;
         mesh.skinLight = glowingSkin ? FULL_BRIGHT : 0;
         mesh.ct = skin == null ? casingCt : null;
         mesh.skin = skin;
         mesh.ownTextures = ownTextures;
         mesh.plateSprite = plate;
+        if (corner != null && cabinet == null) {
+            CornerMesh.build(mesh, corner.geometry(shape), corner, c, casing, plate);
+            return new Mesh(List.copyOf(mesh.quads), orientation.rotate(Direction.DOWN), List.copyOf(mesh.bottom));
+        }
         if (cabinet != null)
             mesh.cabinetBody(cabinet.kind(), c, casing);
         else
@@ -213,14 +304,13 @@ public final class ConsoleMesh {
             quad(casing, new Vec3(0, 0, 1),
                     p(0, 0, z1), 0, 16, p(1, 0, z1), 16, 16, p(1, f, z1), 16, side(f), p(0, f, z1), 0, side(f));
         // sides: trapezoids following the slope (they only join on flat consoles)
+        // (a half panel's are half a block long: framedWall keeps the casing's border at both ends)
         connect(c.n(), c.s());
         if (!c.w())
-            quad(casing, new Vec3(-1, 0, 0),
-                    p(0, 0, z0), u0, 16, p(0, 0, z1), u1, 16, p(0, f, z1), u1, side(f), p(0, b, z0), u0, side(b));
+            framedWall(casing, new Vec3(-1, 0, 0), p(0, 0, z0), p(0, 0, z1), b, f, u0, u1, u0, u1);
         connect(c.s(), c.n());
         if (!c.e())
-            quad(casing, new Vec3(1, 0, 0),
-                    p(1, 0, z1), 16 - u1, 16, p(1, 0, z0), 16 - u0, 16, p(1, b, z0), 16 - u0, side(b), p(1, f, z1), 16 - u1, side(f));
+            framedWall(casing, new Vec3(1, 0, 0), p(1, 0, z1), p(1, 0, z0), f, b, 16 - u1, 16 - u0, 16 - u1, 16 - u0);
         ctIndex = -1;
     }
 
@@ -264,6 +354,79 @@ public final class ConsoleMesh {
                 p(xb, h1 / 16, zb), 16, v1, p(xa, h1 / 16, za), 0, v1);
     }
 
+    /** How many columns of the casing's border a cut wall end takes (the user's call: "the last three pixels"). */
+    static final float WALL_BORDER = 3f;
+
+    /**
+     * A wall standing on the floor from {@code a} to {@code b} (model space,
+     * y 0; {@code ha} and {@code hb} its heights there, blocks), its texture
+     * laid as on a whole block's side: u {@code ua} at a and {@code ub} at b,
+     * the casing's bottom row at the floor. It is one piece of a straight
+     * wall that runs from u {@code runLeft} to {@code runRight} (a regular
+     * console's wall is a whole run). A run shorter than the block ends
+     * somewhere inside the block, where the casing has no border, so the last
+     * {@link #WALL_BORDER} px at each end take the border's columns instead
+     * (u 0-3 at the left end, 13-16 at the right) and everything between
+     * keeps its own place in the casing: the border runs round the wall and
+     * nothing is squeezed. Where such an end meets another console's wall
+     * (a {@link Seam}) the two fill the block's side together, and each is
+     * laid as its part of a whole one. A copycat skin lays itself by world
+     * position and ignores these u.
+     */
+    void framedWall(TextureAtlasSprite casing, Vec3 normal, Vec3 a, Vec3 b, double ha, double hb, float ua, float ub,
+                    float runLeft, float runRight) {
+        float length = runRight - runLeft;
+        if (ends != null) {
+            if (length < 16f - 1e-4f) {
+                noteEnd(normal, a, ha, ua, runLeft, runRight);
+                noteEnd(normal, b, hb, ub, runLeft, runRight);
+            }
+            return;
+        }
+        boolean runsOn = false;
+        if (!seams.isEmpty())
+            for (float end : new float[] { runLeft, runRight })
+                runsOn |= seams.contains(seam(normal, a.add(b.subtract(a).scale((end - ua) / (ub - ua)))));
+        if (runsOn || length >= 16f - 1e-4f) {
+            quad(casing, normal, a, ua, 16, b, ub, 16, b.add(0, hb, 0), ub, side(hb), a.add(0, ha, 0), ua, side(ha));
+            return;
+        }
+        float border = Math.min(WALL_BORDER, length / 2f);
+        // split the piece where the border columns end, so each part's u runs on without a jump
+        for (float cut : new float[] { runLeft + border, runRight - border }) {
+            if ((ua - cut) * (ub - cut) < -1e-8f) {
+                double t = (cut - ua) / (ub - ua);
+                Vec3 m = a.add(b.subtract(a).scale(t));
+                double hm = ha + (hb - ha) * t;
+                framedWall(casing, normal, a, m, ha, hm, ua, cut, runLeft, runRight);
+                framedWall(casing, normal, m, b, hm, hb, cut, ub, runLeft, runRight);
+                return;
+            }
+        }
+        float mid = (ua + ub) / 2f;
+        float ma = framedU(ua, mid, runLeft, runRight, border), mb = framedU(ub, mid, runLeft, runRight, border);
+        quad(casing, normal, a, ma, 16, b, mb, 16, b.add(0, hb, 0), mb, side(hb), a.add(0, ha, 0), ma, side(ha));
+    }
+
+    private void noteEnd(Vec3 normal, Vec3 at, double height, float u, float runLeft, float runRight) {
+        if (height > 1e-4 && (Math.abs(u - runLeft) < 1e-3f || Math.abs(u - runRight) < 1e-3f))
+            ends.put(seam(normal, at), height);
+    }
+
+    /**
+     * u at {@code u} on a run shorter than the block: the border's columns in
+     * the end {@code border} px, its own place elsewhere. {@code mid} is the
+     * middle of the piece it belongs to, which says which band a point on a
+     * band's edge counts in.
+     */
+    static float framedU(float u, float mid, float runLeft, float runRight, float border) {
+        if (mid < runLeft + border)
+            return u - runLeft;
+        if (mid > runRight - border)
+            return 16f - (runRight - u);
+        return u;
+    }
+
     /** As {@link #connect}, for a strip that runs down its texture: joined above and below. */
     private void connectVertical(boolean up, boolean down) {
         if (ct == null) {
@@ -277,7 +440,7 @@ public final class ConsoleMesh {
     }
 
     /** Picks the connected-texture tile for the next wall: joined left/right, never up/down (one block tall). */
-    private void connect(boolean left, boolean right) {
+    void connect(boolean left, boolean right) {
         if (ct == null) {
             ctIndex = -1;
             return;
@@ -289,13 +452,13 @@ public final class ConsoleMesh {
     }
 
     /** Texture v for a height on a side face: the texture's bottom sits at the console's base. */
-    private static float side(double height) {
+    static float side(double height) {
         return (float) (16 - height * 16);
     }
 
     // --- Face ----------------------------------------------------------------
 
-    private void face(ConsoleShape shape, Connections c, TextureAtlasSprite casing, TextureAtlasSprite plate) {
+    void face(ConsoleShape shape, Connections c, TextureAtlasSprite casing, TextureAtlasSprite plate) {
         // the whole face in design px: a steep face runs past the 16 px design
         // area by the same margin at both ends, and the frame stays 1 px
         float top = -shape.designMargin();
@@ -311,11 +474,7 @@ public final class ConsoleMesh {
         if (skin != null)
             for (float[] tile : plateTiles(top, bottom)) {
                 float v0 = tile[2], v1 = tile[2] + tile[1] - tile[0];
-                quad(plate, face.normal().scale(-1),
-                        face.point(0, tile[0], 0), 0, v0,
-                        face.point(0, tile[1], 0), 0, v1,
-                        face.point(16, tile[1], 0), 16, v1,
-                        face.point(16, tile[0], 0), 16, v0);
+                faceArea(plate, face.normal().scale(-1), 0, tile[0], 16, tile[1], 0, v0, 16, v1);
             }
 
         // edges: frame unless an identical neighbour continues the surface. A
@@ -425,11 +584,217 @@ public final class ConsoleMesh {
     /** A rectangle of the face (design px) with the given texture region. */
     private void faceRect(TextureAtlasSprite sprite, float x0, float y0, float x1, float y1,
                           float u0, float v0, float u1, float v1) {
-        quad(sprite, face.normal(),
+        faceArea(sprite, face.normal(), x0, y0, x1, y1, u0, v0, u1, v1);
+    }
+
+    /**
+     * As {@link #faceRect}, facing {@code normal}, and cut to {@link #clip}
+     * when there is one, its texture laid as on the whole rectangle.
+     * <p>
+     * Smooth lighting shades a quad's corners by its bounds, not by where they
+     * are (see {@link #vanillaStart}), so a piece cut by the crease, whose
+     * corners on the cut are nowhere near its bounds' corners, takes the light
+     * of a place up to a block away: under a ceiling, or by a wall, the two
+     * halves of a corner showed a dark wedge along the crease (the user's
+     * screenshots, 2026-12-21). A rectangle the crease crosses is therefore
+     * cut into cells about {@link #CREASE_STRIP} px square where the crease
+     * runs through it (see {@link #cutArea}), each then cut to the crease, so
+     * no corner sits more than about a pixel from the bounds corner it is
+     * shaded as; what the crease misses is sent as few rectangles as it can.
+     */
+    private void faceArea(TextureAtlasSprite sprite, Vec3 normal, float x0, float y0, float x1, float y1,
+                          float u0, float v0, float u1, float v1) {
+        if (clip == null) {
+            rect(sprite, normal, x0, y0, x1, y1, u0, v0, u1, v1);
+            return;
+        }
+        cutArea(sprite, normal, x0, y0, x1, y1, u0, v0, u1, v1, true, false);
+    }
+
+    /** Width of the cells a crease-cut rectangle is sent in, px (see {@link #faceArea}). */
+    static final float CREASE_STRIP = 1f;
+
+    /**
+     * The rectangle, cut to {@link #clip}: whole if the crease misses it;
+     * else in strips of {@link #CREASE_STRIP} px along x (or y), the strips
+     * the crease misses gathered into one, and each crossed strip cut the
+     * other way the same way ({@code across}), so what the crease cuts is a
+     * cell at most a pixel square.
+     */
+    private void cutArea(TextureAtlasSprite sprite, Vec3 normal, float x0, float y0, float x1, float y1,
+                         float u0, float v0, float u1, float v1, boolean alongX, boolean across) {
+        int whole = clipSide(x0, y0, x1, y1);
+        if (whole > 0) {
+            rect(sprite, normal, x0, y0, x1, y1, u0, v0, u1, v1);
+            return;
+        }
+        if (whole < 0)
+            return;
+        float from = alongX ? x0 : y0, to = alongX ? x1 : y1;
+        if (to - from <= CREASE_STRIP + 1e-4f) {
+            if (across)
+                cell(sprite, normal, x0, y0, x1, y1, u0, v0, u1, v1);
+            else
+                cutArea(sprite, normal, x0, y0, x1, y1, u0, v0, u1, v1, !alongX, true);
+            return;
+        }
+        float runStart = Float.NaN;
+        float s0 = from;
+        while (s0 < to - 1e-5f) {
+            float s1 = Math.min(to, (float) Math.floor(s0 / CREASE_STRIP + 1e-4f) * CREASE_STRIP + CREASE_STRIP);
+            int side = alongX ? clipSide(s0, y0, s1, y1) : clipSide(x0, s0, x1, s1);
+            if (side > 0) {
+                if (Float.isNaN(runStart))
+                    runStart = s0;
+            } else {
+                if (!Float.isNaN(runStart)) {
+                    part(sprite, normal, alongX, runStart, s0, x0, y0, x1, y1, u0, v0, u1, v1, -1, across);
+                    runStart = Float.NaN;
+                }
+                if (side == 0)
+                    part(sprite, normal, alongX, s0, s1, x0, y0, x1, y1, u0, v0, u1, v1, 0, across);
+            }
+            s0 = s1;
+        }
+        if (!Float.isNaN(runStart))
+            part(sprite, normal, alongX, runStart, to, x0, y0, x1, y1, u0, v0, u1, v1, -1, across);
+    }
+
+    /**
+     * The part of the rectangle from {@code s0} to {@code s1} along x (or y),
+     * its texture interpolated: drawn whole ({@code mode} -1, the crease
+     * misses it) or cut on (0: the other way, unless this already is the
+     * second cut, when it is a cell).
+     */
+    private void part(TextureAtlasSprite sprite, Vec3 normal, boolean alongX, float s0, float s1,
+                      float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, int mode, boolean across) {
+        float sx0 = x0, sx1 = x1, sy0 = y0, sy1 = y1, su0 = u0, su1 = u1, sv0 = v0, sv1 = v1;
+        if (alongX) {
+            sx0 = s0;
+            sx1 = s1;
+            su0 = u0 + (u1 - u0) * (s0 - x0) / (x1 - x0);
+            su1 = u0 + (u1 - u0) * (s1 - x0) / (x1 - x0);
+        } else {
+            sy0 = s0;
+            sy1 = s1;
+            sv0 = v0 + (v1 - v0) * (s0 - y0) / (y1 - y0);
+            sv1 = v0 + (v1 - v0) * (s1 - y0) / (y1 - y0);
+        }
+        if (mode < 0)
+            rect(sprite, normal, sx0, sy0, sx1, sy1, su0, sv0, su1, sv1);
+        else if (across)
+            cell(sprite, normal, sx0, sy0, sx1, sy1, su0, sv0, su1, sv1);
+        else
+            cutArea(sprite, normal, sx0, sy0, sx1, sy1, su0, sv0, su1, sv1, !alongX, true);
+    }
+
+    /** 1 if the rectangle is wholly on the kept side of {@link #clip}, -1 if wholly off it, 0 if the crease crosses it. */
+    private int clipSide(float x0, float y0, float x1, float y1) {
+        boolean in = false, out = false;
+        for (float[] p : new float[][] { { x0, y0 }, { x0, y1 }, { x1, y1 }, { x1, y0 } }) {
+            float value = clip[0] * p[0] + clip[1] * p[1] + clip[2];
+            if (value > 1e-5f)
+                in = true;
+            else if (value < -1e-5f)
+                out = true;
+        }
+        return in && !out ? 1 : out && !in ? -1 : in ? 0 : -1;
+    }
+
+    private void rect(TextureAtlasSprite sprite, Vec3 normal, float x0, float y0, float x1, float y1,
+                      float u0, float v0, float u1, float v1) {
+        quad(sprite, normal,
                 face.point(x0, y0, 0), u0, v0,
                 face.point(x0, y1, 0), u0, v1,
                 face.point(x1, y1, 0), u1, v1,
                 face.point(x1, y0, 0), u1, v0);
+    }
+
+    /**
+     * A small rectangle cut to the crease: a convex polygon of up to five
+     * corners, sent as quads (a triangle is a quad with two corners in one
+     * place), its texture laid as on the whole rectangle.
+     */
+    private void cell(TextureAtlasSprite sprite, Vec3 normal, float x0, float y0, float x1, float y1,
+                      float u0, float v0, float u1, float v1) {
+        // {x, y, u, v} per corner, in faceRect's order
+        float[][] rect = { { x0, y0, u0, v0 }, { x0, y1, u0, v1 }, { x1, y1, u1, v1 }, { x1, y0, u1, v0 } };
+        List<float[]> poly = clipped(rect, clip);
+        if (poly.size() < 3 || area(poly) < SLIVER * SLIVER)
+            return;
+        float[] a = poly.get(0);
+        for (int k = 1; k + 1 < poly.size(); k += 2) {
+            float[] b = poly.get(k), c = poly.get(k + 1), d = poly.get(Math.min(k + 2, poly.size() - 1));
+            quad(sprite, normal,
+                    face.point(a[0], a[1], 0), a[2], a[3],
+                    face.point(b[0], b[1], 0), b[2], b[3],
+                    face.point(c[0], c[1], 0), c[2], c[3],
+                    face.point(d[0], d[1], 0), d[2], d[3]);
+        }
+    }
+
+    /** The part of a convex polygon ({x, y, ...} corners, the rest interpolated) where {@code a·x + b·y + c >= 0}. */
+    static List<float[]> clipped(float[][] polygon, float[] line) {
+        List<float[]> out = new ArrayList<>();
+        for (int i = 0; i < polygon.length; i++) {
+            float[] p = polygon[i], q = polygon[(i + 1) % polygon.length];
+            float vp = line[0] * p[0] + line[1] * p[1] + line[2];
+            float vq = line[0] * q[0] + line[1] * q[1] + line[2];
+            if (vp >= 0)
+                out.add(p);
+            if ((vp > 0 && vq < 0) || (vp < 0 && vq > 0)) {
+                float t = vp / (vp - vq);
+                float[] r = new float[p.length];
+                for (int k = 0; k < p.length; k++)
+                    r[k] = p[k] + (q[k] - p[k]) * t;
+                out.add(r);
+            }
+        }
+        // corners a cut leaves on top of each other
+        List<float[]> clean = new ArrayList<>();
+        for (float[] p : out)
+            if (clean.isEmpty() || !samePoint(clean.get(clean.size() - 1), p))
+                clean.add(p);
+        while (clean.size() > 1 && samePoint(clean.get(0), clean.get(clean.size() - 1)))
+            clean.remove(clean.size() - 1);
+        return clean;
+    }
+
+    private static boolean samePoint(float[] a, float[] b) {
+        return Math.abs(a[0] - b[0]) < SLIVER && Math.abs(a[1] - b[1]) < SLIVER;
+    }
+
+    /** Area of a polygon of {x, y, ...} corners. */
+    private static float area(List<float[]> poly) {
+        float sum = 0;
+        for (int i = 0; i < poly.size(); i++) {
+            float[] a = poly.get(i), b = poly.get((i + 1) % poly.size());
+            sum += a[0] * b[1] - b[0] * a[1];
+        }
+        return Math.abs(sum) / 2;
+    }
+
+    // --- Corner ----------------------------------------------------------------
+
+    /** Draws the face of a corner side from here on: {@code face} cut to {@code clip} (see {@link #clip}). */
+    void drawOn(PanelFaceGeometry face, @Nullable float[] clip) {
+        this.face = face;
+        this.clip = clip;
+    }
+
+    /** Sends the quads that follow to the culled bottom ({@code true}) or the rest. */
+    void toBottom(boolean bottom) {
+        target = bottom ? this.bottom : quads;
+    }
+
+    /** The plain casing for the walls that follow, not its connected tiles. */
+    void unconnected() {
+        ctIndex = -1;
+    }
+
+    /** The world side a copied block's texture is taken from for the quads that follow (see {@link #skinSide}). */
+    void skinFrom(@Nullable Direction modelSide) {
+        skinSide = modelSide == null ? null : orientation.rotate(modelSide);
     }
 
     // --- Cabinet -------------------------------------------------------------
@@ -598,14 +963,16 @@ public final class ConsoleMesh {
 
     // --- Packing -------------------------------------------------------------
 
-    private static Vec3 p(double x, double y, double z) {
+    static Vec3 p(double x, double y, double z) {
         return new Vec3(x, y, z);
     }
 
     /** Emits one quad given its model-space corners in order around the edge, with texture px per corner. */
-    private void quad(TextureAtlasSprite sprite, Vec3 modelNormal,
+    void quad(TextureAtlasSprite sprite, Vec3 modelNormal,
                       Vec3 a, float ua, float va, Vec3 b, float ub, float vb,
                       Vec3 c, float uc, float vc, Vec3 d, float ud, float vd) {
+        if (ends != null)
+            return;
         // a cabinet's glass and its handles are its own whatever block it copies
         boolean glass = cabinet != null && sprite == cabinet.glass();
         if (glass && !cabinet.drawGlass())

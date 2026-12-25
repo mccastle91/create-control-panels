@@ -132,6 +132,35 @@ public final class ComponentPainter {
     }
 
     /**
+     * A flat convex polygon at height {@code z}: points {x, y} (face px) in
+     * order round it, 3 to 5 of them (a rectangle cut by a straight line, see
+     * {@code FacePaint#clip}), drawn as quads with a doubled point where
+     * needed. The sprite is laid as {@link #plate} lays it, from the smallest
+     * x and y.
+     */
+    public void polygon(float[][] points, float z, TextureAtlasSprite sprite, int argb, int light) {
+        if (points.length < 3)
+            return;
+        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE;
+        for (float[] p : points) {
+            minX = Math.min(minX, p[0]);
+            minY = Math.min(minY, p[1]);
+        }
+        // a fan from the first point, two triangles to a quad
+        for (int i = 1; i + 1 < points.length; i += 2) {
+            float[][] quad = { points[0], points[i], points[i + 1], points[Math.min(i + 2, points.length - 1)] };
+            Vector3f[] corners = new Vector3f[4];
+            float[] us = new float[4], vs = new float[4];
+            for (int k = 0; k < 4; k++) {
+                corners[k] = new Vector3f(quad[k][0], quad[k][1], z);
+                us[k] = Math.min(quad[k][0] - minX, 16f);
+                vs[k] = Math.min(quad[k][1] - minY, 16f);
+            }
+            quad(corners, new Vector3f(0, 0, 1), us, vs, sprite, argb, light);
+        }
+    }
+
+    /**
      * A flat rectangle at height {@code z} showing part of a texture: sprite
      * px ({@code u0}, {@code v0}) at its far left corner, ({@code u1}, {@code v1})
      * at its near right one.
@@ -210,11 +239,14 @@ public final class ComponentPainter {
     /** One quad; {@code us} and {@code vs} are sprite px at corner, +e1, +e1+e2 and +e2. */
     private void mapped(Vector3f corner, Vector3f e1, Vector3f e2, Vector3f normal, float[] us, float[] vs,
                         TextureAtlasSprite sprite, int argb, int light) {
-        Vec3[] p = {
-                toBlock(new Vector3f(corner)),
-                toBlock(new Vector3f(corner).add(e1)),
-                toBlock(new Vector3f(corner).add(e1).add(e2)),
-                toBlock(new Vector3f(corner).add(e2)) };
+        quad(new Vector3f[] { new Vector3f(corner), new Vector3f(corner).add(e1),
+                new Vector3f(corner).add(e1).add(e2), new Vector3f(corner).add(e2) }, normal, us, vs, sprite, argb, light);
+    }
+
+    /** One quad through four points (face px, in order round it; the last may repeat the third). */
+    private void quad(Vector3f[] corners, Vector3f normal, float[] us, float[] vs,
+                      TextureAtlasSprite sprite, int argb, int light) {
+        Vec3[] p = { toBlock(corners[0]), toBlock(corners[1]), toBlock(corners[2]), toBlock(corners[3]) };
         Vector3f fn = local.transformDirection(new Vector3f(normal)).normalize();
         Vec3 n = face.u().scale(fn.x).add(face.v().scale(fn.y)).add(face.normal().scale(fn.z)).normalize();
 

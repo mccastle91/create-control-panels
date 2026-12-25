@@ -1,0 +1,16 @@
+{
+  "type": "create:cutting",
+  "ingredients": [
+    {
+      "type": "create_controlling:blank_console",
+      "item": "create_controlling:copycat_control_panel"
+    }
+  ],
+  "processingTime": 50,
+  "results": [
+    {
+      "item": "create_controlling:copycat_inner_corner_panel",
+      "count": 1
+    }
+  ]
+}

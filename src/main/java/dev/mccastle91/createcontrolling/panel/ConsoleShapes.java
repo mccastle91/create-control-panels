@@ -31,11 +31,72 @@ public final class ConsoleShapes {
 
     public static VoxelShape collision(BlockState state, ConsoleShape shape) {
         ConsoleOrientation orientation = ConsoleOrientation.of(state);
+        CornerGeometry corner = PanelBlock.corner(state, shape);
+        if (corner != null)
+            return cornerCollision(state, corner);
         CabinetKind cabinet = PanelBlock.cabinetOf(state);
         VoxelShape result = Shapes.empty();
         for (AABB box : cabinet != null ? cabinetBoxes(state, cabinet) : bodyBoxes(shape))
             result = Shapes.or(result, Shapes.create(orientation.apply(box)));
         return result.optimize();
+    }
+
+    /**
+     * A corner's body: columns on a {@link #CORNER_CELL} px plan grid, each as
+     * tall as the highest point of the surface in it, run together along each
+     * row where they are as tall; nothing where the body isn't.
+     */
+    public static VoxelShape cornerCollision(BlockState state, CornerGeometry g) {
+        ConsoleOrientation orientation = ConsoleOrientation.of(state);
+        VoxelShape result = Shapes.empty();
+        for (AABB box : cornerBoxes(g))
+            result = Shapes.or(result, Shapes.create(orientation.apply(box)));
+        return result.optimize();
+    }
+
+    /** Plan grid of a corner's collision, px. */
+    private static final int CORNER_CELL = 4;
+
+    /** {@link #cornerCollision} in model space. */
+    static List<AABB> cornerBoxes(CornerGeometry g) {
+        int cells = (int) ConsoleShape.BLOCK_PX / CORNER_CELL;
+        // a hair inside the cell, so a corner on the body's edge counts as in it
+        float in = 1e-3f;
+        List<AABB> boxes = new ArrayList<>();
+        for (int j = 0; j < cells; j++) {
+            float z0 = j * CORNER_CELL, z1 = z0 + CORNER_CELL;
+            int runStart = -1;
+            float runTop = 0;
+            for (int i = 0; i <= cells; i++) {
+                float top = Float.NaN;
+                if (i < cells) {
+                    float x0 = i * CORNER_CELL, x1 = x0 + CORNER_CELL;
+                    if (!Float.isNaN(g.surfaceHeight((x0 + x1) / 2, (z0 + z1) / 2))) {
+                        // the surface is flat or folds along the crease, which runs corner to corner
+                        // through the cells it crosses: its highest point in a cell is one of these
+                        float[][] samples = { { x0 + in, z0 + in }, { x1 - in, z0 + in }, { x0 + in, z1 - in },
+                                { x1 - in, z1 - in }, { (x0 + x1) / 2, (z0 + z1) / 2 } };
+                        top = 0;
+                        for (float[] s : samples) {
+                            float h = g.surfaceHeight(s[0], s[1]);
+                            if (!Float.isNaN(h))
+                                top = Math.max(top, h);
+                        }
+                        top = Math.max(1f, top);
+                    }
+                }
+                boolean sameRun = runStart >= 0 && !Float.isNaN(top) && Math.abs(top - runTop) < 1e-4f;
+                if (runStart >= 0 && !sameRun) {
+                    boxes.add(new AABB(runStart * CORNER_CELL * PX, 0, z0 * PX, i * CORNER_CELL * PX, runTop * PX, z1 * PX));
+                    runStart = -1;
+                }
+                if (runStart < 0 && !Float.isNaN(top)) {
+                    runStart = i;
+                    runTop = top;
+                }
+            }
+        }
+        return boxes;
     }
 
     public static VoxelShape selection(BlockState state, ConsoleShape shape, PanelLayout layout) {
@@ -59,14 +120,18 @@ public final class ConsoleShapes {
                     result = Shapes.or(result, Shapes.create(orientation.apply(box)));
             }
         } else {
-            for (AABB box : bodyBoxes(shape))
+            CornerGeometry corner = PanelBlock.corner(state, shape);
+            for (AABB box : corner != null ? cornerBoxes(corner) : List.of(bodyBoxes(shape)))
                 result = Shapes.or(result, Shapes.create(orientation.apply(box)));
         }
+        // a corner's parts stand on the face of their own side
+        CornerGeometry corner = cabinet == null ? PanelBlock.corner(state, shape) : null;
         PanelFaceGeometry face = PanelFaceGeometry.model(shape);
         for (PanelElement element : layout.elements()) {
             if (element.reach() <= 0)
                 continue;
-            result = Shapes.or(result, Shapes.create(orientation.apply(elementBox(face, element))));
+            PanelFaceGeometry on = corner != null ? corner.modelFace(element.side()) : face;
+            result = Shapes.or(result, Shapes.create(orientation.apply(elementBox(on, element))));
         }
         return result.optimize();
     }

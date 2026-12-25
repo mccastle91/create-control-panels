@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    "C ",
+    "CC"
+  ],
+  "key": {
+    "C": {
+      "type": "create_controlling:blank_console",
+      "item": "create_controlling:copycat_control_panel"
+    }
+  },
+  "result": {
+    "item": "create_controlling:copycat_outer_corner_panel",
+    "count": 3
+  }
+}

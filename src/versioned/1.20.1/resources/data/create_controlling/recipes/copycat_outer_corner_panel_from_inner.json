@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    {
+      "type": "create_controlling:blank_console",
+      "item": "create_controlling:copycat_inner_corner_panel"
+    }
+  ],
+  "result": {
+    "item": "create_controlling:copycat_outer_corner_panel",
+    "count": 1
+  }
+}

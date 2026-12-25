@@ -179,7 +179,7 @@ public final class MovingConsole implements ConsoleHost {
             return;
         // on an elevator an actor switch with no filter picks floors: its press calls one and switches nothing
         if (element instanceof ActorSwitchElement selector && RidingParts.selectsFloors(moving.context, selector)) {
-            moving.parts.pressFloor(moving.context, moving.console, selector);
+            moving.parts.pressFloor(moving.context, console, selector);
             return;
         }
         boolean worked = console.clickElement(elementId, zone,
@@ -200,7 +200,7 @@ public final class MovingConsole implements ConsoleHost {
         PanelBlockEntity console = moving.console.holding(elementId);
         PanelElement element = console.getLayout().elementById(elementId).orElse(null);
         if (relative && element instanceof ActorSwitchElement selector && RidingParts.selectsFloors(moving.context, selector)) {
-            moving.parts.scrollFloor(moving.context, moving.console, selector, value);
+            moving.parts.scrollFloor(moving.context, console, selector, value);
             return;
         }
         if (!(element instanceof AnalogElement analog))

@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "type": "create_controlling:blank_console",
+    "item": "create_controlling:half_inner_corner_panel"
+  },
+  "result": {
+    "id": "create_controlling:half_outer_corner_panel",
+    "count": 1
+  }
+}

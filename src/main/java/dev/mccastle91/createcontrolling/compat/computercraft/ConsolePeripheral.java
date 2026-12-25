@@ -6,12 +6,10 @@ import dan200.computercraft.api.lua.LuaFunction;
 import dan200.computercraft.api.peripheral.IComputerAccess;
 import dan200.computercraft.api.peripheral.IPeripheral;
 import dev.mccastle91.createcontrolling.panel.PanelBlockEntity;
-import dev.mccastle91.createcontrolling.panel.element.AnalogElement;
 import dev.mccastle91.createcontrolling.panel.element.PanelElement;
 import net.minecraft.server.MinecraftServer;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -205,39 +203,16 @@ public final class ConsolePeripheral implements IPeripheral, PanelBlockEntity.Ti
      * {@code value} (0-15), for knobs, sliders and analog levers the
      * {@code min} and {@code max} they are limited to, {@code frequency} ({@code first}/{@code second}
      * item ids, absent where the slot is empty) and its {@code x}/{@code y}
-     * on the face in px.
+     * on the face in px; on a corner, {@code side} (1 or 2: which half it is on).
      */
     @LuaFunction(mainThread = true)
     public final List<Map<String, Object>> getComponents(IArguments args) throws LuaException {
         PanelBlockEntity target = target(args, 0);
         List<Map<String, Object>> result = new ArrayList<>();
         List<PanelElement> components = ConsoleGroup.components(target);
-        for (int i = 0; i < components.size(); i++) {
-            PanelElement element = components.get(i);
-            Map<String, Object> entry = new HashMap<>();
-            entry.put("index", i + 1);
-            entry.put("type", element.type().id());
-            if (!element.name().isEmpty())
-                entry.put("name", element.name());
-            entry.put("direction", element.isTransmitter() ? "transmit" : "receive");
-            entry.put("linked", !element.frequency().isEmpty());
-            entry.put("value", PanelBlockEntity.signalOf(element));
-            if (element instanceof AnalogElement analog) {
-                entry.put("min", analog.min());
-                entry.put("max", analog.max());
-            }
-            if (element.invertible())
-                entry.put("inverted", element.inverted());
-            if (element instanceof dev.mccastle91.createcontrolling.panel.element.LampElement lamp) {
-                entry.put("mode", lamp.mode().id());
-                entry.put("cycle", lamp.cycle());
-            }
-            element.describe(entry);
-            entry.put("frequency", ConsoleGroup.frequencyTable(element.frequency()));
-            entry.put("x", element.x());
-            entry.put("y", element.y());
-            result.add(entry);
-        }
+        boolean corner = target.getLayout().corner() != null;
+        for (int i = 0; i < components.size(); i++)
+            result.add(ConsoleGroup.componentEntry(components.get(i), i, corner));
         return result;
     }
 

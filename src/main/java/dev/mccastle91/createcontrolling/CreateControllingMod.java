@@ -68,6 +68,9 @@ public class CreateControllingMod {
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(ConsoleMovement::onEntityLeave);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(CreateControllingMod::onRightClickBlock);
         *///?}
+        //? if forge {
+        /*modEventBus.addListener(dev.mccastle91.createcontrolling.recipe.BlankConsoleIngredient::onRegister);
+        *///?}
         modEventBus.addListener(this::commonSetup);
         modEventBus.addListener(this::onConfigLoading);
         modEventBus.addListener(this::onConfigReloading);

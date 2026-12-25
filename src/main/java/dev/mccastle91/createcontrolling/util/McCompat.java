@@ -153,4 +153,13 @@ public final class McCompat {
         /*return player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(pos)) <= 64.0;
         *///?}
     }
+
+    /** Whether two stacks are the same item with the same data, so they stack together. */
+    public static boolean sameItemSameData(ItemStack a, ItemStack b) {
+        //? if >=1.21 {
+        return ItemStack.isSameItemSameComponents(a, b);
+        //?} else {
+        /*return ItemStack.isSameItemSameTags(a, b);
+        *///?}
+    }
 }

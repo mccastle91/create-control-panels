@@ -106,12 +106,16 @@ public final class BlueprintFile {
         // the face first, without parts; then each part as if it were being placed
         saved.put(PanelLayout.TAG_ELEMENTS, new ListTag());
         PanelLayout layout = PanelLayout.load(saved, registries);
+        // a corner's parts are held to its crease as the designer draws it (see PanelBlueprintItem.design)
+        CornerKey corner = layout.corner();
+        if (corner != null)
+            layout.setCorner(corner, CornerGeometry.drawn(corner));
         int partsLeftOut = 0;
         for (int i = 0; i < parts.size(); i++) {
             PanelElement element = i < MAX_PARTS_TRIED && layout.elementCount() < PanelLayout.maxElements()
                     ? loadPart(parts.getCompound(i), registries) : null;
-            if (element == null || !layout.isAreaFree(element.x(), element.y(), element.width(), element.depth(),
-                    element.id(), element instanceof LabelElement)) {
+            if (element == null || !layout.isAreaFree(element.side(), element.x(), element.y(), element.width(),
+                    element.depth(), element.reach(), element.id(), element instanceof LabelElement)) {
                 partsLeftOut++;
                 continue;
             }

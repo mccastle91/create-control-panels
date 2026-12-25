@@ -4,6 +4,7 @@ import dev.mccastle91.createcontrolling.CreateControlling;
 import dev.mccastle91.createcontrolling.compat.valkyrienskies.ShipSpace;
 import dev.mccastle91.createcontrolling.panel.PanelBlockEntity;
 import dev.mccastle91.createcontrolling.panel.PanelFaceGeometry;
+import dev.mccastle91.createcontrolling.panel.Quarters;
 import dev.mccastle91.createcontrolling.panel.element.ButtonElement;
 import dev.mccastle91.createcontrolling.panel.element.PanelElements;
 import dev.mccastle91.createcontrolling.registry.CCContent;
@@ -81,6 +82,40 @@ public class ShipGameTests {
 
         helper.startSequence()
                 .thenExecuteAfter(2, () -> OnAShip.click(helper, level, worldPos, left, right))
+                .thenSucceed();
+    }
+
+    /** The crosshair's hit on a ship comes in the world's coordinates: pick-block has to bring it aboard to tell the pieces apart. */
+    @GameTest(template = EMPTY)
+    public void pickingOnAShipCopiesThePieceAimedAt(GameTestHelper helper) {
+        if (!ModList.get().isLoaded(ShipSpace.MOD_ID)) {
+            helper.succeed();
+            return;
+        }
+        helper.setBlock(HULL_POS, Blocks.STONE.defaultBlockState());
+        helper.setBlock(CONSOLE_POS, CCContent.HALF_CONTROL_PANEL.getDefaultState()
+                .setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.FLOOR));
+        PanelBlockEntity built = (PanelBlockEntity) helper.getBlockEntity(CONSOLE_POS);
+        // a short corner of each kind, turned to stand in a quarter still free
+        int covered = Quarters.of(built.getBlockState());
+        for (var kind : java.util.List.of(CCContent.HALF_OUTER_CORNER_PANEL.getDefaultState(), CCContent.HALF_INNER_CORNER_PANEL.getDefaultState()))
+            for (Direction facing : Direction.Plane.HORIZONTAL) {
+                var corner = kind.setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.FLOOR)
+                        .setValue(FaceAttachedHorizontalDirectionalBlock.FACING, facing)
+                        .setValue(dev.mccastle91.createcontrolling.panel.PanelBlock.SIZE,
+                                dev.mccastle91.createcontrolling.panel.CornerSize.SHORT);
+                if ((covered & Quarters.of(corner)) != 0)
+                    continue;
+                built.addPiece(corner);
+                covered |= Quarters.of(corner);
+                break;
+            }
+        if (covered != Quarters.ALL || built.consoles().size() != 3)
+            throw new GameTestAssertException("The three consoles do not fill the block: " + covered);
+        ServerLevel level = helper.getLevel();
+        BlockPos worldPos = helper.absolutePos(CONSOLE_POS);
+        helper.startSequence()
+                .thenExecuteAfter(2, () -> OnAShip.pick(helper, level, worldPos))
                 .thenSucceed();
     }
 
@@ -163,6 +198,33 @@ public class ShipGameTests {
             if (!rightPressed || leftPressed)
                 throw new GameTestAssertException("Aimed at the right button; pressed: left " + leftPressed
                         + ", right " + rightPressed);
+            level.setBlockAndUpdate(shipPos, Blocks.AIR.defaultBlockState());
+            level.setBlockAndUpdate(shipPos.below(), Blocks.AIR.defaultBlockState());
+        }
+
+        static void pick(GameTestHelper helper, ServerLevel level, BlockPos worldPos) {
+            ServerShip ship = ShipAssembler.assembleToShip(level,
+                    Set.of(helper.absolutePos(HULL_POS), worldPos), 1.0);
+            ship.setStatic(true);
+            Vector3d centre = ship.getWorldToShip().transformPosition(
+                    new Vector3d(worldPos.getX() + 0.5, worldPos.getY() + 0.5, worldPos.getZ() + 0.5));
+            BlockPos shipPos = BlockPos.containing(centre.x, centre.y, centre.z);
+            if (!(level.getBlockEntity(shipPos) instanceof PanelBlockEntity aboard) || aboard.consoles().size() != 3)
+                throw new GameTestAssertException("The three consoles are not on the ship at " + shipPos);
+            //? if >=1.21 {
+            var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+            //?} else {
+            /*var player = helper.makeMockPlayer();
+            *///?}
+            for (PanelBlockEntity piece : aboard.consoles()) {
+                int covered = Quarters.of(piece.getBlockState());
+                Vec3 over = Vec3.atLowerCornerOf(shipPos).add(Quarters.centre(
+                        piece.getBlockState(), Integer.lowestOneBit(covered)));
+                var picked = level.getBlockState(shipPos).getCloneItemStack(
+                        new BlockHitResult(toWorld(ship, over), Direction.UP, shipPos, false), level, shipPos, player);
+                if (!picked.is(piece.getBlockState().getBlock().asItem()))
+                    throw new GameTestAssertException("Picking " + piece.getBlockState().getBlock() + " aboard gave " + picked);
+            }
             level.setBlockAndUpdate(shipPos, Blocks.AIR.defaultBlockState());
             level.setBlockAndUpdate(shipPos.below(), Blocks.AIR.defaultBlockState());
         }

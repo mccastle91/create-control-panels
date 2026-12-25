@@ -472,11 +472,11 @@ public class ContraptionGameTests {
         Player builder = playerBeside(helper);
         builder.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, copy);
         BlockPos support = helper.absolutePos(CABIN);
-        if (!dev.mccastle91.createcontrolling.panel.PanelBlock.addTwin(helper.getLevel(), builder,
+        if (!dev.mccastle91.createcontrolling.panel.PanelBlock.addPiece(helper.getLevel(), builder,
                 net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(
                         Vec3.atLowerCornerOf(support).add(0.5, 0.25, 1), Direction.SOUTH, support, false)))
             throw new GameTestAssertException("The free half took no console");
-        java.util.UUID second = placed.twin().getLayout().elements().get(0).id();
+        java.util.UUID second = placed.piece(2).getLayout().elements().get(0).id();
         BlockPos local = CONSOLE.subtract(CABIN);
 
         helper.startSequence()
@@ -499,12 +499,139 @@ public class ContraptionGameTests {
                 .thenSucceed();
     }
 
+    /** A half console and two half corners in one block, riding: each switch works, and all come back where they stood. */
+    @GameTest(template = EMPTY, timeoutTicks = 400)
+    public void everyPieceRidesAlong(GameTestHelper helper) {
+        build(helper);
+        // the cabin takes slime along, and the slime what stands on it
+        helper.setBlock(CONSOLE, Blocks.SLIME_BLOCK.defaultBlockState());
+        BlockPos top = CONSOLE.above();
+        BlockState corner = CCContent.HALF_OUTER_CORNER_PANEL.getDefaultState()
+                .setValue(dev.mccastle91.createcontrolling.panel.PanelBlock.SIZE, dev.mccastle91.createcontrolling.panel.CornerSize.SHORT);
+        helper.setBlock(top, CCContent.HALF_CONTROL_PANEL.getDefaultState());
+        PanelBlockEntity placed = shared(helper, top);
+        for (Direction facing : new Direction[] { Direction.WEST, Direction.SOUTH })
+            if (placed.addPiece(corner.setValue(FaceAttachedHorizontalDirectionalBlock.FACING, facing)) == null)
+                throw new GameTestAssertException("No room for a corner");
+        java.util.Map<java.util.UUID, Integer> quarters = new java.util.LinkedHashMap<>();
+        for (PanelBlockEntity piece : placed.consoles()) {
+            quarters.put(SharedBlockGameTests.switchOn(piece, 0).id(),
+                    dev.mccastle91.createcontrolling.panel.Quarters.of(piece.getBlockState()));
+            piece.markLayoutChanged();
+        }
+        BlockPos local = top.subtract(CABIN);
+
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    if (pulley(helper).getSpeed() == 0)
+                        throw new GameTestAssertException("The motor has not reached the elevator pulley yet");
+                })
+                .thenExecute(() -> pulley(helper).clicked())
+                .thenWaitUntil(() -> {
+                    if (MovingConsole.at(elevator(helper), local) == null)
+                        throw new GameTestAssertException("No running console on the elevator");
+                })
+                .thenExecuteAfter(2, () -> {
+                    AbstractContraptionEntity entity = elevator(helper);
+                    for (java.util.UUID part : quarters.keySet())
+                        MovingConsole.click(playerBeside(helper), entity.getId(), local, part, 0, 1f, 1f, false);
+                    assertAllOn(MovingConsole.at(entity, local).console(), quarters, "riding");
+                })
+                .thenExecuteAfter(2, () -> pulley(helper).clicked())
+                .thenWaitUntil(() -> assertAllOn(shared(helper, top), quarters, "back in the world"))
+                .thenSucceed();
+    }
+
+    /**
+     * The parts that act on the contraption itself, all on the second console
+     * of a block: an actor switch off at assembly stops its actors, and floor
+     * buttons, readout and selector work as on a console of its own.
+     */
+    @GameTest(template = EMPTY, timeoutTicks = 900)
+    public void aLaterPieceActsOnTheContraption(GameTestHelper helper) {
+        ItemStack contact = AllBlocks.REDSTONE_CONTACT.asStack();
+        PanelBlockEntity placed = build(helper, CCContent.HALF_CONTROL_PANEL.getDefaultState()
+                .setValue(dev.mccastle91.createcontrolling.panel.PanelBlock.HALF,
+                        net.minecraft.world.level.block.state.properties.Half.TOP));
+        PanelBlockEntity second = placed.addPiece(placed.getBlockState()
+                .setValue(dev.mccastle91.createcontrolling.panel.PanelBlock.HALF,
+                        net.minecraft.world.level.block.state.properties.Half.BOTTOM));
+        ActorSwitchElement actors = PanelElements.ACTOR_SWITCH.create(), selector = PanelElements.ACTOR_SWITCH.create();
+        FloorButtonElement ground = PanelElements.FLOOR_BUTTON.create(), upper = PanelElements.FLOOR_BUTTON.create();
+        FloorReadoutElement readout = PanelElements.FLOOR_READOUT.create();
+        actors.setOn(false);
+        ground.setFloor(0);
+        upper.setFloor(1);
+        PanelElement[] parts = { actors, selector, ground, upper, readout };
+        for (int i = 0; i < parts.length; i++) {
+            parts[i].setPos(1 + 3 * i, 1);
+            second.getLayout().addElement(parts[i]);
+        }
+        second.markLayoutChanged();
+        setFilter(helper, second, actors, contact);
+        helper.setBlock(FLOOR_CONTACT.above(), AllBlocks.ELEVATOR_CONTACT.getDefaultState()
+                .setValue(ElevatorContactBlock.FACING, Direction.SOUTH));
+        BlockPos local = CONSOLE.subtract(CABIN);
+        double[] startY = new double[1];
+
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    if (pulley(helper).getSpeed() == 0)
+                        throw new GameTestAssertException("The motor has not reached the elevator pulley yet");
+                })
+                .thenExecute(() -> pulley(helper).clicked())
+                .thenWaitUntil(() -> assertActors(helper, contact, false, "the second console's switch was off at assembly"))
+                .thenExecuteAfter(2, () -> MovingConsole.click(playerBeside(helper), elevator(helper).getId(), local,
+                        actors.id(), 0, 1f, 1f, false))
+                .thenWaitUntil(() -> assertActors(helper, contact, true, "the second console's switch thrown on"))
+                .thenWaitUntil(() -> {
+                    ElevatorContraption cabin = (ElevatorContraption) elevator(helper).getContraption();
+                    if (cabin.namesList.size() != 2)
+                        throw new GameTestAssertException("Expected two floors, found " + cabin.namesList.size());
+                    if (!floorName(cabin, 0).equals(riding(helper, local, readout).displayText()))
+                        throw new GameTestAssertException("The second console's readout shows '" + riding(helper, local, readout).displayText() + "'");
+                    if (!riding(helper, local, ground).isLit() || riding(helper, local, upper).isLit())
+                        throw new GameTestAssertException("Only the lower floor's button should glow");
+                    assertSelector(helper, local, selector, floorName(cabin, 0), true);
+                    startY[0] = elevator(helper).getY();
+                })
+                .thenExecute(() -> MovingConsole.setValue(playerBeside(helper), elevator(helper).getId(), local, selector.id(), 1, true))
+                .thenExecuteAfter(2, () -> MovingConsole.click(playerBeside(helper), elevator(helper).getId(), local,
+                        selector.id(), 0, 1f, 1f, false))
+                .thenWaitUntil(() -> {
+                    if (elevator(helper).getY() < startY[0] + 0.99)
+                        throw new GameTestAssertException("The cabin has not reached the upper floor: " + elevator(helper).getY());
+                    if (riding(helper, local, ground).isLit() || !riding(helper, local, upper).isLit())
+                        throw new GameTestAssertException("Only the upper floor's button should glow");
+                })
+                .thenSucceed();
+    }
+
+    private static PanelBlockEntity shared(GameTestHelper helper, BlockPos pos) {
+        if (!(helper.getBlockEntity(pos) instanceof PanelBlockEntity panel))
+            throw new GameTestAssertException("No console at " + pos + ": " + helper.getBlockState(pos));
+        return panel;
+    }
+
+    /** That the block holds a console with each of these switches, on, in these quarters. */
+    private static void assertAllOn(PanelBlockEntity block, java.util.Map<java.util.UUID, Integer> quarters, String where) {
+        if (block.consoles().size() != quarters.size())
+            throw new GameTestAssertException(block.consoles().size() + " consoles, " + where);
+        for (PanelBlockEntity piece : block.consoles())
+            quarters.forEach((id, covered) -> piece.getLayout().elementById(id).ifPresent(part -> {
+                if (!((SwitchElement) part).isOn())
+                    throw new GameTestAssertException("Slot " + piece.slot() + "'s switch is off, " + where);
+                if (dev.mccastle91.createcontrolling.panel.Quarters.of(piece.getBlockState()) != covered)
+                    throw new GameTestAssertException("Slot " + piece.slot() + " stands elsewhere, " + where + ": " + piece.getBlockState());
+            }));
+    }
+
     private static void assertSwitches(PanelBlockEntity console, java.util.UUID off, java.util.UUID on, String where) {
-        if (console.twin() == null)
+        if (console.piece(2) == null)
             throw new GameTestAssertException("The second console is missing, " + where);
         if (!(console.getLayout().elementById(off).orElse(null) instanceof SwitchElement first) || first.isOn())
             throw new GameTestAssertException("The first console's switch should be there and off, " + where);
-        if (!(console.twin().getLayout().elementById(on).orElse(null) instanceof SwitchElement second) || !second.isOn())
+        if (!(console.piece(2).getLayout().elementById(on).orElse(null) instanceof SwitchElement second) || !second.isOn())
             throw new GameTestAssertException("The second console's switch should be there and on, " + where);
     }
 
@@ -544,7 +671,7 @@ public class ContraptionGameTests {
         MovingConsole moving = MovingConsole.at(elevator(helper), local);
         if (moving == null)
             throw new GameTestAssertException("No running console on the elevator");
-        return (T) moving.console().getLayout().elementById(part.id()).orElseThrow();
+        return (T) moving.console().holding(part.id()).getLayout().elementById(part.id()).orElseThrow();
     }
 
     /** Whether the cabin's Redstone Contact runs, by the contraption's list and by the actor itself. */

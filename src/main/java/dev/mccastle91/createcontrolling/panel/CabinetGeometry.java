@@ -41,10 +41,10 @@ public final class CabinetGeometry {
         public static Joins of(BlockState state) {
             if (!(state.getBlock() instanceof PanelBlock))
                 return NONE;
-            return new Joins(state.getValue(PanelBlock.CONNECT_N), state.getValue(PanelBlock.CONNECT_S),
-                    state.getValue(PanelBlock.CONNECT_W), state.getValue(PanelBlock.CONNECT_E),
-                    state.getValue(PanelBlock.DIAG_NE), state.getValue(PanelBlock.DIAG_NW),
-                    state.getValue(PanelBlock.DIAG_SE), state.getValue(PanelBlock.DIAG_SW));
+            return new Joins(PanelBlock.connected(state, PanelBlock.CONNECT_N), PanelBlock.connected(state, PanelBlock.CONNECT_S),
+                    PanelBlock.connected(state, PanelBlock.CONNECT_W), PanelBlock.connected(state, PanelBlock.CONNECT_E),
+                    PanelBlock.connected(state, PanelBlock.DIAG_NE), PanelBlock.connected(state, PanelBlock.DIAG_NW),
+                    PanelBlock.connected(state, PanelBlock.DIAG_SE), PanelBlock.connected(state, PanelBlock.DIAG_SW));
         }
 
         /** The opening's four sides, design px: where the rim ends, or the block's edge where there is none. */

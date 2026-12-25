@@ -31,16 +31,29 @@ public final class ConsoleGroup {
     private ConsoleGroup() {
     }
 
-    /** The console a computer touches, then the consoles joined to it, nearest first. */
+    /**
+     * The console a computer touches, then the consoles joined to it, nearest
+     * first. Consoles sharing a block belong together, so the group goes on
+     * along whatever any of them is joined to: it is the same group from each
+     * console in it, which is how a change finds the computers to tell.
+     */
     public static List<PanelBlockEntity> of(PanelBlockEntity attached) {
         if (attached.getLevel() == null || attached.isRemoved())
             return List.of();
-        List<PanelBlockEntity> group = new java.util.ArrayList<>();
-        for (PanelBlockEntity console : PanelBlock.joinedConsoles(attached.getLevel(), attached.getBlockPos(), MAX_CONSOLES))
-            for (PanelBlockEntity one : console.consoles())
-                if (group.size() < MAX_CONSOLES && !group.contains(one))
-                    group.add(one);
+        List<PanelBlockEntity> group = new ArrayList<>(List.of(attached));
+        for (int i = 0; i < group.size(); i++) {
+            PanelBlockEntity console = group.get(i);
+            if (attached.getLevel().getBlockEntity(console.getBlockPos()) instanceof PanelBlockEntity first)
+                addTo(group, first.consoles());
+            addTo(group, PanelBlock.joinedTo(attached.getLevel(), console));
+        }
         return group;
+    }
+
+    private static void addTo(List<PanelBlockEntity> group, List<PanelBlockEntity> more) {
+        for (PanelBlockEntity console : more)
+            if (group.size() < MAX_CONSOLES && !group.contains(console))
+                group.add(console);
     }
 
     /** Whether {@code console} is in the group reached through {@code attached}. */
@@ -52,8 +65,9 @@ public final class ConsoleGroup {
      * The console a selector names: nil for the attached console, a string
      * for the console with that name, or a table with {@code x}/{@code y}/{@code z}
      * (such as an entry of {@code getConsoles()} or an event's console table)
-     * for the console at that position, the second one of its block with
-     * {@code second} set; a table with only {@code name} goes by the name.
+     * for the console at that position, in a block that several share the
+     * one with that {@code slot}; a table with only {@code name} goes by the
+     * name.
      */
     public static PanelBlockEntity select(PanelBlockEntity attached, Object selector) {
         if (selector == null)
@@ -64,7 +78,7 @@ public final class ConsoleGroup {
             Object x = table.get("x"), y = table.get("y"), z = table.get("z");
             if (x instanceof Number nx && y instanceof Number ny && z instanceof Number nz)
                 return byPosition(attached, new BlockPos(nx.intValue(), ny.intValue(), nz.intValue()),
-                        Boolean.TRUE.equals(table.get("second")));
+                        table.get("slot") instanceof Number slot ? slot.intValue() : null);
             if (table.get("name") instanceof String name)
                 return byName(attached, name);
             throw new IllegalArgumentException("Console table needs x, y and z, or a name");
@@ -87,14 +101,23 @@ public final class ConsoleGroup {
         return found;
     }
 
-    private static PanelBlockEntity byPosition(PanelBlockEntity attached, BlockPos pos, boolean second) {
-        for (PanelBlockEntity console : of(attached))
-            if (console.getBlockPos().equals(pos) && console.isTwin() == second)
+    /** Without a slot the console in slot 1, whose table carries none, or the block's first if that slot is empty. */
+    private static PanelBlockEntity byPosition(PanelBlockEntity attached, BlockPos pos, @org.jetbrains.annotations.Nullable Integer slot) {
+        PanelBlockEntity first = null;
+        for (PanelBlockEntity console : of(attached)) {
+            if (!console.getBlockPos().equals(pos))
+                continue;
+            if (console.slot() == (slot == null ? 1 : slot))
                 return console;
-        throw new IllegalArgumentException("No joined " + (second ? "second " : "") + "console at " + pos.getX() + ", " + pos.getY() + ", " + pos.getZ());
+            if (slot == null && !console.isExtra())
+                first = console;
+        }
+        if (first != null)
+            return first;
+        throw new IllegalArgumentException("No joined console " + (slot == null ? "" : "in slot " + slot + " ") + "at " + pos.getX() + ", " + pos.getY() + ", " + pos.getZ());
     }
 
-    /** {@code name} (absent when unnamed), {@code x}/{@code y}/{@code z} and {@code second} (only on a block's second console): what tells a console apart. */
+    /** {@code name} (absent when unnamed), {@code x}/{@code y}/{@code z} and {@code slot} (absent when 1; consoles sharing a block have others): what tells a console apart. */
     public static Map<String, Object> describe(PanelBlockEntity console) {
         Map<String, Object> table = new HashMap<>();
         if (!console.name().isEmpty())
@@ -103,9 +126,44 @@ public final class ConsoleGroup {
         table.put("x", pos.getX());
         table.put("y", pos.getY());
         table.put("z", pos.getZ());
-        if (console.isTwin())
-            table.put("second", true);
+        if (console.slot() != 1)
+            table.put("slot", console.slot());
         return table;
+    }
+
+    /**
+     * One component's table in {@code getComponents()} (see
+     * {@link ConsolePeripheral#getComponents}), {@code index} counting from 0
+     * here and from 1 in the table. On a corner ({@code corner}) it also
+     * says which half the part is on: {@code side}, 1 or 2 (absent on any
+     * other console, whose table is as before).
+     */
+    public static Map<String, Object> componentEntry(PanelElement element, int index, boolean corner) {
+        Map<String, Object> entry = new HashMap<>();
+        entry.put("index", index + 1);
+        entry.put("type", element.type().id());
+        if (!element.name().isEmpty())
+            entry.put("name", element.name());
+        entry.put("direction", element.isTransmitter() ? "transmit" : "receive");
+        entry.put("linked", !element.frequency().isEmpty());
+        entry.put("value", PanelBlockEntity.signalOf(element));
+        if (element instanceof dev.mccastle91.createcontrolling.panel.element.AnalogElement analog) {
+            entry.put("min", analog.min());
+            entry.put("max", analog.max());
+        }
+        if (element.invertible())
+            entry.put("inverted", element.inverted());
+        if (element instanceof dev.mccastle91.createcontrolling.panel.element.LampElement lamp) {
+            entry.put("mode", lamp.mode().id());
+            entry.put("cycle", lamp.cycle());
+        }
+        element.describe(entry);
+        entry.put("frequency", frequencyTable(element.frequency()));
+        entry.put("x", element.x());
+        entry.put("y", element.y());
+        if (corner)
+            entry.put("side", element.side() + 1);
+        return entry;
     }
 
     /** A console's components a computer can work: every one with a Redstone Link role, in mounting order. */
@@ -169,7 +227,7 @@ public final class ConsoleGroup {
     public static List<String> groupSignature(PanelBlockEntity attached) {
         List<String> signature = new ArrayList<>();
         for (PanelBlockEntity console : of(attached))
-            signature.add(console.getBlockPos().asLong() + (console.isTwin() ? "b " : " ") + console.name());
+            signature.add(console.getBlockPos().asLong() + " " + console.slot() + " " + console.name());
         return signature;
     }
 

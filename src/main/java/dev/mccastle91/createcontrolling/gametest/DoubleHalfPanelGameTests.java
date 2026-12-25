@@ -75,7 +75,7 @@ public class DoubleHalfPanelGameTests {
         return FrequencyPair.of(new ItemStack(first), new ItemStack(second));
     }
 
-    private static Player player(GameTestHelper helper) {
+    static Player player(GameTestHelper helper) {
         //? if >=1.21 {
         return helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         //?} else {
@@ -95,7 +95,7 @@ public class DoubleHalfPanelGameTests {
         BlockPos below = helper.absolutePos(pos.below());
         Vec3 at = Vec3.atLowerCornerOf(helper.absolutePos(pos)).add(x, 0, z);
         player.setItemInHand(InteractionHand.MAIN_HAND, stack);
-        return PanelBlock.addTwin(helper.getLevel(), player, InteractionHand.MAIN_HAND,
+        return PanelBlock.addPiece(helper.getLevel(), player, InteractionHand.MAIN_HAND,
                 new BlockHitResult(at, Direction.UP, below, false));
     }
 
@@ -147,8 +147,8 @@ public class DoubleHalfPanelGameTests {
         check(item.isEmpty(), "The item was not used up");
 
         BlockState state = helper.getBlockState(pos);
-        check(PanelBlock.isDouble(state), "Block is not double: " + state);
-        PanelBlockEntity second = first.twin();
+        check(first.consoles().size() == 2, "Block is not double: " + state);
+        PanelBlockEntity second = first.piece(2);
         check(second != null, "No second console");
         check(second.getBlockState().getValue(FaceAttachedHorizontalDirectionalBlock.FACING) == Direction.SOUTH,
                 "Second console does not face the other way: " + second.getBlockState());
@@ -163,7 +163,7 @@ public class DoubleHalfPanelGameTests {
         addSwitch.putString("Type", PanelElements.TOGGLE_SWITCH.id());
         addSwitch.putFloat("X", 3);
         addSwitch.putFloat("Y", 2);
-        addSwitch.putBoolean(PanelEditOps.KEY_TWIN, true);
+        addSwitch.putInt(PanelEditOps.KEY_PIECE, 2);
         check(PanelEditOps.apply(first.addressedBy(addSwitch), addSwitch, helper.getLevel().registryAccess(), CostPayer.FREE),
                 "Switch refused");
         check(first.getLayout().elementCount() == 1 && second.getLayout().elementCount() == 2, "Edit went to the wrong console");
@@ -183,7 +183,7 @@ public class DoubleHalfPanelGameTests {
                         "First console's lamp did not light: " + firstLamp.receivedStrength()))
                 .thenExecute(() -> {
                     CompoundTag saved = first.saveConsole(helper.getLevel().registryAccess());
-                    check(saved.contains(PanelBlockEntity.TAG_TWIN), "Second console not saved");
+                    check(saved.contains(PanelBlockEntity.TAG_PIECES), "Second console not saved");
                     BlockPos abs = helper.absolutePos(pos);
                     helper.getLevel().destroyBlock(abs, true);
                     List<ItemEntity> drops = helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(abs).inflate(2));
@@ -209,7 +209,7 @@ public class DoubleHalfPanelGameTests {
         add(first, PanelElements.BUTTON.create(), 2, 2, FrequencyPair.EMPTY);
         Player player = player(helper);
         check(addOnFloor(helper, player, pos, new ItemStack(CCContent.HALF_CONTROL_PANEL.get()), 0.5, 0.75), "No second console");
-        PanelBlockEntity second = first.twin();
+        PanelBlockEntity second = first.piece(2);
         add(second, PanelElements.LAMP.create(), 4, 2, FrequencyPair.EMPTY);
         add(second, PanelElements.LAMP.create(), 8, 2, FrequencyPair.EMPTY);
 
@@ -221,19 +221,19 @@ public class DoubleHalfPanelGameTests {
         WrenchablePanelBlock block = (WrenchablePanelBlock) helper.getBlockState(pos).getBlock();
         block.onSneakWrenched(helper.getBlockState(pos), new UseOnContext(player, InteractionHand.MAIN_HAND, onFirst));
         BlockState state = helper.getBlockState(pos);
-        check(state.is(block) && !PanelBlock.isDouble(state), "Block gone or still double: " + state);
+        check(state.is(block) && console(helper, pos).consoles().size() == 1, "Block gone or still double: " + state);
         check(state.getValue(FaceAttachedHorizontalDirectionalBlock.FACING) == Direction.SOUTH, "The one left is not the second: " + state);
         PanelBlockEntity left = console(helper, pos);
-        check(left.twin() == null && left.getLayout().elementCount() == 2, "The second console's parts are not what is left");
+        check(left.slot() == 2 && left.getLayout().elementCount() == 2, "The second console's parts are not what is left");
         check(left.collisionShape().bounds().minZ > 0.5 - EPS, "What is left is not in the south half: " + left.collisionShape().bounds());
         check(player.isCreative() || player.getInventory().countItem(CCContent.HALF_CONTROL_PANEL.get().asItem()) == 1,
                 "The wrench gave back no console");
 
         check(addOnFloor(helper, player, pos, new ItemStack(CCContent.HALF_CONTROL_PANEL.get()), 0.5, 0.25), "No new second console");
-        check(left.twin() != null, "New second console missing");
+        check(left.piece(1) != null && left.piece(2) == left, "New second console missing");
         BlockHitResult onSecond = new BlockHitResult(Vec3.atLowerCornerOf(abs).add(0.5, 0.125, 0.25), Direction.UP, abs, false);
         block.onSneakWrenched(helper.getBlockState(pos), new UseOnContext(player, InteractionHand.MAIN_HAND, onSecond));
-        check(!PanelBlock.isDouble(helper.getBlockState(pos)) && console(helper, pos).getLayout().elementCount() == 2,
+        check(!(console(helper, pos).consoles().size() == 2) && console(helper, pos).getLayout().elementCount() == 2,
                 "Wrenching the second console took the wrong one");
         player.setShiftKeyDown(false);
         helper.succeed();
@@ -254,12 +254,12 @@ public class DoubleHalfPanelGameTests {
                 .setValue(PanelBlock.HALF, Half.TOP));
         BlockPos wallAbs = helper.absolutePos(wall);
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CCContent.HALF_CONTROL_PANEL.get()));
-        check(PanelBlock.addTwin(helper.getLevel(), player, InteractionHand.MAIN_HAND,
+        check(PanelBlock.addPiece(helper.getLevel(), player, InteractionHand.MAIN_HAND,
                 new BlockHitResult(Vec3.atLowerCornerOf(wallAbs).add(0.5, 0.25, 0), Direction.NORTH, wallAbs, false)),
                 "The wall console's other half took no console");
         PanelBlockEntity wallConsole = console(helper, onWall);
-        check(wallConsole.twin() != null && wallConsole.twin().getBlockState().getValue(PanelBlock.HALF) == Half.BOTTOM
-                        && wallConsole.twin().getBlockState().getValue(FaceAttachedHorizontalDirectionalBlock.FACING) == Direction.NORTH,
+        check(wallConsole.piece(2) != null && wallConsole.piece(2).getBlockState().getValue(PanelBlock.HALF) == Half.BOTTOM
+                        && wallConsole.piece(2).getBlockState().getValue(FaceAttachedHorizontalDirectionalBlock.FACING) == Direction.NORTH,
                 "Second wall console not in the bottom half facing out");
         AABB wallBox = wallConsole.collisionShape().bounds();
         check(wallBox.minY < EPS && wallBox.maxY > 1 - EPS, "Wall bodies do not fill the block's height: " + wallBox);
@@ -273,12 +273,12 @@ public class DoubleHalfPanelGameTests {
                 .setValue(PanelBlock.HALF, Half.TOP));
         BlockPos roofAbs = helper.absolutePos(roof);
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CCContent.HALF_CONTROL_PANEL.get()));
-        check(PanelBlock.addTwin(helper.getLevel(), player, InteractionHand.MAIN_HAND,
+        check(PanelBlock.addPiece(helper.getLevel(), player, InteractionHand.MAIN_HAND,
                 new BlockHitResult(Vec3.atLowerCornerOf(roofAbs).add(0.5, 0, 0.75), Direction.DOWN, roofAbs, false)),
                 "The ceiling console's other half took no console");
         PanelBlockEntity ceilingConsole = console(helper, hanging);
-        check(ceilingConsole.twin() != null
-                        && ceilingConsole.twin().getBlockState().getValue(FaceAttachedHorizontalDirectionalBlock.FACING) == Direction.SOUTH,
+        check(ceilingConsole.piece(2) != null
+                        && ceilingConsole.piece(2).getBlockState().getValue(FaceAttachedHorizontalDirectionalBlock.FACING) == Direction.SOUTH,
                 "Second ceiling console does not face the other way");
         AABB ceilingBox = ceilingConsole.collisionShape().bounds();
         check(ceilingBox.minZ < EPS && ceilingBox.maxZ > 1 - EPS, "Ceiling bodies do not fill the block: " + ceilingBox);
@@ -289,7 +289,7 @@ public class DoubleHalfPanelGameTests {
                 "The copycat's other half took no console");
         check(!addOnFloor(helper, player, new BlockPos(1, 1, 1), new ItemStack(CCContent.COPYCAT_HALF_CONTROL_PANEL.get()), 0.5, 0.75),
                 "A console went into an empty block");
-        PanelBlockEntity secondCopy = firstCopy.twin();
+        PanelBlockEntity secondCopy = firstCopy.piece(2);
         check(secondCopy != null, "No second copycat console");
         firstCopy.setMaterial(Blocks.OAK_PLANKS.defaultBlockState(), new ItemStack(Items.OAK_PLANKS));
         secondCopy.setMaterial(Blocks.GLOWSTONE.defaultBlockState(), new ItemStack(Items.GLOWSTONE));
@@ -307,11 +307,11 @@ public class DoubleHalfPanelGameTests {
         PanelBlockEntity b = placeHalf(helper, CCContent.HALF_CONTROL_PANEL.get(), east);
         check(addOnFloor(helper, player, west, new ItemStack(CCContent.HALF_CONTROL_PANEL.get()), 0.5, 0.75), "No second console in the west block");
         check(helper.getBlockState(east).getValue(PanelBlock.CONNECT_W), "First consoles not joined");
-        check(!a.twin().getBlockState().getValue(PanelBlock.CONNECT_W) && !a.twin().getBlockState().getValue(PanelBlock.CONNECT_E),
+        check(!a.piece(2).getBlockState().getValue(PanelBlock.CONNECT_W) && !a.piece(2).getBlockState().getValue(PanelBlock.CONNECT_E),
                 "A second console joined a half that is empty");
         check(addOnFloor(helper, player, east, new ItemStack(CCContent.HALF_CONTROL_PANEL.get()), 0.5, 0.75), "No second console in the east block");
-        check(a.twin().getBlockState().getValue(PanelBlock.CONNECT_W), "Second consoles not joined (west block)");
-        check(b.twin().getBlockState().getValue(PanelBlock.CONNECT_E), "Second consoles not joined (east block)");
+        check(a.piece(2).getBlockState().getValue(PanelBlock.CONNECT_W), "Second consoles not joined (west block)");
+        check(b.piece(2).getBlockState().getValue(PanelBlock.CONNECT_E), "Second consoles not joined (east block)");
         check(helper.getBlockState(west).getValue(PanelBlock.CONNECT_E) && helper.getBlockState(east).getValue(PanelBlock.CONNECT_W),
                 "First consoles came apart");
         check(PanelBlock.joinedConsoles(helper.getLevel(), helper.absolutePos(west), 8).size() == 2, "Joined group is not two");
@@ -345,7 +345,7 @@ public class DoubleHalfPanelGameTests {
         ItemStack copy = new ItemStack(CCContent.HALF_CONTROL_PANEL.get());
         first.writeToItem(copy);
         check(addOnFloor(helper, player(helper), pos, copy, 0.5, 0.75), "The free half took no console");
-        PanelBlockEntity second = first.twin();
+        PanelBlockEntity second = first.piece(2);
         PanelElement other = second.getLayout().elements().get(0);
         check(first.getLayout().elementById(lever.id()).isPresent(), "The console that was there got new ids");
         check(first.holding(other.id()) == second, "The second console's switch is taken for the first's");
@@ -371,8 +371,7 @@ public class DoubleHalfPanelGameTests {
         BlockPos[] at = { near };
         boolean[] alive = { true };
         BlockState state = CCContent.HALF_CONTROL_PANEL.getDefaultState()
-                .setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.FLOOR)
-                .setValue(PanelBlock.DOUBLE, true);
+                .setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.FLOOR);
         PanelBlockEntity carried = (PanelBlockEntity) CCContent.HALF_CONTROL_PANEL.get().newBlockEntity(BlockPos.ZERO, state);
         carried.setHost(new dev.mccastle91.createcontrolling.panel.ConsoleHost() {
             @Override
@@ -393,9 +392,10 @@ public class DoubleHalfPanelGameTests {
                 return alive[0];
             }
         });
+        carried.addPiece(state.setValue(PanelBlock.HALF, Half.BOTTOM));
         carried.setLevel(helper.getLevel());
         LampElement one = add(carried, PanelElements.LAMP.create(), 3, 2, frequency);
-        LampElement two = add(carried.twin(), PanelElements.LAMP.create(), 3, 2, frequency);
+        LampElement two = add(carried.piece(2), PanelElements.LAMP.create(), 3, 2, frequency);
         helper.startSequence()
                 .thenExecuteAfter(2, () -> check(sender.clickElement(lever.id(), 1f, 1f, false), "The switch did not move"))
                 .thenWaitUntil(() -> check(one.receivedStrength() == 15 && two.receivedStrength() == 15, "The lamps did not light"))
@@ -405,7 +405,7 @@ public class DoubleHalfPanelGameTests {
                     int first = one.receivedStrength(), second = two.receivedStrength();
                     alive[0] = false;
                     carried.unloadLinkPorts();
-                    carried.twin().unloadLinkPorts();
+                    carried.piece(2).unloadLinkPorts();
                     check(first == 0, "The first console still hears a link out of range");
                     check(second == 0, "The second console still hears a link out of range");
                 })
@@ -416,7 +416,7 @@ public class DoubleHalfPanelGameTests {
     @GameTest(template = EMPTY)
     public void theNearConsoleHidesThePartsBehindIt(GameTestHelper helper) {
         PanelBlockEntity first = placeDouble(helper, CCContent.HALF_CONTROL_PANEL.get(), new BlockPos(2, 1, 2), Half.BOTTOM);
-        PanelBlockEntity second = first.twin();
+        PanelBlockEntity second = first.piece(2);
         for (PanelBlockEntity one : first.consoles())
             one.setShape(dev.mccastle91.createcontrolling.panel.ConsoleShape.of(45, 1));
         ButtonElement far = add(second, PanelElements.BUTTON.create(), 6, 2, FrequencyPair.EMPTY);
@@ -437,7 +437,7 @@ public class DoubleHalfPanelGameTests {
         for (Half half : Half.values()) {
             BlockPos pos = new BlockPos(half == Half.TOP ? 1 : 3, 1, 2);
             PanelBlockEntity first = placeDouble(helper, CCContent.HALF_CONTROL_PANEL.get(), pos, half);
-            PanelBlockEntity second = first.twin();
+            PanelBlockEntity second = first.piece(2);
             for (PanelBlockEntity taller : first.consoles()) {
                 for (PanelBlockEntity one : first.consoles())
                     one.setShape(dev.mccastle91.createcontrolling.panel.ConsoleShape.of(0, one == taller ? 12 : 2));
@@ -452,20 +452,38 @@ public class DoubleHalfPanelGameTests {
     /** Create's Schematicannon has to be given both consoles it prints. */
     @GameTest(template = EMPTY)
     public void aSchematicPaysForBothConsoles(GameTestHelper helper) {
+        BlockPos pos = new BlockPos(2, 1, 2);
         for (Block block : new Block[] { CCContent.HALF_CONTROL_PANEL.get(), CCContent.COPYCAT_HALF_CONTROL_PANEL.get(),
                 CCContent.CONTROL_PANEL.get() }) {
-            boolean half = block.defaultBlockState().hasProperty(PanelBlock.DOUBLE);
-            check(printed(block.defaultBlockState(), block) == 1, "A single console should cost one: " + block);
-            if (half)
-                check(printed(block.defaultBlockState().setValue(PanelBlock.DOUBLE, true), block) == 2,
-                        "Two consoles in a block should cost two: " + block);
+            check(paidFor(block.defaultBlockState(), null, block) == 1, "A single console should cost one: " + block);
+            helper.setBlock(pos, Blocks.AIR.defaultBlockState());
+            if (block == CCContent.CONTROL_PANEL.get())
+                continue;
+            PanelBlockEntity first = placeDouble(helper, block, pos, Half.TOP);
+            BlockState state = helper.getBlockState(pos);
+            check(paidFor(state, first, block) == 2, "Two consoles in a block should cost two: " + block);
+
+            // and it gets both of them, blank as every printed console is
+            add(first.piece(2), PanelElements.LAMP.create(), 3, 2, FrequencyPair.EMPTY);
+            CompoundTag data = com.simibubi.create.foundation.utility.BlockHelper.prepareBlockEntityData(
+                    //? if >=1.21
+                    helper.getLevel(),
+                    state, first);
+            BlockPos printed = pos.east();
+            com.simibubi.create.foundation.utility.BlockHelper.placeSchematicBlock(helper.getLevel(), state,
+                    helper.absolutePos(printed), new ItemStack(block), data);
+            PanelBlockEntity copy = console(helper, printed);
+            check(copy.consoles().size() == 2 && copy.piece(2).getBlockState().getValue(FaceAttachedHorizontalDirectionalBlock.FACING)
+                    == first.piece(2).getBlockState().getValue(FaceAttachedHorizontalDirectionalBlock.FACING), "The second console was not printed: " + block);
+            check(copy.piece(2).getLayout().elementCount() == 0, "A printed console came with parts nobody paid for: " + block);
+            helper.setBlock(printed, Blocks.AIR.defaultBlockState());
         }
         helper.succeed();
     }
 
-    private static int printed(BlockState state, Block block) {
+    static int paidFor(BlockState state, PanelBlockEntity console, Block block) {
         int count = 0;
-        for (var needed : com.simibubi.create.content.schematics.requirement.ItemRequirement.of(state, null).getRequiredItems())
+        for (var needed : com.simibubi.create.content.schematics.requirement.ItemRequirement.of(state, console).getRequiredItems())
             if (needed.stack.is(block.asItem()))
                 count += needed.stack.getCount();
         return count;
@@ -488,7 +506,9 @@ public class DoubleHalfPanelGameTests {
     }
 
     private static void onPlace(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent event) {
-        if (CLAIMED.contains(event.getPos()))
+        if (CLAIMED.contains(event.getPos())
+                || event instanceof net.neoforged.neoforge.event.level.BlockEvent.EntityMultiPlaceEvent several
+                && several.getReplacedBlockSnapshots().stream().anyMatch(one -> CLAIMED.contains(one.getPos())))
             event.setCanceled(true);
     }
     //?} else {
@@ -498,12 +518,18 @@ public class DoubleHalfPanelGameTests {
     }
 
     private static void onPlace(net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent event) {
-        if (CLAIMED.contains(event.getPos()))
+        if (CLAIMED.contains(event.getPos())
+                || event instanceof net.minecraftforge.event.level.BlockEvent.EntityMultiPlaceEvent several
+                && several.getReplacedBlockSnapshots().stream().anyMatch(one -> CLAIMED.contains(one.getPos())))
             event.setCanceled(true);
     }
     *///?}
 
-    private static void claim(BlockPos abs) {
+    static void unclaim(BlockPos abs) {
+        CLAIMED.remove(abs);
+    }
+
+    static void claim(BlockPos abs) {
         if (!claiming) {
             claiming = true;
             EVENTS.addListener(DoubleHalfPanelGameTests::onBreak);
@@ -524,7 +550,7 @@ public class DoubleHalfPanelGameTests {
         claim(abs);
         block.onSneakWrenched(helper.getBlockState(pos), wrenchAt(player, abs, 0.75));
         CLAIMED.remove(abs);
-        check(PanelBlock.isDouble(helper.getBlockState(pos)) && first.twin() != null, "A console was taken out of a claimed block");
+        check((console(helper, pos).consoles().size() == 2) && first.piece(2) != null, "A console was taken out of a claimed block");
         check(player.getInventory().countItem(CCContent.HALF_CONTROL_PANEL.get().asItem()) == 0, "The wrench gave a console away");
         helper.succeed();
     }
@@ -548,15 +574,58 @@ public class DoubleHalfPanelGameTests {
         claim(abs);
         useItem(player, stack, abs.below(), 0.5, 0.75);
         CLAIMED.remove(abs);
-        check(!PanelBlock.isDouble(helper.getBlockState(pos)), "A console went into a claimed block");
+        check(!(console(helper, pos).consoles().size() == 2), "A console went into a claimed block");
         check(player.getMainHandItem().getCount() == 2, "A refused console was used up");
         check(console(helper, pos).getLayout().elementById(button.id()).isPresent(), "The first console lost its parts");
         useItem(player, player.getMainHandItem(), abs.below(), 0.5, 0.75);
-        check(PanelBlock.isDouble(helper.getBlockState(pos)), "Outside a claim the item should add the second console");
+        check((console(helper, pos).consoles().size() == 2), "Outside a claim the item should add the second console");
         check(player.getMainHandItem().getCount() == 1, "One console should be used up, "
                 + player.getMainHandItem().getCount() + " left");
-        check(console(helper, pos).getLayout().elementById(button.id()).isPresent() && console(helper, pos).twin() != null,
+        check(console(helper, pos).getLayout().elementById(button.id()).isPresent() && console(helper, pos).piece(2) != null,
                 "The two consoles are not both there");
+        helper.succeed();
+    }
+
+    /** A claim next door refuses a change to its own block only: the piece is added and paid for all the same. */
+    @GameTest(template = EMPTY)
+    public void aNeighboursClaimDoesNotGiveThePieceBack(GameTestHelper helper) {
+        BlockPos pos = new BlockPos(2, 1, 2), beside = pos.east();
+        helper.setBlock(pos.below(), Blocks.STONE.defaultBlockState());
+        // in line with the console to come, so the claimed block's own state changes as the two join
+        helper.setBlock(beside, CCContent.HALF_CONTROL_PANEL.getDefaultState()
+                .setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.FLOOR)
+                .setValue(FaceAttachedHorizontalDirectionalBlock.FACING, Direction.SOUTH)
+                .setValue(PanelBlock.HALF, Half.TOP));
+        PanelBlockEntity alone = placeHalf(helper, CCContent.HALF_CONTROL_PANEL.get(), pos);
+        Player player = player(helper);
+        claim(helper.absolutePos(beside));
+        useItem(player, new ItemStack(CCContent.HALF_CONTROL_PANEL.get(), 2), helper.absolutePos(pos.below()), 0.5, 0.75);
+        CLAIMED.remove(helper.absolutePos(beside));
+        check(alone.consoles().size() == 2, "The neighbour's claim kept the console out");
+        check(player.getMainHandItem().getCount() == 1, "The console was added for free");
+        check(helper.getBlockState(beside).getValue(PanelBlock.CONNECT_E), "The two did not join: " + helper.getBlockState(beside));
+        helper.succeed();
+    }
+
+    /** The first console wrenched out next to a claim: it is in the player's hands or in the block, never both. */
+    @GameTest(template = EMPTY)
+    public void aNeighboursClaimDoesNotDoubleTheConsoleTaken(GameTestHelper helper) {
+        BlockPos pos = new BlockPos(2, 1, 2), beside = pos.east();
+        placeDouble(helper, CCContent.HALF_CONTROL_PANEL.get(), pos, Half.TOP);
+        placeHalf(helper, CCContent.HALF_CONTROL_PANEL.get(), beside);
+        PanelBlock.refreshConnections(helper.getLevel(), helper.absolutePos(pos));
+        check(PanelBlock.connected(helper.getBlockState(beside), PanelBlock.CONNECT_E)
+                || PanelBlock.connected(helper.getBlockState(beside), PanelBlock.CONNECT_W), "The neighbour is not joined");
+        Player player = player(helper);
+        player.setShiftKeyDown(true);
+        ItemStack wrench = new ItemStack(AllItems.WRENCH.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND, wrench);
+        claim(helper.absolutePos(beside));
+        wrench.useOn(wrenchAt(player, helper.absolutePos(pos), 0.25));
+        CLAIMED.remove(helper.absolutePos(beside));
+        int held = player.getInventory().countItem(CCContent.HALF_CONTROL_PANEL.get().asItem());
+        int standing = console(helper, pos).consoles().size();
+        check(held == (player.isCreative() ? 0 : 1) && standing == 1, held + " in hand and " + standing + " in the block, of two consoles");
         helper.succeed();
     }
 
@@ -575,7 +644,7 @@ public class DoubleHalfPanelGameTests {
         //?} else {
         /*var event = net.minecraftforge.common.ForgeHooks.onRightClickBlock(player, InteractionHand.MAIN_HAND, below, hit);
         *///?}
-        check(!event.isCanceled() && !PanelBlock.isDouble(helper.getBlockState(pos)),
+        check(!event.isCanceled() && !(console(helper, pos).consoles().size() == 2),
                 "The console was added before the crafting table had the click");
         helper.succeed();
     }
@@ -584,10 +653,10 @@ public class DoubleHalfPanelGameTests {
     public void takingOutAGlowingCopycatPutsItsLightOut(GameTestHelper helper) {
         BlockPos pos = new BlockPos(2, 1, 2);
         PanelBlockEntity first = placeDouble(helper, CCContent.COPYCAT_HALF_CONTROL_PANEL.get(), pos, Half.TOP);
-        first.twin().setMaterial(Blocks.GLOWSTONE.defaultBlockState(), new ItemStack(Items.GLOWSTONE));
+        first.piece(2).setMaterial(Blocks.GLOWSTONE.defaultBlockState(), new ItemStack(Items.GLOWSTONE));
         BlockPos abs = helper.absolutePos(pos);
         check(helper.getBlockState(pos).getLightEmission(helper.getLevel(), abs) == 15, "The glowstone copy gives no light");
-        ((PanelBlock) helper.getBlockState(pos).getBlock()).takeTwin(helper.getLevel(), abs, first.twin());
+        PanelBlock.takePiece(helper.getLevel(), abs, first.piece(2));
         check(helper.getBlockState(pos).getLightEmission(helper.getLevel(), abs) == 0, "The light stayed after its console was taken out");
         helper.succeed();
     }
@@ -597,7 +666,7 @@ public class DoubleHalfPanelGameTests {
     public void eachCopycatShowsTheBlockItCopies(GameTestHelper helper) {
         BlockPos pos = new BlockPos(2, 1, 2);
         PanelBlockEntity first = placeDouble(helper, CCContent.COPYCAT_HALF_CONTROL_PANEL.get(), pos, Half.TOP);
-        PanelBlockEntity second = first.twin();
+        PanelBlockEntity second = first.piece(2);
         first.setMaterial(Blocks.OAK_PLANKS.defaultBlockState(), new ItemStack(Items.OAK_PLANKS));
         second.setMaterial(Blocks.GLASS.defaultBlockState(), new ItemStack(Items.GLASS));
         BlockPos abs = helper.absolutePos(pos);
@@ -613,7 +682,7 @@ public class DoubleHalfPanelGameTests {
     @GameTest(template = EMPTY)
     public void aComputerTellsTheTwoApart(GameTestHelper helper) {
         PanelBlockEntity first = placeDouble(helper, CCContent.HALF_CONTROL_PANEL.get(), new BlockPos(2, 1, 2), Half.TOP);
-        PanelBlockEntity second = first.twin();
+        PanelBlockEntity second = first.piece(2);
         for (PanelBlockEntity one : first.consoles())
             check(dev.mccastle91.createcontrolling.compat.computercraft.ConsoleGroup.select(first,
                     dev.mccastle91.createcontrolling.compat.computercraft.ConsoleGroup.describe(one)) == one,
@@ -656,8 +725,8 @@ public class DoubleHalfPanelGameTests {
 
                 // with the first taken out, the second stays as it stood
                 BlockPos abs = helper.absolutePos(pos);
-                AABB body = first.twin().collisionShape().bounds();
-                ((PanelBlock) helper.getBlockState(pos).getBlock()).takeTwin(helper.getLevel(), abs, first);
+                AABB body = first.piece(2).collisionShape().bounds();
+                PanelBlock.takePiece(helper.getLevel(), abs, first);
                 PanelBlockEntity left = console(helper, pos);
                 check(left.getBlockState().getValue(FaceAttachedHorizontalDirectionalBlock.FACING) == facing
                                 && left.collisionShape().bounds().equals(body),
@@ -667,7 +736,7 @@ public class DoubleHalfPanelGameTests {
     }
 
     private static void checkSecond(PanelBlockEntity first, Direction facing, Half half, String which) {
-        PanelBlockEntity second = first.twin();
+        PanelBlockEntity second = first.piece(2);
         check(second != null, which + ": no second console");
         check(second.getBlockState().getValue(FaceAttachedHorizontalDirectionalBlock.FACING) == facing,
                 which + ": the second console should face " + facing + ": " + second.getBlockState());

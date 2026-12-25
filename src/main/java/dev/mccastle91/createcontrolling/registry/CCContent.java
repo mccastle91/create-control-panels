@@ -17,10 +17,12 @@ import dev.mccastle91.createcontrolling.compat.create.contraption.ConsoleMovingI
 //? if neoforge {
 import dev.mccastle91.createcontrolling.compat.drivebysable.DriveBySableCompat;
 //?}
+import dev.mccastle91.createcontrolling.item.ConsoleBlockItem;
 import dev.mccastle91.createcontrolling.item.PanelBlueprintItem;
 import dev.mccastle91.createcontrolling.panel.CCTypes;
 import dev.mccastle91.createcontrolling.panel.CabinetKind;
 import dev.mccastle91.createcontrolling.panel.ConsoleShape;
+import dev.mccastle91.createcontrolling.panel.CornerKind;
 import dev.mccastle91.createcontrolling.panel.PanelBlock;
 import dev.mccastle91.createcontrolling.panel.CreatePanelBlockEntity;
 import net.minecraft.world.level.block.SoundType;
@@ -81,7 +83,7 @@ public final class CCContent {
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
                     .noOcclusion())
-            .simpleItem()
+            .item(ConsoleBlockItem::new).build()
             .register();
 
     /** A console that takes the look of a block applied to it; everything else is the same console. */
@@ -91,7 +93,7 @@ public final class CCContent {
                     .strength(1.5f)
                     .sound(SoundType.NETHERITE_BLOCK)
                     .noOcclusion())
-            .simpleItem()
+            .item(ConsoleBlockItem::new).build()
             .register();
 
     /**
@@ -117,6 +119,80 @@ public final class CCContent {
                     .noOcclusion())
             .item(dev.mccastle91.createcontrolling.item.HalfConsoleItem::new)
             .build()
+            .register();
+
+    // --- Corner consoles: two faces meeting at a crease (see CornerGeometry) ---
+
+    public static final BlockEntry<WrenchablePanelBlock> OUTER_CORNER_PANEL = REGISTRATE
+            .block("outer_corner_panel", p -> consoleBlock(PanelBlock.asCorner(p, CornerKind.OUTER), null))
+            .properties(p -> p.mapColor(MapColor.STONE)
+                    .strength(1.5f)
+                    .sound(SoundType.NETHERITE_BLOCK)
+                    .noOcclusion())
+            .item(ConsoleBlockItem::new).build()
+            .register();
+
+    public static final BlockEntry<CopycatConsoleBlock> COPYCAT_OUTER_CORNER_PANEL = REGISTRATE
+            .block("copycat_outer_corner_panel", p -> copycatConsoleBlock(PanelBlock.asCorner(p, CornerKind.OUTER), null))
+            .properties(p -> p.mapColor(MapColor.GLOW_LICHEN)
+                    .strength(1.5f)
+                    .sound(SoundType.NETHERITE_BLOCK)
+                    .noOcclusion())
+            .item(ConsoleBlockItem::new).build()
+            .register();
+
+    public static final BlockEntry<WrenchablePanelBlock> INNER_CORNER_PANEL = REGISTRATE
+            .block("inner_corner_panel", p -> consoleBlock(PanelBlock.asCorner(p, CornerKind.INNER), null))
+            .properties(p -> p.mapColor(MapColor.STONE)
+                    .strength(1.5f)
+                    .sound(SoundType.NETHERITE_BLOCK)
+                    .noOcclusion())
+            .item(ConsoleBlockItem::new).build()
+            .register();
+
+    public static final BlockEntry<CopycatConsoleBlock> COPYCAT_INNER_CORNER_PANEL = REGISTRATE
+            .block("copycat_inner_corner_panel", p -> copycatConsoleBlock(PanelBlock.asCorner(p, CornerKind.INNER), null))
+            .properties(p -> p.mapColor(MapColor.GLOW_LICHEN)
+                    .strength(1.5f)
+                    .sound(SoundType.NETHERITE_BLOCK)
+                    .noOcclusion())
+            .item(ConsoleBlockItem::new).build()
+            .register();
+
+    public static final BlockEntry<WrenchablePanelBlock> HALF_OUTER_CORNER_PANEL = REGISTRATE
+            .block("half_outer_corner_panel", p -> consoleBlock(PanelBlock.asCorner(PanelBlock.asHalfPanel(p), CornerKind.OUTER), null))
+            .properties(p -> p.mapColor(MapColor.STONE)
+                    .strength(1.5f)
+                    .sound(SoundType.NETHERITE_BLOCK)
+                    .noOcclusion())
+            .item(dev.mccastle91.createcontrolling.item.HalfConsoleItem::new).build()
+            .register();
+
+    public static final BlockEntry<CopycatConsoleBlock> COPYCAT_HALF_OUTER_CORNER_PANEL = REGISTRATE
+            .block("copycat_half_outer_corner_panel", p -> copycatConsoleBlock(PanelBlock.asCorner(PanelBlock.asHalfPanel(p), CornerKind.OUTER), null))
+            .properties(p -> p.mapColor(MapColor.GLOW_LICHEN)
+                    .strength(1.5f)
+                    .sound(SoundType.NETHERITE_BLOCK)
+                    .noOcclusion())
+            .item(dev.mccastle91.createcontrolling.item.HalfConsoleItem::new).build()
+            .register();
+
+    public static final BlockEntry<WrenchablePanelBlock> HALF_INNER_CORNER_PANEL = REGISTRATE
+            .block("half_inner_corner_panel", p -> consoleBlock(PanelBlock.asCorner(PanelBlock.asHalfPanel(p), CornerKind.INNER), null))
+            .properties(p -> p.mapColor(MapColor.STONE)
+                    .strength(1.5f)
+                    .sound(SoundType.NETHERITE_BLOCK)
+                    .noOcclusion())
+            .item(dev.mccastle91.createcontrolling.item.HalfConsoleItem::new).build()
+            .register();
+
+    public static final BlockEntry<CopycatConsoleBlock> COPYCAT_HALF_INNER_CORNER_PANEL = REGISTRATE
+            .block("copycat_half_inner_corner_panel", p -> copycatConsoleBlock(PanelBlock.asCorner(PanelBlock.asHalfPanel(p), CornerKind.INNER), null))
+            .properties(p -> p.mapColor(MapColor.GLOW_LICHEN)
+                    .strength(1.5f)
+                    .sound(SoundType.NETHERITE_BLOCK)
+                    .noOcclusion())
+            .item(dev.mccastle91.createcontrolling.item.HalfConsoleItem::new).build()
             .register();
 
     /** A console in a recess behind doors, half a block deep (see {@link CabinetKind}). */
@@ -177,6 +253,15 @@ public final class CCContent {
                     () -> new net.minecraft.world.item.crafting.SimpleCraftingRecipeSerializer<>(
                             dev.mccastle91.createcontrolling.item.KeyDyeRecipe::new));
 
+    //? if neoforge {
+    /** Recipes' blank-console ingredient (see {@link dev.mccastle91.createcontrolling.recipe.BlankConsoleIngredient}); on Forge it is registered with CraftingHelper instead. */
+    public static final Supplier<net.neoforged.neoforge.common.crafting.IngredientType<dev.mccastle91.createcontrolling.recipe.BlankConsoleIngredient>> BLANK_CONSOLE =
+            REGISTRATE.simple("blank_console", net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.INGREDIENT_TYPES,
+                    () -> new net.neoforged.neoforge.common.crafting.IngredientType<>(
+                            dev.mccastle91.createcontrolling.recipe.BlankConsoleIngredient.CODEC,
+                            dev.mccastle91.createcontrolling.recipe.BlankConsoleIngredient.STREAM_CODEC));
+    //?}
+
     /** A ring of keys (0.3.0): see {@link dev.mccastle91.createcontrolling.item.KeyRingItem}. */
     public static final ItemEntry<dev.mccastle91.createcontrolling.item.KeyRingItem> KEY_RING = REGISTRATE
             .item("key_ring", dev.mccastle91.createcontrolling.item.KeyRingItem::new)
@@ -190,7 +275,8 @@ public final class CCContent {
     public static final BlockEntityEntry<CreatePanelBlockEntity> CONTROL_PANEL_ENTITY = REGISTRATE
             .blockEntity("control_panel", CreatePanelBlockEntity::new)
             .validBlocks(CONTROL_PANEL, COPYCAT_CONTROL_PANEL, SURFACE_CABINET, EMBEDDED_CABINET,
-                    COPYCAT_SURFACE_CABINET, COPYCAT_EMBEDDED_CABINET, HALF_CONTROL_PANEL, COPYCAT_HALF_CONTROL_PANEL)
+                    COPYCAT_SURFACE_CABINET, COPYCAT_EMBEDDED_CABINET, HALF_CONTROL_PANEL, COPYCAT_HALF_CONTROL_PANEL,
+                    OUTER_CORNER_PANEL, COPYCAT_OUTER_CORNER_PANEL, INNER_CORNER_PANEL, COPYCAT_INNER_CORNER_PANEL, HALF_OUTER_CORNER_PANEL, COPYCAT_HALF_OUTER_CORNER_PANEL, HALF_INNER_CORNER_PANEL, COPYCAT_HALF_INNER_CORNER_PANEL)
             .register();
 
     public static final Supplier<ConsoleDisplayTarget> CONSOLE_DISPLAY_TARGET = REGISTRATE
@@ -209,9 +295,20 @@ public final class CCContent {
 
     /** Every block that is a console, cabinets included. */
     public static java.util.List<dev.mccastle91.createcontrolling.panel.PanelBlock> consoles() {
-        return java.util.List.of(CONTROL_PANEL.get(), COPYCAT_CONTROL_PANEL.get(), SURFACE_CABINET.get(),
+        java.util.List<dev.mccastle91.createcontrolling.panel.PanelBlock> all = new java.util.ArrayList<>(java.util.List.of(
+                CONTROL_PANEL.get(), COPYCAT_CONTROL_PANEL.get(), SURFACE_CABINET.get(),
                 EMBEDDED_CABINET.get(), COPYCAT_SURFACE_CABINET.get(), COPYCAT_EMBEDDED_CABINET.get(),
-                HALF_CONTROL_PANEL.get(), COPYCAT_HALF_CONTROL_PANEL.get());
+                HALF_CONTROL_PANEL.get(), COPYCAT_HALF_CONTROL_PANEL.get()));
+        all.addAll(corners());
+        return java.util.List.copyOf(all);
+    }
+
+    /** The eight corner consoles: outer, inner, half outer, half inner, each followed by its copycat. */
+    public static java.util.List<dev.mccastle91.createcontrolling.panel.PanelBlock> corners() {
+        return java.util.List.of(OUTER_CORNER_PANEL.get(), COPYCAT_OUTER_CORNER_PANEL.get(),
+                INNER_CORNER_PANEL.get(), COPYCAT_INNER_CORNER_PANEL.get(),
+                HALF_OUTER_CORNER_PANEL.get(), COPYCAT_HALF_OUTER_CORNER_PANEL.get(),
+                HALF_INNER_CORNER_PANEL.get(), COPYCAT_HALF_INNER_CORNER_PANEL.get());
     }
 
     /** Trigger registration (class init) and hand common code its type holders. */

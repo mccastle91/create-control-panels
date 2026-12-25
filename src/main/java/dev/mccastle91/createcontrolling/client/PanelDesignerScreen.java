@@ -10,11 +10,18 @@ import dev.mccastle91.createcontrolling.panel.BlueprintFile;
 import dev.mccastle91.createcontrolling.panel.ComponentCosts;
 import dev.mccastle91.createcontrolling.panel.ConsoleCasing;
 import dev.mccastle91.createcontrolling.panel.CCTypes;
+import dev.mccastle91.createcontrolling.panel.ConsoleOrientation;
 import dev.mccastle91.createcontrolling.panel.ConsoleShape;
+import dev.mccastle91.createcontrolling.panel.CornerGeometry;
+import dev.mccastle91.createcontrolling.panel.CornerKey;
+import dev.mccastle91.createcontrolling.panel.CornerKind;
+import dev.mccastle91.createcontrolling.panel.CornerSize;
 import dev.mccastle91.createcontrolling.panel.PanelFaceGeometry;
 import dev.mccastle91.createcontrolling.panel.MaterialList;
+import dev.mccastle91.createcontrolling.panel.PanelBlock;
 import dev.mccastle91.createcontrolling.panel.PanelBlockEntity;
 import dev.mccastle91.createcontrolling.panel.FacePaint;
+import dev.mccastle91.createcontrolling.panel.ConsoleReset;
 import dev.mccastle91.createcontrolling.panel.PanelEditOps;
 import dev.mccastle91.createcontrolling.panel.PanelLayout;
 import dev.mccastle91.createcontrolling.panel.element.AnalogElement;
@@ -98,7 +105,12 @@ public class PanelDesignerScreen extends Screen {
 
     /** The console being designed, or null when the screen is open on a blueprint. */
     private final BlockPos panelPos;
-    private final boolean twin;
+    /** The slot of the console being designed in its block (see {@link PanelBlockEntity#slot}). */
+    private final int slot;
+    /** For how many ticks that console has been gone. */
+    private int gone;
+    /** After this many the screen closes: when a block changes hands its data can come a moment after the block. */
+    private static final int GONE_TICKS = 2;
     /** The hand holding the blueprint being drawn on, or null when the screen is open on a console. */
     private final InteractionHand blueprintHand;
     /** The blueprint's design, as last read off the held item (see {@link #tick}). */
@@ -224,6 +236,23 @@ public class PanelDesignerScreen extends Screen {
     private Button doorButton;
     /** On a copycat console: hands the copied block back. Null on any other console. */
     private Button clearMaterialButton;
+    /** With nothing selected: takes the console back to blank, on a Shift-click only (see {@link #pressReset}). */
+    private ThemedButton resetButton;
+    /** The last Reset press found too little room and asked for a second one. */
+    private boolean resetArmed;
+    /** The Reset button's tooltip as last set. */
+    private Component resetShownTooltip;
+    private boolean resetShownArmed;
+
+    // --- Corners: the canvas shows one side's face at a time ------------------------
+    /** The side of a corner being designed (0 on any other console). */
+    private int side;
+    /** In the footer, shown only on a corner (and a corner's blueprint): swaps the side. */
+    private Button sideButton;
+    /** The shape sliders' reachable ranges on a corner, and what they were worked out for. */
+    private float[] angleRange, frontRange;
+    private PanelLayout rangeLayout;
+    private ConsoleShape rangeShape;
 
     // --- Paint mode: the face's drawing (see FacePaint) ----------------------------
     /** Whether the canvas paints instead of selecting and moving parts. */
@@ -246,7 +275,7 @@ public class PanelDesignerScreen extends Screen {
      */
     private final List<SentStroke> sentStrokes = new ArrayList<>();
 
-    private record SentStroke(java.util.Set<Integer> cells, @org.jetbrains.annotations.Nullable DyeColor color, int[] ticksLeft) {
+    private record SentStroke(int side, java.util.Set<Integer> cells, @org.jetbrains.annotations.Nullable DyeColor color, int[] ticksLeft) {
     }
 
     /** Room for the text between a row's - and + buttons. */
@@ -268,14 +297,10 @@ public class PanelDesignerScreen extends Screen {
     @org.jetbrains.annotations.Nullable
     private String optionTextKey;
 
-    public PanelDesignerScreen(BlockPos panelPos) {
-        this(panelPos, false);
-    }
-
-    public PanelDesignerScreen(BlockPos panelPos, boolean twin) {
+    public PanelDesignerScreen(BlockPos panelPos, int slot) {
         super(Component.translatable("gui.create_controlling.designer"));
         this.panelPos = panelPos;
-        this.twin = twin;
+        this.slot = slot;
         this.blueprintHand = null;
     }
 
@@ -283,7 +308,7 @@ public class PanelDesignerScreen extends Screen {
     public PanelDesignerScreen(InteractionHand hand) {
         super(Component.translatable("gui.create_controlling.blueprint_designer"));
         this.panelPos = null;
-        this.twin = false;
+        this.slot = 1;
         this.blueprintHand = hand;
     }
 
@@ -310,6 +335,14 @@ public class PanelDesignerScreen extends Screen {
             onClose();
             return;
         }
+        // taken out or broken by somebody: the next console to get its slot is not the one being designed
+        if (!onBlueprint()) {
+            gone = panel() == null ? gone + 1 : 0;
+            if (gone > GONE_TICKS) {
+                onClose();
+                return;
+            }
+        }
         if (partNameHold > 0)
             partNameHold--;
         sentStrokes.removeIf(sent -> --sent.ticksLeft()[0] <= 0);
@@ -318,7 +351,7 @@ public class PanelDesignerScreen extends Screen {
     private PanelBlockEntity panel() {
         if (panelPos != null && minecraft != null && minecraft.level != null
                 && minecraft.level.getBlockEntity(panelPos) instanceof PanelBlockEntity panel)
-            return twin ? panel.twin() : panel;
+            return panel.piece(slot);
         return null;
     }
 
@@ -404,6 +437,7 @@ public class PanelDesignerScreen extends Screen {
         angleSlider = null;
         frontSlider = null;
         slopeButton = null;
+        sideButton = null;
         doorButton = null;
         clearButton = null;
         saveButton = null;
@@ -435,6 +469,10 @@ public class PanelDesignerScreen extends Screen {
                 slopeButton = button(Component.empty(), b -> sendSlopeSwap(), sideX, shapeY, COLUMN - 2 - 24)
                         .tooltip(Component.translatable("gui.create_controlling.raised_edge.tooltip"));
         }
+        // corners are floor and ceiling only, so the Side button never meets the wall's slope button;
+        // a blueprint can take a corner's design later, so its button is always made and shown when it has one
+        if (slopeButton == null && doorButton == null)
+            sideButton = button(Component.empty(), b -> switchSide(), sideX, shapeY, COLUMN - 2 - 24);
         // edits apply as they are made, so the tick only closes, as on Create's menus
         addRenderableWidget(new ThemedButton(windowX + WINDOW_WIDTH - 6 - ThemedButton.ICON_SIZE,
                 footerY + (ConsoleGui.FOOTER_HEIGHT - ThemedButton.ICON_SIZE) / 2, AllIcons.I_CONFIRM,
@@ -541,7 +579,7 @@ public class PanelDesignerScreen extends Screen {
         eraserButton = button(Component.translatable("gui.create_controlling.paint.eraser"), b -> brush = null,
                 toolX, paintSwatchY, toolWidth).tooltip(Component.translatable("gui.create_controlling.paint.eraser.tooltip"));
         paintOnly.add(eraserButton);
-        paintOnly.add(button(Component.translatable("gui.create_controlling.paint.clear"), b -> send(op(PanelEditOps.OP_CLEAR_PAINT)),
+        paintOnly.add(button(Component.translatable("gui.create_controlling.paint.clear"), b -> send(withSide(op(PanelEditOps.OP_CLEAR_PAINT))),
                 toolX, paintSwatchY + 18, toolWidth).tooltip(Component.translatable("gui.create_controlling.paint.clear.tooltip")));
 
         // the last row of the column: the selected part's own name
@@ -560,6 +598,7 @@ public class PanelDesignerScreen extends Screen {
         // With nothing selected, the same spot names the console itself; a drawing has no name
         nameBox = null;
         clearMaterialButton = null;
+        resetButton = null;
         if (onBlueprint())
             return;
         nameBox = new EditBox(font, sideX + 4, y + 3, COLUMN - 2 - 8, 10, Component.translatable("gui.create_controlling.console_name"));
@@ -571,6 +610,13 @@ public class PanelDesignerScreen extends Screen {
         addRenderableWidget(nameBox);
         nameOnly.add(button(Component.translatable("gui.create_controlling.set_name"), b -> sendName(), sideX, y + 16, 58)
                 .tooltip(Component.translatable("gui.create_controlling.set_name.tooltip")));
+        // the row above Paint: back to blank, ready for a recipe
+        resetArmed = false;
+        resetShownArmed = false;
+        resetShownTooltip = resetTooltip(current);
+        resetButton = button(Component.translatable("gui.create_controlling.reset"), b -> pressReset(), sideX, y + 64, COLUMN - 2)
+                .tooltip(resetShownTooltip);
+        nameOnly.add(resetButton);
         // ...and, on a copycat console, takes the copied block off again
         if (current != null && current.casing() == ConsoleCasing.COPYCAT) {
             clearMaterialButton = button(Component.translatable("gui.create_controlling.clear_material"),
@@ -578,6 +624,41 @@ public class PanelDesignerScreen extends Screen {
                     .tooltip(Component.translatable("gui.create_controlling.clear_material.tooltip"));
             nameOnly.add(clearMaterialButton);
         }
+    }
+
+    /**
+     * Reset, on a Shift-click only so a stray click can't strip a console. When
+     * the player's inventory can't take everything that comes back, the first
+     * press only warns (the button asks to confirm) and a second one resets,
+     * the rest dropping at the player's feet. A creative player gets nothing
+     * back, so is never warned.
+     */
+    private void pressReset() {
+        PanelBlockEntity panel = panel();
+        if (!hasShiftDown() || panel == null || minecraft == null || minecraft.player == null)
+            return;
+        net.minecraft.world.entity.player.Player player = minecraft.player;
+        if (!resetArmed && !player.getAbilities().instabuild && !ConsoleReset.fits(player.getInventory().items,
+                ConsoleReset.returns(panel), ConsoleReset.needsCasing(panel) ? ConsoleReset.ANDESITE_CASING : null)) {
+            resetArmed = true;
+            return;
+        }
+        resetArmed = false;
+        send(op(PanelEditOps.OP_RESET));
+    }
+
+    /** What Reset does in one line, and what to expect of it in bullets while Shift is held. */
+    private Component resetTooltip(PanelBlockEntity panel) {
+        if (resetArmed)
+            return Component.translatable("gui.create_controlling.reset.confirm.tooltip");
+        MutableComponent text = Component.translatable("gui.create_controlling.reset.tooltip");
+        if (!hasShiftDown())
+            return text;
+        text.append("\n").append(Component.translatable("gui.create_controlling.reset.tooltip.removes").withStyle(ChatFormatting.GRAY));
+        text.append("\n").append(Component.translatable("gui.create_controlling.reset.tooltip.returns").withStyle(ChatFormatting.GRAY));
+        if (panel != null && ConsoleReset.needsCasing(panel))
+            text.append("\n").append(Component.translatable("gui.create_controlling.reset.tooltip.casing").withStyle(ChatFormatting.GRAY));
+        return text;
     }
 
     /** The footer's front-height slider: the least it is squeezed to by its caption, and the space between the two. */
@@ -667,7 +748,7 @@ public class PanelDesignerScreen extends Screen {
 
     private float[] dropSpot(PanelLayout layout, PanelElement sample, double mouseX, double mouseY) {
         return new float[] { sample.clampX(snap(faceX(mouseX) - sample.width() / 2)),
-                layout.clampY(sample, snap(faceY(mouseY) - sample.depth() / 2)) };
+                layout.clampY(side(), sample, snap(faceY(mouseY) - sample.depth() / 2)) };
     }
 
     private void dropCarried(double mouseX, double mouseY) {
@@ -677,7 +758,7 @@ public class PanelDesignerScreen extends Screen {
             return;
         float[] spot = dropSpot(layout, sample, mouseX, mouseY);
         // shown red: the server would put it, and charge for it, at the first free spot instead
-        if (!layout.isAreaFree(spot[0], spot[1], sample.width(), sample.depth(), null, sample instanceof LabelElement))
+        if (!placeable(layout, sample, spot[0], spot[1]))
             return;
         sendAdd(carriedType.id(), spot[0], spot[1]);
         playClick();
@@ -691,8 +772,7 @@ public class PanelDesignerScreen extends Screen {
             float[] spot = dropSpot(layout, sample, mouseX, mouseY);
             int x0 = canvasX + Math.round(spot[0] * SCALE), y0 = canvasY + Math.round(spot[1] * SCALE);
             int x1 = x0 + Math.round(sample.width() * SCALE), y1 = y0 + Math.round(sample.depth() * SCALE);
-            boolean fits = layout.isAreaFree(spot[0], spot[1], sample.width(), sample.depth(), null,
-                    sample instanceof LabelElement);
+            boolean fits = placeable(layout, sample, spot[0], spot[1]);
             graphics.pose().pushPose();
             graphics.pose().translate(0, 0, 300);
             drawFlatPart(graphics, sample, x0, y0, x1, y1);
@@ -836,9 +916,28 @@ public class PanelDesignerScreen extends Screen {
             return null;
         var block = half ? dev.mccastle91.createcontrolling.registry.CCContent.HALF_CONTROL_PANEL
                 : dev.mccastle91.createcontrolling.registry.CCContent.CONTROL_PANEL;
-        PanelBlockEntity stand = CCTypes.PANEL_BLOCK_ENTITY.get().create(BlockPos.ZERO, block.getDefaultState()
-                .setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.FLOOR)
-                .setValue(FaceAttachedHorizontalDirectionalBlock.FACING, net.minecraft.core.Direction.NORTH));
+        return stand(block.getDefaultState().setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.FLOOR));
+    }
+
+    /** A corner console to draw a corner blueprint's parts on: of its kind and size, on the floor or ceiling it is for. */
+    @org.jetbrains.annotations.Nullable
+    private static PanelBlockEntity cornerStand(CornerKey corner) {
+        if (CCTypes.PANEL_BLOCK_ENTITY == null)
+            return null;
+        boolean outer = corner.kind() == CornerKind.OUTER, half = corner.size() != CornerSize.FULL;
+        var block = outer ? half ? dev.mccastle91.createcontrolling.registry.CCContent.HALF_OUTER_CORNER_PANEL
+                : dev.mccastle91.createcontrolling.registry.CCContent.OUTER_CORNER_PANEL
+                : half ? dev.mccastle91.createcontrolling.registry.CCContent.HALF_INNER_CORNER_PANEL
+                : dev.mccastle91.createcontrolling.registry.CCContent.INNER_CORNER_PANEL;
+        var state = block.getDefaultState().setValue(FaceAttachedHorizontalDirectionalBlock.FACE,
+                corner.ceiling() ? AttachFace.CEILING : AttachFace.FLOOR);
+        return stand(half ? state.setValue(PanelBlock.SIZE, corner.size()) : state);
+    }
+
+    @org.jetbrains.annotations.Nullable
+    private static PanelBlockEntity stand(net.minecraft.world.level.block.state.BlockState state) {
+        PanelBlockEntity stand = CCTypes.PANEL_BLOCK_ENTITY.get().create(BlockPos.ZERO,
+                state.setValue(FaceAttachedHorizontalDirectionalBlock.FACING, net.minecraft.core.Direction.NORTH));
         // never placed in it, but an add-on's renderer may ask its console for the level (its clock, say)
         if (stand != null)
             stand.setLevel(net.minecraft.client.Minecraft.getInstance().level);
@@ -874,8 +973,7 @@ public class PanelDesignerScreen extends Screen {
                 CCClientHooks.SEND_BLUEPRINT_EDIT.accept(blueprintHand, op);
             return;
         }
-        if (twin)
-            op.putBoolean(PanelEditOps.KEY_TWIN, true);
+        op.putInt(PanelEditOps.KEY_PIECE, slot);
         if (CCClientHooks.SEND_EDIT != null)
             CCClientHooks.SEND_EDIT.accept(panelPos, op);
     }
@@ -894,7 +992,174 @@ public class PanelDesignerScreen extends Screen {
         tag.putString("Type", typeId);
         tag.putFloat("X", x);
         tag.putFloat("Y", y);
-        send(tag);
+        send(withSide(tag));
+    }
+
+    /** Puts the side being designed on an add, paint or clear_paint op; only a corner's ops carry one. */
+    private CompoundTag withSide(CompoundTag tag) {
+        PanelLayout layout = layout();
+        if (layout != null && layout.sides() > 1)
+            tag.putInt(PanelEditOps.KEY_SIDE, side());
+        return tag;
+    }
+
+    // --- Corners -------------------------------------------------------------------
+
+    /**
+     * The corner being designed, at the console's shape, or null if it is not
+     * a corner. A blueprint has a corner's kind, size and floor or ceiling but
+     * no shape: its crease is drawn, and kept to on the server, as on such a
+     * corner at the default slope ({@link CornerGeometry#drawn}).
+     */
+    @org.jetbrains.annotations.Nullable
+    private CornerGeometry corner() {
+        PanelBlockEntity panel = panel();
+        if (panel != null)
+            return PanelBlock.corner(panel.getBlockState(), panel.shape());
+        PanelLayout layout = onBlueprint() ? layout() : null;
+        CornerKey key = layout == null ? null : layout.corner();
+        return key == null ? null : CornerGeometry.drawn(key);
+    }
+
+    /** The side shown on the canvas: back to 0 if the layout has no such side. */
+    private int side() {
+        PanelLayout layout = layout();
+        return layout != null && layout.hasSide(side) ? side : 0;
+    }
+
+    /** How far down the side shown runs, px. */
+    private float depth(PanelLayout layout) {
+        return layout.faceDepth(side());
+    }
+
+    /** The crease on the side shown (see {@link CornerGeometry#creaseLine}), or null off a corner. */
+    @org.jetbrains.annotations.Nullable
+    private float[] crease() {
+        CornerGeometry corner = corner();
+        return corner == null ? null : corner.creaseLine(side());
+    }
+
+    /** Swaps the side shown; a selection, drag or stroke on the old side is let go. */
+    private void switchSide() {
+        side = 1 - side();
+        setPainting(painting);
+    }
+
+    /** "Side: Left" or "Side: Right", as seen standing at the corner's front point. */
+    private Component sideName() {
+        CornerGeometry corner = corner();
+        PanelBlockEntity panel = panel();
+        // a blueprint has no block: its sides are named as on a corner facing north, on the floor or ceiling it was drawn for
+        PanelLayout layout = layout();
+        boolean ceiling = layout != null && layout.corner() != null && layout.corner().ceiling();
+        ConsoleOrientation orientation = panel != null ? ConsoleOrientation.of(panel.getBlockState())
+                : ConsoleOrientation.of(ceiling ? AttachFace.CEILING : AttachFace.FLOOR, net.minecraft.core.Direction.NORTH);
+        boolean left = corner != null && corner.leftSide(orientation) == side();
+        return Component.translatable("gui.create_controlling.side",
+                Component.translatable(left ? "gui.create_controlling.side.left" : "gui.create_controlling.side.right"));
+    }
+
+    /** The topmost part on the side shown covering the point. */
+    @org.jetbrains.annotations.Nullable
+    private PanelElement elementAt(PanelLayout layout, float x, float y) {
+        List<PanelElement> elements = layout.elements();
+        for (int i = elements.size() - 1; i >= 0; i--)
+            if (elements.get(i).side() == side() && elements.get(i).contains(x, y))
+                return elements.get(i);
+        return null;
+    }
+
+    /**
+     * Whether {@code element} may be moved to ({@code x}, {@code y}) on the side
+     * shown, as the console will judge it. A blueprint's layout read off the
+     * item has the crease as drawn (see {@link PanelBlueprintItem#design}); one
+     * with no geometry is held to that crease here as well.
+     */
+    private boolean placeable(PanelLayout layout, PanelElement element, float x, float y) {
+        if (!layout.isAreaFree(side(), x, y, element.width(), element.depth(), element.reach(), element.id(),
+                element instanceof LabelElement))
+            return false;
+        CornerGeometry corner = layout.cornerGeometry() == null ? corner() : null;
+        return corner == null || corner.boxClear(side(), x, y, element.width(), element.depth(), element.reach());
+    }
+
+    /**
+     * How far the angle (index 0) and the front (index 1) can go on a corner
+     * before a part would cut into the crease: {lowest, highest} each, from
+     * {@link PanelLayout#limitAngle}/{@link PanelLayout#limitFront}; null off
+     * a corner. Worked out again only when the layout or the shape changes.
+     */
+    @org.jetbrains.annotations.Nullable
+    private float[][] shapeRanges() {
+        PanelBlockEntity panel = panel();
+        CornerGeometry corner = panel == null ? null : corner();
+        if (corner == null)
+            return null;
+        PanelLayout layout = panel.getLayout();
+        ConsoleShape shape = panel.shape();
+        if (layout != rangeLayout || !shape.equals(rangeShape) || angleRange == null) {
+            rangeLayout = layout;
+            rangeShape = shape;
+            angleRange = new float[] {
+                    PanelLayout.limitAngle(layout, corner.kind(), corner.size(), corner.turned(), shape, 0f),
+                    PanelLayout.limitAngle(layout, corner.kind(), corner.size(), corner.turned(), shape, ConsoleShape.MAX_ANGLE) };
+            frontRange = new float[] {
+                    PanelLayout.limitFront(layout, corner.kind(), corner.size(), corner.turned(), shape, 0f),
+                    PanelLayout.limitFront(layout, corner.kind(), corner.size(), corner.turned(), shape, ConsoleShape.BLOCK_PX) };
+        }
+        return new float[][] { angleRange, frontRange };
+    }
+
+    /**
+     * Fills a convex polygon (design px, as {@link FacePaint#clip} gives) on
+     * the canvas, one screen column at a time: what the world draws as one
+     * quad, the designer draws as the columns its pixels fall in.
+     */
+    private void fillPolygon(GuiGraphics graphics, float[][] polygon, int argb) {
+        if (polygon.length < 3)
+            return;
+        float minX = Float.MAX_VALUE, maxX = -Float.MAX_VALUE;
+        for (float[] p : polygon) {
+            minX = Math.min(minX, p[0]);
+            maxX = Math.max(maxX, p[0]);
+        }
+        for (int sx = (int) Math.floor(minX * SCALE); sx < (int) Math.ceil(maxX * SCALE); sx++) {
+            float x = (sx + 0.5f) / SCALE;
+            float top = Float.MAX_VALUE, bottom = -Float.MAX_VALUE;
+            for (int i = 0; i < polygon.length; i++) {
+                float[] a = polygon[i], b = polygon[(i + 1) % polygon.length];
+                if ((a[0] - x) * (b[0] - x) > 0 || a[0] == b[0])
+                    continue;
+                float y = a[1] + (x - a[0]) / (b[0] - a[0]) * (b[1] - a[1]);
+                top = Math.min(top, y);
+                bottom = Math.max(bottom, y);
+            }
+            int sy0 = Math.round(top * SCALE), sy1 = Math.round(bottom * SCALE);
+            if (sy1 > sy0)
+                graphics.fill(canvasX + sx, canvasY + sy0, canvasX + sx + 1, canvasY + sy1, argb);
+        }
+    }
+
+    /** On a corner: the other side's half of the face shaded, and the crease drawn along its edge. */
+    private void renderCrease(GuiGraphics graphics, PanelLayout layout) {
+        float[] crease = crease();
+        if (crease == null)
+            return;
+        float depth = depth(layout);
+        float[] beyond = { -crease[0], -crease[1], -crease[2] };
+        fillPolygon(graphics, FacePaint.clip(beyond, 0, 0, PanelElement.FACE_SIZE, depth), StyleColor.CREASE_BEYOND.argb());
+        // the line, a screen pixel wide, stepping along whichever way it runs the longer
+        int color = StyleColor.CREASE.argb();
+        boolean steep = Math.abs(crease[1]) < Math.abs(crease[0]);
+        int length = Math.round((steep ? depth : PanelElement.FACE_SIZE) * SCALE);
+        for (int i = 0; i < length; i++) {
+            float t = (i + 0.5f) / SCALE;
+            float other = steep ? -(crease[1] * t + crease[2]) / crease[0] : -(crease[0] * t + crease[2]) / crease[1];
+            int s = (int) Math.floor(other * SCALE);
+            int sx = steep ? s : i, sy = steep ? i : s;
+            if (sx >= 0 && sx < CANVAS && sy >= 0 && sy < Math.round(depth * SCALE))
+                graphics.fill(canvasX + sx, canvasY + sy, canvasX + sx + 1, canvasY + sy + 1, color);
+        }
     }
 
     private void sendMove(float x, float y) {
@@ -1550,9 +1815,9 @@ public class PanelDesignerScreen extends Screen {
         carried = ItemStack.EMPTY;
     }
 
-    /** The face's height on screen: the whole canvas, or its top half on a half panel. */
-    private static int faceHeight(@org.jetbrains.annotations.Nullable PanelLayout layout) {
-        return layout == null ? CANVAS : Math.round(layout.faceDepth() * SCALE);
+    /** The face's height on screen: the whole canvas, or its top half on a half panel (or a half corner's side). */
+    private int faceHeight(@org.jetbrains.annotations.Nullable PanelLayout layout) {
+        return layout == null ? CANVAS : Math.round(depth(layout) * SCALE);
     }
 
     private float faceX(double mouseX) {
@@ -1622,7 +1887,7 @@ public class PanelDesignerScreen extends Screen {
         if (button == 0 && mouseX >= canvasX && mouseX < canvasX + CANVAS && mouseY >= canvasY && mouseY < canvasY + faceHeight(layout())) {
             PanelLayout layout = layout();
             float fx = faceX(mouseX), fy = faceY(mouseY);
-            PanelElement hit = layout == null ? null : layout.elementAt(fx, fy).orElse(null);
+            PanelElement hit = layout == null ? null : elementAt(layout, fx, fy);
             selectedId = hit == null ? null : hit.id();
             if (hit != null) {
                 draggingId = hit.id();
@@ -1663,7 +1928,7 @@ public class PanelDesignerScreen extends Screen {
             PanelElement element = layout == null ? null : layout.elementById(draggingId).orElse(null);
             if (element != null) {
                 previewX = element.clampX(snap(faceX(mouseX) - dragOffsetX));
-                previewY = layout.clampY(element, snap(faceY(mouseY) - dragOffsetY));
+                previewY = layout.clampY(side(), element, snap(faceY(mouseY) - dragOffsetY));
                 dragMoved = true;
                 dragOffFace = !overFace(mouseX, mouseY);
                 return true;
@@ -1707,8 +1972,7 @@ public class PanelDesignerScreen extends Screen {
                 sendDelete();
                 playClick();
             } else if (element != null && dragMoved && (previewX != element.x() || previewY != element.y())
-                    && layout.isAreaFree(previewX, previewY, element.width(), element.depth(),
-                            element.id(), element instanceof LabelElement))
+                    && placeable(layout, element, previewX, previewY))
                 sendMove(previewX, previewY);
             draggingId = null;
             dragMoved = false;
@@ -2054,12 +2318,14 @@ public class PanelDesignerScreen extends Screen {
         if (layout == null)
             return;
         int[] cell = paintCell(mouseX, mouseY);
+        float[] crease = crease();
         int fromX = strokeLastX < 0 ? cell[0] : strokeLastX, fromY = strokeLastY < 0 ? cell[1] : strokeLastY;
         int steps = Math.max(Math.abs(cell[0] - fromX), Math.abs(cell[1] - fromY));
         for (int i = 0; i <= steps; i++) {
             int x = steps == 0 ? cell[0] : Math.round(fromX + (cell[0] - fromX) * (i / (float) steps));
             int y = steps == 0 ? cell[1] : Math.round(fromY + (cell[1] - fromY) * (i / (float) steps));
-            if (FacePaint.paintable(x, y, layout.faceDepth()))
+            // on a corner, cells wholly beyond the crease are the other side's: they take no paint from this one
+            if (FacePaint.paintable(x, y, depth(layout)) && FacePaint.cut(crease, x, y) != FacePaint.Cut.OUT)
                 stroke.add(y * FacePaint.CELLS + x);
         }
         strokeLastX = cell[0];
@@ -2073,8 +2339,8 @@ public class PanelDesignerScreen extends Screen {
             DyeColor color = strokeErases ? null : brush;
             tag.putInt("Color", color == null ? -1 : color.getId());
             tag.putIntArray("Cells", stroke.stream().mapToInt(Integer::intValue).toArray());
-            send(tag);
-            sentStrokes.add(new SentStroke(new java.util.HashSet<>(stroke), color, new int[] { 10 }));
+            send(withSide(tag));
+            sentStrokes.add(new SentStroke(side(), new java.util.HashSet<>(stroke), color, new int[] { 10 }));
         }
         stroke.clear();
         strokeLastX = strokeLastY = -1;
@@ -2117,10 +2383,10 @@ public class PanelDesignerScreen extends Screen {
                 sideX, hintY, COLUMN - 2, StyleColor.TEXT_HINT.argb());
     }
 
-    /** The joined edges of the console being designed, where paint on the frame shows; none on a blueprint. */
+    /** The joined edges of the console being designed (of the side shown, on a corner), where paint on the frame shows; none on a blueprint. */
     private FacePaint.Edges edges() {
         PanelBlockEntity panel = panel();
-        return panel == null ? FacePaint.Edges.NONE : FacePaint.Edges.of(panel.getBlockState());
+        return panel == null ? FacePaint.Edges.NONE : FacePaint.Edges.forSide(panel.getBlockState(), side());
     }
 
     /**
@@ -2130,27 +2396,36 @@ public class PanelDesignerScreen extends Screen {
      * shows in the world only once a console joins there.
      */
     private void renderPaint(GuiGraphics graphics, PanelLayout layout) {
-        FacePaint paint = layout.paint();
+        FacePaint paint = layout.paint(side());
         if (paint.isEmpty() && sentStrokes.isEmpty() && stroke.isEmpty())
             return;
         java.util.Map<Integer, java.util.Optional<DyeColor>> pending = new java.util.HashMap<>();
         for (SentStroke sent : sentStrokes)
-            for (int at : sent.cells())
+            for (int at : sent.side() == side() ? sent.cells() : java.util.Set.<Integer>of())
                 pending.put(at, java.util.Optional.ofNullable(sent.color()));
         java.util.Optional<DyeColor> live = java.util.Optional.ofNullable(strokeErases ? null : brush);
         for (int at : stroke)
             pending.put(at, live);
         int cell = SCALE / FacePaint.PER_PX;
         FacePaint.Edges edges = edges();
+        float depth = depth(layout);
+        // on a corner the paint stops on the crease, as in the world (FacePaint.cut and clip, as the renderer uses)
+        float[] crease = crease();
         for (int y = 0; y < FacePaint.CELLS; y++)
             for (int x = 0; x < FacePaint.CELLS; x++) {
-                if (!FacePaint.paintable(x, y, layout.faceDepth()))
+                FacePaint.Cut cut = FacePaint.cut(crease, x, y);
+                if (!FacePaint.paintable(x, y, depth) || cut == FacePaint.Cut.OUT)
                     continue;
                 java.util.Optional<DyeColor> over = pending.get(y * FacePaint.CELLS + x);
                 DyeColor color = over != null ? over.orElse(null) : paint.get(x, y);
-                if (color != null)
-                    fillCell(graphics, x, y, cell, (edges.shows(x, y, layout.faceDepth()) ? 0xFF000000 : 0x80000000)
-                            | McCompat.dyeRgb(color));
+                if (color == null)
+                    continue;
+                int argb = (edges.shows(x, y, depth) ? 0xFF000000 : 0x80000000) | McCompat.dyeRgb(color);
+                if (cut == FacePaint.Cut.IN)
+                    fillCell(graphics, x, y, cell, argb);
+                else
+                    fillPolygon(graphics, FacePaint.clip(crease, x * FacePaint.CELL_PX, y * FacePaint.CELL_PX,
+                            (x + 1) * FacePaint.CELL_PX, (y + 1) * FacePaint.CELL_PX), argb);
             }
     }
 
@@ -2198,7 +2473,7 @@ public class PanelDesignerScreen extends Screen {
             if (!edges.left())
                 graphics.fill(x0, y0, x0 + 1, y1, StyleColor.FACE_SHADOW.argb());
             // where another console joins, the plate runs over the frame, as in the world
-            int rows = Math.round(layout == null ? PanelElement.FACE_SIZE : layout.faceDepth());
+            int rows = Math.round(layout == null ? PanelElement.FACE_SIZE : depth(layout));
             for (int py = 0; py < rows; py++)
                 for (int px = 0; px < 16; px++) {
                     if (px > 0 && px < 15 && py > 0 && py < rows - 1)
@@ -2213,7 +2488,7 @@ public class PanelDesignerScreen extends Screen {
         }
         // the paint lies on the plate, under the grid and the parts
         renderPaint(graphics, layout);
-        int rows = Math.round(layout == null ? PanelElement.FACE_SIZE : layout.faceDepth());
+        int rows = Math.round(layout == null ? PanelElement.FACE_SIZE : depth(layout));
         for (int i = 2; i < 15; i++) {
             int line = (i % 4 == 0 ? StyleColor.GRID_MAJOR : StyleColor.GRID_MINOR).argb();
             graphics.fill(canvasX + i * SCALE, y0, canvasX + i * SCALE + 1, y1, line);
@@ -2221,6 +2496,8 @@ public class PanelDesignerScreen extends Screen {
                 graphics.fill(x0, canvasY + i * SCALE, x1, canvasY + i * SCALE + 1, line);
         }
 
+        // a corner's other side is shaded past the crease; its parts are on the other face, not drawn here
+        renderCrease(graphics, layout);
         UUID moving = dragMoved ? draggingId : null;
         boolean solid = !painting && drawFaceParts(graphics, panel, layout, e -> !e.id().equals(moving), 0, 0);
         PanelElement lifted = moving == null ? null : layout.elementById(moving).orElse(null);
@@ -2230,6 +2507,8 @@ public class PanelDesignerScreen extends Screen {
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 300);
         for (PanelElement e : layout.elements()) {
+            if (e.side() != side())
+                continue;
             int ex0 = canvasX + Math.round(e.x() * SCALE);
             int ey0 = canvasY + Math.round(e.y() * SCALE);
             int ex1 = canvasX + Math.round((e.x() + e.width()) * SCALE);
@@ -2261,8 +2540,7 @@ public class PanelDesignerScreen extends Screen {
         if (dragMoved && draggingId != null && !dragOffFace) {
             PanelElement dragged = layout.elementById(draggingId).orElse(null);
             if (dragged != null) {
-                boolean valid = layout.isAreaFree(previewX, previewY, dragged.width(), dragged.depth(),
-                        dragged.id(), dragged instanceof LabelElement);
+                boolean valid = placeable(layout, dragged, previewX, previewY);
                 int gx = canvasX + Math.round(previewX * SCALE);
                 int gy = canvasY + Math.round(previewY * SCALE);
                 graphics.fill(gx, gy, gx + Math.round(dragged.width() * SCALE), gy + Math.round(dragged.depth() * SCALE),
@@ -2287,14 +2565,20 @@ public class PanelDesignerScreen extends Screen {
             return false;
         PanelBlockEntity shown = panel;
         if (shown == null) {
-            if (blueprintStand == null || blueprintStand.getLayout().isHalf() != layout.isHalf())
-                blueprintStand = standFor(layout.isHalf());
+            CornerKey corner = layout.corner();
+            if (blueprintStand == null || !java.util.Objects.equals(blueprintStand.getLayout().corner(), corner)
+                    || corner == null && blueprintStand.getLayout().isHalf() != layout.isHalf())
+                blueprintStand = corner != null ? cornerStand(corner) : standFor(layout.isHalf());
             if (blueprintStand == null) {
                 face3dFailed = true;
                 return false;
             }
-            if (blueprintStand.getLayout() != layout)
+            if (blueprintStand.getLayout() != layout) {
                 blueprintStand.setLayout(layout);
+                // the stand made the layout its own corner's: parts are still kept to the crease as drawn
+                if (corner != null)
+                    layout.setCorner(corner, CornerGeometry.drawn(corner));
+            }
             shown = blueprintStand;
         }
         com.mojang.blaze3d.vertex.PoseStack pose = graphics.pose();
@@ -2306,7 +2590,7 @@ public class PanelDesignerScreen extends Screen {
                 throw new IllegalStateException("no renderer");
             @SuppressWarnings("unchecked")
             PanelBlockEntityRenderer<PanelBlockEntity> parts = (PanelBlockEntityRenderer<PanelBlockEntity>) renderer;
-            PanelFaceGeometry face = PanelFaceGeometry.of(shown.getBlockState(), shown.shape());
+            PanelFaceGeometry face = PanelFaceGeometry.of(shown.getBlockState(), shown.shape(), side());
             pose.translate(canvasX + shiftX * SCALE, canvasY + shiftY * SCALE, 100);
             ClientCompat.mulPose(pose, new org.joml.Matrix4f().scaling(1f, -1f, 1f));
             pose.scale(SCALE * 16f, SCALE * 16f, SCALE * 16f);
@@ -2317,7 +2601,9 @@ public class PanelDesignerScreen extends Screen {
                     (float) u.z, (float) -v.z, (float) n.z)));
             pose.translate(-o.x, -o.y, -o.z);
             parts.renderParts(shown, 0f, pose, graphics.bufferSource(),
-                    net.minecraft.client.renderer.LightTexture.FULL_BRIGHT, include);
+                    net.minecraft.client.renderer.LightTexture.FULL_BRIGHT,
+                    // a corner's other side is another face: its parts are not on this canvas
+                    e -> e.side() == side() && include.test(e));
             graphics.flush();
             return true;
         } catch (RuntimeException e) {
@@ -2334,7 +2620,7 @@ public class PanelDesignerScreen extends Screen {
         if (!painting || !overFace(mouseX, mouseY))
             return;
         int[] at = paintCell(mouseX, mouseY);
-        if (!FacePaint.paintable(at[0], at[1], layout.faceDepth()))
+        if (!FacePaint.paintable(at[0], at[1], depth(layout)) || FacePaint.cut(crease(), at[0], at[1]) == FacePaint.Cut.OUT)
             return;
         int cell = SCALE / FacePaint.PER_PX;
         int sx = canvasX + at[0] * cell, sy = canvasY + at[1] * cell;
@@ -2521,6 +2807,23 @@ public class PanelDesignerScreen extends Screen {
         }
         if (clearMaterialButton != null)
             clearMaterialButton.active = panel != null && panel.material() != null;
+        if (resetButton != null) {
+            resetButton.active = panel != null && !ConsoleReset.blank(panel);
+            // the warning lasts only while the button stays in view and has something to do
+            if (!resetButton.visible || !resetButton.active)
+                resetArmed = false;
+            if (resetArmed != resetShownArmed) {
+                resetShownArmed = resetArmed;
+                resetButton.setMessage(resetArmed
+                        ? Component.translatable("gui.create_controlling.reset.confirm").withStyle(ChatFormatting.RED)
+                        : Component.translatable("gui.create_controlling.reset"));
+            }
+            Component tooltip = resetTooltip(panel);
+            if (!tooltip.equals(resetShownTooltip)) {
+                resetShownTooltip = tooltip;
+                resetButton.tooltip(tooltip);
+            }
+        }
         if (clearButton != null)
             clearButton.active = !blueprintLayout.isBlank();
         if (saveButton != null)
@@ -2551,6 +2854,11 @@ public class PanelDesignerScreen extends Screen {
             frontSlider.visible = shapeable;
             if (panel != null && !held(frontSlider))
                 frontSlider.sync(panel.shape().frontHeight());
+        }
+        if (sideButton != null) {
+            sideButton.visible = corner() != null;
+            if (sideButton.visible)
+                sideButton.setMessage(sideName());
         }
         if (doorButton != null && panel != null)
             doorButton.setMessage(Component.translatable("gui.create_controlling.doors." + panel.doorStyle().id()));
@@ -2855,20 +3163,36 @@ public class PanelDesignerScreen extends Screen {
             updateMessage();
         }
 
+        /** On a corner, the angles a part on it leaves reachable ({lowest, highest}); null for the whole range. */
+        @org.jetbrains.annotations.Nullable
+        private float[] range() {
+            float[][] ranges = shapeRanges();
+            return ranges == null ? null : ranges[0];
+        }
+
         float angle() {
             float raw = (float) (value * ConsoleShape.MAX_ANGLE);
-            return ConsoleShape.snapAngle(Math.round(raw), SNAP_TOLERANCE);
+            float angle = ConsoleShape.snapAngle(Math.round(raw), SNAP_TOLERANCE);
+            // a corner's handle stops where a part would cut into the crease (PanelLayout.limitAngle)
+            float[] range = range();
+            return range == null ? angle : Mth.clamp(angle, range[0], range[1]);
         }
 
         void sync(float angle) {
             value = Mth.clamp(angle / ConsoleShape.MAX_ANGLE, 0, 1);
             sentAngle = angle;
-            updateMessage();
+            setMessage(text(angle));
         }
 
         @Override
         protected void updateMessage() {
-            setMessage(Component.translatable("gui.create_controlling.angle", Math.round(angle())));
+            setMessage(text(angle()));
+        }
+
+        /** The angle on the handle: whole degrees, or the half degree a corner's limit may stop on. */
+        private Component text(float angle) {
+            float halves = Math.round(angle * 2) / 2f;
+            return Component.translatable("gui.create_controlling.angle", formatPx(halves));
         }
 
         /**
@@ -2885,6 +3209,16 @@ public class PanelDesignerScreen extends Screen {
                 int notch = x0 + 4 + Math.round(preset / ConsoleShape.MAX_ANGLE * (width - 8));
                 graphics.fill(notch, top + 1, notch + 1, top + 7, StyleColor.SLIDER_NOTCH.argb());
             }
+            // on a corner, the angles that would cut a part into the crease are hatched, as the front slider's are
+            float[] range = range();
+            if (range != null) {
+                int lowest = x0 + 4 + Math.round(range[0] / ConsoleShape.MAX_ANGLE * (width - 8));
+                int highest = x0 + 4 + Math.round(range[1] / ConsoleShape.MAX_ANGLE * (width - 8));
+                if (range[0] > 0)
+                    ConsoleGui.sliderBlocked(graphics, theme, x0 + 1, top, lowest - x0 - 1);
+                if (range[1] < ConsoleShape.MAX_ANGLE)
+                    ConsoleGui.sliderBlocked(graphics, theme, highest + 1, top, x1 - 1 - highest - 1);
+            }
             Component text = getMessage();
             int cursorWidth = font.width(text) + 10;
             int center = x0 + 4 + (int) Math.round(value * (width - 8));
@@ -2897,6 +3231,10 @@ public class PanelDesignerScreen extends Screen {
         @Override
         protected void applyValue() {
             float angle = angle();
+            // the handle can't be left past a corner's limit
+            float[] range = range();
+            if (range != null)
+                value = Mth.clamp(value, range[0] / ConsoleShape.MAX_ANGLE, range[1] / ConsoleShape.MAX_ANGLE);
             if (angle == sentAngle)
                 return;
             sentAngle = angle;
@@ -2935,10 +3273,21 @@ public class PanelDesignerScreen extends Screen {
             return ConsoleShape.maxFront(angle, panel == null ? ConsoleShape.BLOCK_PX : panel.shape().depth());
         }
 
+        /** The lowest the front may go: a flat console's least thickness, or a corner's limit (PanelLayout.limitFront). */
+        private float minFront(float angle) {
+            float[][] ranges = shapeRanges();
+            return Math.max(ConsoleShape.minFront(angle), ranges == null ? 0f : ranges[1][0]);
+        }
+
+        /** As {@link #minFront}, the highest: what the angle leaves, and on a corner what its parts leave. */
+        private float maxFrontHere(float angle) {
+            float[][] ranges = shapeRanges();
+            return Math.min(maxFront(angle), ranges == null ? ConsoleShape.BLOCK_PX : ranges[1][1]);
+        }
+
         float front() {
             float angle = consoleAngle();
-            return Mth.clamp(snap((float) (value * ConsoleShape.BLOCK_PX)),
-                    ConsoleShape.minFront(angle), maxFront(angle));
+            return Mth.clamp(snap((float) (value * ConsoleShape.BLOCK_PX)), minFront(angle), maxFrontHere(angle));
         }
 
         void sync(float front) {
@@ -2966,10 +3315,10 @@ public class PanelDesignerScreen extends Screen {
                 graphics.fill(notch, top + 1, notch + 1, top + 7, StyleColor.SLIDER_NOTCH.argb());
             }
             float angle = consoleAngle();
-            int lowest = trackX(ConsoleShape.minFront(angle)), highest = trackX(maxFront(angle));
-            if (ConsoleShape.minFront(angle) > 0)
+            int lowest = trackX(minFront(angle)), highest = trackX(maxFrontHere(angle));
+            if (minFront(angle) > 0)
                 ConsoleGui.sliderBlocked(graphics, theme, x0 + 1, top, lowest - x0 - 1);
-            if (maxFront(angle) < ConsoleShape.BLOCK_PX)
+            if (maxFrontHere(angle) < ConsoleShape.BLOCK_PX)
                 ConsoleGui.sliderBlocked(graphics, theme, highest + 1, top, x1 - 1 - highest - 1);
             Component text = getMessage();
             int cursorWidth = font.width(text) + 10;
@@ -2984,8 +3333,8 @@ public class PanelDesignerScreen extends Screen {
             // the handle can't be left in the hatching; inside its room the raw place is kept,
             // so the arrow keys' small steps still add up to the next half pixel
             float angle = consoleAngle();
-            value = Mth.clamp(value, ConsoleShape.minFront(angle) / ConsoleShape.BLOCK_PX,
-                    maxFront(angle) / ConsoleShape.BLOCK_PX);
+            value = Mth.clamp(value, minFront(angle) / ConsoleShape.BLOCK_PX,
+                    maxFrontHere(angle) / ConsoleShape.BLOCK_PX);
             if (front == sentFront)
                 return;
             sentFront = front;

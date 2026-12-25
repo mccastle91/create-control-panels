@@ -199,9 +199,9 @@ public class HalfPanelGameTests {
         }
         helper.runAfterDelay(2, () -> {
             BlockState state = helper.getBlockState(a);
-            check(state.getValue(PanelBlock.CONNECT_E), "Two half consoles side by side did not join");
-            check(!state.getValue(PanelBlock.CONNECT_S), "A half console joined the one behind it across the empty half");
-            check(!state.getValue(PanelBlock.CONNECT_W), "A half console joined a whole one");
+            check(PanelBlock.connected(state, PanelBlock.CONNECT_E), "Two half consoles side by side did not join");
+            check(!PanelBlock.connected(state, PanelBlock.CONNECT_S), "A half console joined the one behind it across the empty half");
+            check(!PanelBlock.connected(state, PanelBlock.CONNECT_W), "A half console joined a whole one");
             helper.succeed();
         });
     }

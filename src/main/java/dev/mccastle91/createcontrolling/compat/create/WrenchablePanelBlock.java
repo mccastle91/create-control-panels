@@ -41,7 +41,7 @@ public class WrenchablePanelBlock extends PanelBlock implements IWrenchable,
     //? if >=1.21 {
     @Override
     protected com.mojang.serialization.MapCodec<? extends PanelBlock> codec() {
-        return simpleCodec(properties -> new WrenchablePanelBlock(halfPanel() ? asHalfPanel(properties) : properties, cabinet()));
+        return simpleCodec(properties -> new WrenchablePanelBlock(flagged(properties), cabinet()));
     }
     //?}
 
@@ -62,13 +62,18 @@ public class WrenchablePanelBlock extends PanelBlock implements IWrenchable,
         return super.getCollisionShape(state, level, pos, context);
     }
 
-    /** What the Schematicannon needs to print this: a console for each half that holds one. */
+    /** What the Schematicannon needs to print this: every console in the block. */
     @Override
     public com.simibubi.create.content.schematics.requirement.ItemRequirement getRequiredItems(BlockState state,
             @org.jetbrains.annotations.Nullable net.minecraft.world.level.block.entity.BlockEntity blockEntity) {
+        java.util.List<net.minecraft.world.item.ItemStack> items = new java.util.ArrayList<>();
+        if (blockEntity instanceof dev.mccastle91.createcontrolling.panel.PanelBlockEntity panel)
+            for (dev.mccastle91.createcontrolling.panel.PanelBlockEntity console : panel.consoles())
+                items.add(new net.minecraft.world.item.ItemStack(console.getBlockState().getBlock()));
+        else
+            items.add(new net.minecraft.world.item.ItemStack(asItem()));
         return new com.simibubi.create.content.schematics.requirement.ItemRequirement(
-                com.simibubi.create.content.schematics.requirement.ItemRequirement.ItemUseType.CONSUME,
-                new net.minecraft.world.item.ItemStack(asItem(), isDouble(state) ? 2 : 1));
+                com.simibubi.create.content.schematics.requirement.ItemRequirement.ItemUseType.CONSUME, items);
     }
 
     @Override
@@ -78,17 +83,14 @@ public class WrenchablePanelBlock extends PanelBlock implements IWrenchable,
             refuseLocked(context.getLevel(), context.getClickedPos(), context.getPlayer());
             return InteractionResult.sidedSuccess(context.getLevel().isClientSide);
         }
-        if (!dev.mccastle91.createcontrolling.config.CCConfig.sneakWrenchOpensDesigner && isDouble(state))
-            return pickUpOne(context);
+        dev.mccastle91.createcontrolling.panel.PanelBlockEntity panel = context.getLevel().getBlockEntity(context.getClickedPos())
+                instanceof dev.mccastle91.createcontrolling.panel.PanelBlockEntity found ? found : null;
         if (!dev.mccastle91.createcontrolling.config.CCConfig.sneakWrenchOpensDesigner)
-            return IWrenchable.super.onSneakWrenched(state, context);
-        boolean second = context.getLevel().getBlockEntity(context.getClickedPos())
-                instanceof dev.mccastle91.createcontrolling.panel.PanelBlockEntity panel
-                && panel.consoleAt(context.getClickLocation().subtract(net.minecraft.world.phys.Vec3.atLowerCornerOf(context.getClickedPos()))).isTwin();
-        java.util.function.Consumer<BlockPos> open = second ? dev.mccastle91.createcontrolling.client.CCClientHooks.OPEN_TWIN_DESIGNER
-                : dev.mccastle91.createcontrolling.client.CCClientHooks.OPEN_DESIGNER;
-        if (context.getLevel().isClientSide && open != null)
-            open.accept(context.getClickedPos());
+            return panel != null && panel.consoles().size() > 1 ? pickUpOne(context) : IWrenchable.super.onSneakWrenched(state, context);
+        var open = dev.mccastle91.createcontrolling.client.CCClientHooks.OPEN_DESIGNER;
+        if (context.getLevel().isClientSide && open != null && panel != null)
+            open.accept(context.getClickedPos(), panel.consoleAt(context.getClickLocation()
+                    .subtract(net.minecraft.world.phys.Vec3.atLowerCornerOf(context.getClickedPos()))).slot());
         return InteractionResult.SUCCESS;
     }
 
@@ -103,7 +105,7 @@ public class WrenchablePanelBlock extends PanelBlock implements IWrenchable,
         if (context.getPlayer() != null && breakRefused(level, pos, context.getPlayer()))
             return InteractionResult.SUCCESS;
         var taken = panel.consoleAt(context.getClickLocation().subtract(net.minecraft.world.phys.Vec3.atLowerCornerOf(pos)));
-        net.minecraft.world.item.ItemStack item = takeTwin(level, pos, taken);
+        net.minecraft.world.item.ItemStack item = takePiece(level, pos, taken);
         net.minecraft.world.entity.player.Player player = context.getPlayer();
         if (player != null && !player.isCreative() && !item.isEmpty())
             player.getInventory().placeItemBackInInventory(item);
