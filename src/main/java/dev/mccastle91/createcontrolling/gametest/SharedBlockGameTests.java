@@ -28,6 +28,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 //? if neoforge {
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -37,9 +41,11 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 *///?}
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Half consoles and half corners standing together in one block, and the block states they are kept in. */
 @GameTestHolder(CreateControlling.MOD_ID)
@@ -367,6 +373,161 @@ public class SharedBlockGameTests {
                 check(!aimed.isOn(), which + ": a second click did not turn it off");
             }
         }
+        helper.succeed();
+    }
+
+    /**
+     * One use of an item on the surface consoles stand on: over the quarter
+     * {@code x}, {@code z} (0 or 1 each) of the block at {@code pos}, by a
+     * player off its {@code px}, {@code pz} corner who looks towards {@code look}.
+     */
+    private record Click(int x, int z, int px, int pz, Direction look) {
+    }
+
+    private static final BlockPos SPOT = new BlockPos(2, 2, 2);
+
+    private static void use(GameTestHelper helper, ItemStack stack, boolean ceiling, Click click) {
+        BlockPos abs = helper.absolutePos(SPOT), support = ceiling ? abs.above() : abs.below();
+        helper.setBlock(ceiling ? SPOT.above() : SPOT.below(), Blocks.STONE.defaultBlockState());
+        Player player = DoubleHalfPanelGameTests.player(helper);
+        player.setPos(abs.getX() + (click.px == 1 ? 2.5 : -1.5), abs.getY(), abs.getZ() + (click.pz == 1 ? 2.5 : -1.5));
+        player.setYRot(click.look.toYRot());
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        Vec3 at = new Vec3(abs.getX() + (click.x == 1 ? 0.75 : 0.25), abs.getY() + (ceiling ? 1 : 0), abs.getZ() + (click.z == 1 ? 0.75 : 0.25));
+        stack.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND,
+                new BlockHitResult(at, ceiling ? Direction.DOWN : Direction.UP, support, false)));
+    }
+
+    /** What the block at {@link #SPOT} covers; fails if two of its consoles cover the same quarter. */
+    private static int covered(GameTestHelper helper) {
+        int covered = 0;
+        for (PanelBlockEntity piece : console(helper, SPOT).consoles()) {
+            int quarters = Quarters.of(piece.getBlockState());
+            check((covered & quarters) == 0, "Two consoles stand in one place: " + piece.getBlockState());
+            covered |= quarters;
+        }
+        return covered;
+    }
+
+    @GameTest(template = EMPTY)
+    public void everyMixCanBeBuiltByClicking(GameTestHelper helper) {
+        record Step(Block block, Click click) {
+        }
+        Map<String, List<Step>> mixes = new LinkedHashMap<>();
+        // an outer corner's short square is the quarter away from the player, an inner corner's the one nearest
+        mixes.put("long and short", List.of(new Step(OUTER, new Click(1, 1, 1, 1, Direction.NORTH)),
+                new Step(OUTER, new Click(0, 0, 1, 1, Direction.NORTH))));
+        mixes.put("long inner and short outer", List.of(new Step(INNER, new Click(0, 0, 1, 1, Direction.NORTH)),
+                new Step(OUTER, new Click(1, 1, 0, 0, Direction.SOUTH))));
+        mixes.put("two half consoles", List.of(new Step(HALF, new Click(0, 0, 1, 1, Direction.NORTH)),
+                new Step(HALF, new Click(1, 1, 0, 0, Direction.SOUTH))));
+        mixes.put("a half console and two short corners", List.of(new Step(HALF, new Click(0, 0, 1, 1, Direction.NORTH)),
+                new Step(OUTER, new Click(0, 1, 1, 0, Direction.SOUTH)), new Step(OUTER, new Click(1, 1, 0, 0, Direction.SOUTH))));
+        mixes.put("four short corners", List.of(new Step(OUTER, new Click(0, 0, 1, 1, Direction.NORTH)),
+                new Step(INNER, new Click(1, 0, 1, 0, Direction.SOUTH)), new Step(OUTER, new Click(1, 1, 0, 0, Direction.SOUTH)),
+                new Step(INNER, new Click(0, 1, 0, 1, Direction.NORTH))));
+        mixes.put("an offset corner and a half console", List.of(new Step(OUTER, new Click(0, 1, 1, 1, Direction.NORTH)),
+                new Step(HALF, new Click(1, 1, 1, 1, Direction.EAST))));
+        for (boolean ceiling : new boolean[] { false, true })
+            for (Map.Entry<String, List<Step>> mix : mixes.entrySet()) {
+                String what = mix.getKey() + (ceiling ? " on a ceiling" : " on a floor");
+                helper.setBlock(SPOT, Blocks.AIR.defaultBlockState());
+                helper.setBlock(ceiling ? SPOT.below() : SPOT.above(), Blocks.AIR.defaultBlockState());
+                int placed = 0;
+                for (Step step : mix.getValue()) {
+                    ItemStack stack = new ItemStack(step.block, 5);
+                    use(helper, stack, ceiling, step.click);
+                    placed++;
+                    check(stack.getCount() == 4, what + ": click " + placed + " used " + (5 - stack.getCount()));
+                    check(console(helper, SPOT).consoles().size() == placed, what + ": click " + placed + " placed no console");
+                    check(console(helper, SPOT).consoles().get(placed - 1).getBlockState().is(step.block), what + ": the wrong console at " + placed);
+                }
+                check(covered(helper) == Quarters.ALL, what + ": covers " + covered(helper));
+            }
+        helper.succeed();
+    }
+
+    private static void checkRefused(GameTestHelper helper, String what, ItemStack stack) {
+        checkRefused(helper, what, stack, Quarters.ALL);
+    }
+
+    /** Uses the item over each of these quarters, from every side: nothing may change. */
+    private static void checkRefused(GameTestHelper helper, String what, ItemStack stack, int quarters) {
+        PanelBlockEntity block = console(helper, SPOT);
+        BlockState state = helper.getBlockState(SPOT);
+        int consoles = block.consoles().size(), count = stack.getCount();
+        for (int quarter = 0; quarter < 4; quarter++)
+            for (int from = 0; from < 4; from++) {
+                if ((quarters & 1 << quarter) == 0)
+                    continue;
+                use(helper, stack, false, new Click(quarter & 1, quarter >> 1, from & 1, from >> 1, Direction.NORTH));
+                check(stack.getCount() == count, what + ": the item was used up");
+                check(console(helper, SPOT) == block && block.consoles().size() == consoles, what + ": it went into the block");
+                check(helper.getBlockState(SPOT) == state, what + ": the block changed to " + helper.getBlockState(SPOT));
+            }
+    }
+
+    @GameTest(template = EMPTY)
+    public void nothingIsPlacedWhereNothingFits(GameTestHelper helper) {
+        // a corner laid out long, with a part on it
+        PanelBlockEntity drawn = mixed(helper, new BlockPos(0, 1, 0), corner(OUTER, Direction.NORTH, CornerSize.LONG));
+        switchOn(drawn, 0);
+        ItemStack designed = new ItemStack(OUTER, 3);
+        drawn.writeToItem(designed);
+
+        BlockState back = half(HALF, Direction.NORTH, Half.TOP);
+        mixed(helper, SPOT, back);
+        for (Block block : new Block[] { HALF, OUTER, INNER })
+            checkRefused(helper, block + " where a console stands", new ItemStack(block, 3), Quarters.of(back));
+        checkRefused(helper, "A designed long corner beside a half console", designed);
+        for (Block block : new Block[] { CCContent.COPYCAT_HALF_CONTROL_PANEL.get(), CCContent.COPYCAT_HALF_OUTER_CORNER_PANEL.get(),
+                CCContent.CONTROL_PANEL.get(), CCContent.OUTER_CORNER_PANEL.get(), CCContent.INNER_CORNER_PANEL.get(),
+                CCContent.SURFACE_CABINET.get() })
+            checkRefused(helper, block + " beside a half console", new ItemStack(block, 3));
+
+        mixed(helper, SPOT, corner(OUTER, Direction.NORTH, CornerSize.LONG), corner(INNER, Direction.SOUTH, CornerSize.SHORT));
+        check(covered(helper) == Quarters.ALL, "The block for the test is not full: " + covered(helper));
+        for (Block block : new Block[] { HALF, OUTER, INNER })
+            checkRefused(helper, block + " into a full block", new ItemStack(block, 3));
+        helper.succeed();
+    }
+
+    private static final Click[] ROUND = { new Click(0, 0, 1, 1, Direction.NORTH), new Click(1, 0, 0, 1, Direction.NORTH),
+            new Click(1, 1, 0, 0, Direction.NORTH), new Click(0, 1, 1, 0, Direction.NORTH) };
+
+    @GameTest(template = EMPTY)
+    public void aClaimKeepsEveryLaterPieceOut(GameTestHelper helper) {
+        BlockPos abs = helper.absolutePos(SPOT);
+        ItemStack stack = new ItemStack(OUTER, 8);
+        use(helper, stack, false, ROUND[0]);
+        for (int i = 1; i < 4; i++) {
+            DoubleHalfPanelGameTests.claim(abs);
+            use(helper, stack, false, ROUND[i]);
+            DoubleHalfPanelGameTests.unclaim(abs);
+            check(console(helper, SPOT).consoles().size() == i, "Console " + (i + 1) + " went into a claimed block");
+            check(stack.getCount() == 8 - i, "Console " + (i + 1) + " was used up in a claimed block");
+            use(helper, stack, false, ROUND[i]);
+            check(console(helper, SPOT).consoles().size() == i + 1 && stack.getCount() == 7 - i, "Console " + (i + 1) + " can't be placed at all");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void fourCopiesOfADesignKeepTheirPartsApart(GameTestHelper helper) {
+        PanelBlockEntity drawn = mixed(helper, new BlockPos(0, 1, 0), corner(OUTER, Direction.NORTH, CornerSize.SHORT));
+        SwitchElement part = switchOn(drawn, 0);
+        ItemStack stack = new ItemStack(OUTER, 4);
+        drawn.writeToItem(stack);
+        for (Click click : ROUND)
+            use(helper, stack, false, click);
+        check(stack.isEmpty(), "Not every copy was placed: " + stack.getCount() + " left");
+        Set<Object> ids = new HashSet<>();
+        for (PanelBlockEntity piece : console(helper, SPOT).consoles()) {
+            check(piece.getLayout().elements().size() == 1, "A copy lost its part");
+            ids.add(piece.getLayout().elements().get(0).id());
+        }
+        check(ids.size() == 4, "Parts share an id: " + ids);
+        check(console(helper, SPOT).getLayout().elements().get(0).id().equals(part.id()), "The first copy's part got another id");
         helper.succeed();
     }
 

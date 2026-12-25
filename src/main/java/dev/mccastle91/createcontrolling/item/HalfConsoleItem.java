@@ -7,8 +7,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.BlockHitResult;
 
 /**
- * A half console's item: it also goes into the free half of a block that
- * holds one already (see {@link PanelBlock#addPiece}). Done here, where any
+ * A half console's or half corner's item: it also goes into what is free of
+ * a block that holds some already (see {@link PanelBlock#addPiece}). Done here, where any
  * block is placed, so the block clicked on has the click first.
  */
 public class HalfConsoleItem extends ConsoleBlockItem {

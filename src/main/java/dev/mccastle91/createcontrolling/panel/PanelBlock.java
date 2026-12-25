@@ -1107,33 +1107,41 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     }
 
     /**
-     * Puts the half console in the player's hand into the free half of a
-     * block that holds one already, where the click on its supporting block
-     * points. False if it can't go there; nothing has changed then.
+     * Puts the half console or half corner in the player's hand into a block
+     * that holds some already, over the quarter the click on its supporting
+     * block points at. False if it can't go there; nothing has changed then.
      */
     public static boolean addPiece(Level level, Player player, net.minecraft.world.InteractionHand hand, BlockHitResult hit) {
         ItemStack stack = player.getItemInHand(hand);
         if (hit == null || !(stack.getItem() instanceof net.minecraft.world.item.BlockItem item)
-                || !(item.getBlock() instanceof PanelBlock block) || !block.halfPanel() || block.cabinet() != null)
+                || !(item.getBlock() instanceof PanelBlock block))
             return false;
         BlockPos pos = hit.getBlockPos().relative(hit.getDirection());
         BlockState state = level.getBlockState(pos);
-        if (!state.is(block) || hit.getDirection() != supportSide(state)
-                || !(level.getBlockEntity(pos) instanceof PanelBlockEntity panel) || panel.consoles().size() > 1)
+        // an ordinary console and a copycat are two kinds of block, which don't mix
+        if (state.getBlock().getClass() != block.getClass() || hit.getDirection() != supportSide(state)
+                || !(level.getBlockEntity(pos) instanceof PanelBlockEntity panel))
             return false;
+        int taken = 0;
+        for (PanelBlockEntity console : panel.consoles())
+            taken |= Quarters.of(console.getBlockState());
         Vec3 local = hit.getLocation().subtract(Vec3.atLowerCornerOf(pos));
-        if (aimedHalf(state, local) == state.getValue(HALF) || !player.mayUseItemAt(pos, hit.getDirection(), stack))
+        int quarter = Quarters.at(state, local);
+        if ((taken & quarter) != 0 || !player.mayUseItemAt(pos, hit.getDirection(), stack))
+            return false;
+        BlockPlaceContext context = new BlockPlaceContext(player, hand, stack, hit);
+        // on grass and the like the console goes in the grass's place, as any block does
+        BlockState fresh = context.getClickedPos().equals(pos) ? block.getStateForPlacement(context) : null;
+        if (fresh == null || Quarters.of(fresh) == Quarters.ALL)
+            return false;
+        Vec3 look = dev.mccastle91.createcontrolling.util.BlockSpace.direction(level, pos,
+                Vec3.directionFromRotation(0, player.getYRot()));
+        BlockState placed = PiecePlacement.find(withJoins(fresh, 0), taken, quarter,
+                ConsoleItemContents.of(stack, null).rememberedSize() != null, look);
+        if (placed == null)
             return false;
         if (level.isClientSide)
             return true;
-        // it faces as one placed on its own would, the way the player looks, along the line the halves allow
-        Vec3 look = dev.mccastle91.createcontrolling.util.BlockSpace.direction(level, pos,
-                Vec3.directionFromRotation(0, player.getYRot()));
-        Direction facing = state.getValue(FACING);
-        boolean sameWay = state.getValue(FACE) == AttachFace.WALL
-                || look.x * facing.getStepX() + look.z * facing.getStepZ() > 0;
-        BlockState placed = withJoins(sameWay ? state.setValue(HALF, state.getValue(HALF) == Half.TOP ? Half.BOTTOM : Half.TOP)
-                : state.setValue(FACING, facing.getOpposite()), 0);
         // the world's state stays as it is, so nothing else asks other mods (land claims) about this
         if (placeRefused(level, pos, player, hit.getDirection()))
             return false;
@@ -1155,7 +1163,7 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         } finally {
             level.captureBlockSnapshots = noting;
         }
-        net.minecraft.world.level.block.SoundType sound = state.getSoundType();
+        net.minecraft.world.level.block.SoundType sound = placed.getSoundType();
         level.playSound(null, pos, sound.getPlaceSound(), net.minecraft.sounds.SoundSource.BLOCKS,
                 (sound.getVolume() + 1) / 2f, sound.getPitch() * 0.8f);
         level.gameEvent(player, net.minecraft.world.level.gameevent.GameEvent.BLOCK_PLACE, pos);

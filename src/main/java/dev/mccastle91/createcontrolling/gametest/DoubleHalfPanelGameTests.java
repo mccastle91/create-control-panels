@@ -75,7 +75,7 @@ public class DoubleHalfPanelGameTests {
         return FrequencyPair.of(new ItemStack(first), new ItemStack(second));
     }
 
-    private static Player player(GameTestHelper helper) {
+    static Player player(GameTestHelper helper) {
         //? if >=1.21 {
         return helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         //?} else {
@@ -521,7 +521,11 @@ public class DoubleHalfPanelGameTests {
     }
     *///?}
 
-    private static void claim(BlockPos abs) {
+    static void unclaim(BlockPos abs) {
+        CLAIMED.remove(abs);
+    }
+
+    static void claim(BlockPos abs) {
         if (!claiming) {
             claiming = true;
             EVENTS.addListener(DoubleHalfPanelGameTests::onBreak);
