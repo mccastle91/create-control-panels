@@ -582,8 +582,12 @@ public class DoubleHalfPanelGameTests {
     @GameTest(template = EMPTY)
     public void aNeighboursClaimDoesNotGiveThePieceBack(GameTestHelper helper) {
         BlockPos pos = new BlockPos(2, 1, 2), beside = pos.east();
-        PanelBlockEntity first = placeDouble(helper, CCContent.HALF_CONTROL_PANEL.get(), beside, Half.TOP);
         helper.setBlock(pos.below(), Blocks.STONE.defaultBlockState());
+        // in line with the console to come, so the claimed block's own state changes as the two join
+        helper.setBlock(beside, CCContent.HALF_CONTROL_PANEL.getDefaultState()
+                .setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.FLOOR)
+                .setValue(FaceAttachedHorizontalDirectionalBlock.FACING, Direction.SOUTH)
+                .setValue(PanelBlock.HALF, Half.TOP));
         PanelBlockEntity alone = placeHalf(helper, CCContent.HALF_CONTROL_PANEL.get(), pos);
         Player player = player(helper);
         claim(helper.absolutePos(beside));
@@ -591,8 +595,7 @@ public class DoubleHalfPanelGameTests {
         CLAIMED.remove(helper.absolutePos(beside));
         check(alone.consoles().size() == 2, "The neighbour's claim kept the console out");
         check(player.getMainHandItem().getCount() == 1, "The console was added for free");
-        check(PanelBlock.connected(first.piece(2).getBlockState(), PanelBlock.CONNECT_E)
-                || PanelBlock.connected(first.piece(2).getBlockState(), PanelBlock.CONNECT_W), "The two did not join");
+        check(helper.getBlockState(beside).getValue(PanelBlock.CONNECT_E), "The two did not join: " + helper.getBlockState(beside));
         helper.succeed();
     }
 

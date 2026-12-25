@@ -477,7 +477,7 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      * (counter-clockwise seen from above, which is a negative area in x, z),
      * edges included.
      */
-    private static boolean insidePolygon(float[][] poly, double x, double z) {
+    static boolean insidePolygon(float[][] poly, double x, double z) {
         for (int i = 0; i < poly.length; i++) {
             float[] a = poly[i], b = poly[(i + 1) % poly.length];
             if ((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]) > 1e-4)
