@@ -1,10 +1,10 @@
 # Feature list
 
-Updated 2026-12-24 (0.4.0 in preparation); before that 2026-12-20 (0.3.1 tagged); before that 2026-12-08 (0.3.0 tagged; the author tested all of it in-game); before that 2026-12-06 (GitHub issues #1–#14 triaged; see "From the GitHub issues" below); before that 2026-11-22, after 0.2.7. Sources: the earlier planned/parked list in CLAUDE.md, GitHub issues, and all 52 CurseForge comments. `GH #n` is an issue on mccastle91/create-control-panels; `CF` is a CurseForge comment.
+Updated 2026-12-24 (0.3.2 in preparation); before that 2026-12-20 (0.3.1 tagged); before that 2026-12-08 (0.3.0 tagged; the author tested all of it in-game); before that 2026-12-06 (GitHub issues #1–#14 triaged; see "From the GitHub issues" below); before that 2026-11-22, after 0.2.7. Sources: the earlier planned/parked list in CLAUDE.md, GitHub issues, and all 52 CurseForge comments. `GH #n` is an issue on mccastle91/create-control-panels; `CF` is a CurseForge comment.
 
 Where a request is filed under "Planned" or "Add-on", that follows what the author already answered in public. Everything under "Requested, not decided" is waiting for a decision.
 
-## 0.4.0: corner consoles and shared blocks (in preparation, 2026-12-24)
+## 0.3.2: corner consoles and shared blocks (in preparation, 2026-12-24)
 
 | Feature | Source | Notes |
 |---|---|---|
