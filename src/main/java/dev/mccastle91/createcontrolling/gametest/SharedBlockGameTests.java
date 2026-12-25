@@ -4,6 +4,10 @@ import dev.mccastle91.createcontrolling.CreateControlling;
 import dev.mccastle91.createcontrolling.panel.ConsoleShape;
 import dev.mccastle91.createcontrolling.panel.CornerSize;
 import dev.mccastle91.createcontrolling.panel.PanelBlock;
+import dev.mccastle91.createcontrolling.panel.PanelLayout;
+import dev.mccastle91.createcontrolling.panel.Quarters;
+import dev.mccastle91.createcontrolling.panel.element.PanelElements;
+import dev.mccastle91.createcontrolling.panel.element.SwitchElement;
 import dev.mccastle91.createcontrolling.panel.PanelBlockEntity;
 import dev.mccastle91.createcontrolling.registry.CCContent;
 import dev.mccastle91.createcontrolling.util.McCompat;
@@ -33,7 +37,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 *///?}
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Half consoles and half corners standing together in one block, and the block states they are kept in. */
 @GameTestHolder(CreateControlling.MOD_ID)
@@ -296,6 +302,70 @@ public class SharedBlockGameTests {
                     "The run beside the corner sees the wrong block, corner first: " + cornerFirst);
             check(state.getAppearance(helper.getLevel(), abs, Direction.UP, helper.getBlockState(pos.east()), abs.east()).is(Blocks.GLASS),
                     "The run beside the half console sees the wrong block, corner first: " + cornerFirst);
+        }
+        helper.succeed();
+    }
+
+    private static PanelBlockEntity fourShortCorners(GameTestHelper helper, BlockPos pos) {
+        return mixed(helper, pos, corner(OUTER, Direction.NORTH, CornerSize.SHORT), corner(OUTER, Direction.EAST, CornerSize.SHORT),
+                corner(OUTER, Direction.SOUTH, CornerSize.SHORT), corner(OUTER, Direction.WEST, CornerSize.SHORT));
+    }
+
+    @GameTest(template = EMPTY)
+    public void aPointBelongsToThePieceStandingThere(GameTestHelper helper) {
+        PanelBlockEntity block = fourShortCorners(helper, new BlockPos(2, 1, 2));
+        for (PanelBlockEntity piece : block.consoles()) {
+            Vec3 centre = Quarters.centre(piece.getBlockState(), Quarters.of(piece.getBlockState()));
+            for (double height : new double[] { 0, 0.15, 0.9 })
+                check(block.consoleAt(new Vec3(centre.x, height, centre.z)) == piece, "Not the console standing at " + centre + ", " + height + " up");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void aPointOverAnEmptyQuarterBelongsToTheNearestPiece(GameTestHelper helper) {
+        // the back left and front right quarters
+        PanelBlockEntity block = mixed(helper, new BlockPos(2, 1, 2), corner(OUTER, Direction.NORTH, CornerSize.SHORT),
+                corner(OUTER, Direction.SOUTH, CornerSize.SHORT));
+        check(block.consoleAt(new Vec3(9 / 16.0, 0.1, 3 / 16.0)) == block, "A pixel right of the first console");
+        check(block.consoleAt(new Vec3(3 / 16.0, 0.1, 9 / 16.0)) == block, "A pixel in front of the first console");
+        check(block.consoleAt(new Vec3(13 / 16.0, 0.1, 7 / 16.0)) == block.piece(2), "A pixel behind the second console");
+        check(block.consoleAt(new Vec3(7 / 16.0, 0.1, 13 / 16.0)) == block.piece(2), "A pixel left of the second console");
+        helper.succeed();
+    }
+
+    /** A switch on that side, at the first spot it fits. */
+    private static SwitchElement switchOn(PanelBlockEntity console, int side) {
+        SwitchElement toggle = PanelElements.TOGGLE_SWITCH.create();
+        toggle.setSide(side);
+        PanelLayout layout = console.getLayout();
+        for (float y = 1; y + toggle.depth() <= layout.faceDepth(side) - 1; y += 0.5f)
+            for (float x = 1; x + toggle.width() <= 15; x += 0.5f)
+                if (layout.fits(side, x, y, toggle.width(), toggle.depth(), toggle.reach())) {
+                    toggle.setPos(x, y);
+                    check(layout.addElement(toggle), "The switch was not added to side " + side);
+                    return toggle;
+                }
+        throw new GameTestAssertException("No room for a switch on side " + side + " of " + console.getBlockState());
+    }
+
+    @GameTest(template = EMPTY)
+    public void clicksReachThePartsOfEveryPiece(GameTestHelper helper) {
+        for (Block kind : new Block[] { OUTER, INNER }) {
+            PanelBlockEntity block = mixed(helper, new BlockPos(2, 1, 2), corner(kind, Direction.NORTH, CornerSize.LONG),
+                    corner(kind, Direction.NORTH, CornerSize.SHORT));
+            Map<SwitchElement, PanelBlockEntity> switches = new LinkedHashMap<>();
+            for (PanelBlockEntity piece : block.consoles())
+                for (int side = 0; side < 2; side++)
+                    switches.put(switchOn(piece, side), piece);
+            for (SwitchElement aimed : switches.keySet()) {
+                String which = kind + ", slot " + switches.get(aimed).slot() + ", side " + aimed.side();
+                CornerGameTests.clickPart(helper, switches.get(aimed), aimed);
+                for (SwitchElement each : switches.keySet())
+                    check(each.isOn() == (each == aimed), which + ": the click worked slot " + switches.get(each).slot() + ", side " + each.side());
+                CornerGameTests.clickPart(helper, switches.get(aimed), aimed);
+                check(!aimed.isOn(), which + ": a second click did not turn it off");
+            }
         }
         helper.succeed();
     }

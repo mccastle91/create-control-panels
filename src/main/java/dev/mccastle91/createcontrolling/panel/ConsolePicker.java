@@ -66,7 +66,7 @@ public final class ConsolePicker {
         return Optional.ofNullable(best);
     }
 
-    /** Whether the ray meets the body of the block's other console before it gets to a part of this one. */
+    /** Whether the ray meets the body of another console of the block before it gets to a part of this one. */
     private static boolean hidden(PanelBlockEntity block, PanelBlockEntity console, Vec3 eye, Vec3 direction, double t) {
         for (PanelBlockEntity other : block.consoles())
             if (other != console && entersBody(other.getBlockState(), other.shape(), eye, direction) < t - 1e-6)
@@ -74,27 +74,63 @@ public final class ConsolePicker {
         return false;
     }
 
-    /** Ray parameter where the ray enters a console's sloped body, or infinity if it misses it. */
-    private static double entersBody(BlockState state, ConsoleShape shape, Vec3 eye, Vec3 direction) {
+    /**
+     * Ray parameter where the ray enters a console's sloped body; infinity if
+     * it misses it or starts inside. The body is one prism for each side: its
+     * plan, from the supporting surface up to its face.
+     */
+    static double entersBody(BlockState state, ConsoleShape shape, Vec3 eye, Vec3 direction) {
         ConsoleOrientation orientation = ConsoleOrientation.of(state);
         Vec3 o = orientation.unapply(eye);
         Vec3 d = orientation.unrotate(direction);
-        double enter = intersect(o, d, 0, 0, shape.zStart(), 1, 1, shape.zEnd());
-        if (enter < 0)
-            return Double.POSITIVE_INFINITY;
-        // of that box the body is what lies under the face
-        PanelFaceGeometry face = PanelFaceGeometry.model(shape);
-        double height = o.subtract(face.origin()).dot(face.normal());
-        double climb = d.dot(face.normal());
-        if (height + climb * enter <= 0)
-            return enter;
-        if (climb >= 0)
-            return Double.POSITIVE_INFINITY;
-        double through = -height / climb;
-        Vec3 at = o.add(d.scale(through));
-        double slack = 1e-9;
-        return at.x >= -slack && at.x <= 1 + slack && at.y >= -slack && at.z >= shape.zStart() - slack
-                && at.z <= shape.zEnd() + slack ? through : Double.POSITIVE_INFINITY;
+        CornerGeometry corner = PanelBlock.corner(state, shape);
+        if (corner == null) {
+            float back = (float) (shape.zStart() * ConsoleShape.BLOCK_PX), front = (float) (shape.zEnd() * ConsoleShape.BLOCK_PX);
+            float side = ConsoleShape.BLOCK_PX;
+            return entersPrism(new float[][] { { 0, back }, { 0, front }, { side, front }, { side, back } },
+                    PanelFaceGeometry.model(shape), o, d);
+        }
+        double nearest = Double.POSITIVE_INFINITY;
+        for (int side = 0; side < CornerGeometry.SIDES; side++)
+            nearest = Math.min(nearest, entersPrism(corner.planPolygon(side), corner.modelFace(side), o, d));
+        return nearest;
+    }
+
+    /** As above for one prism over a convex plan (model px {x, z}), {@code face} its lid. */
+    private static double entersPrism(float[][] plan, PanelFaceGeometry face, Vec3 o, Vec3 d) {
+        double midX = 0, midZ = 0;
+        for (float[] point : plan) {
+            midX += point[0] / plan.length;
+            midZ += point[1] / plan.length;
+        }
+        // the stretch of the ray inside every plane so far
+        double[] span = { Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY };
+        cut(span, -o.y, -d.y);
+        cut(span, o.subtract(face.origin()).dot(face.normal()), d.dot(face.normal()));
+        for (int i = 0; i < plan.length; i++) {
+            float[] from = plan[i], to = plan[(i + 1) % plan.length];
+            // across the edge, pointing out of the plan
+            double nx = to[1] - from[1], nz = from[0] - to[0];
+            if (nx * (midX - from[0]) + nz * (midZ - from[1]) > 0) {
+                nx = -nx;
+                nz = -nz;
+            }
+            cut(span, nx * (o.x * ConsoleShape.BLOCK_PX - from[0]) + nz * (o.z * ConsoleShape.BLOCK_PX - from[1]),
+                    (nx * d.x + nz * d.z) * ConsoleShape.BLOCK_PX);
+        }
+        return span[0] >= 0 && span[0] <= span[1] + 1e-9 ? span[0] : Double.POSITIVE_INFINITY;
+    }
+
+    /** Leaves of the stretch {from, to} of a ray what is behind a plane it starts {@code off} in front of and moves away from by {@code rate}. */
+    private static void cut(double[] span, double off, double rate) {
+        if (Math.abs(rate) < 1e-12) {
+            if (off > 1e-9)
+                span[0] = Double.POSITIVE_INFINITY;
+        } else if (rate < 0) {
+            span[0] = Math.max(span[0], -off / rate);
+        } else {
+            span[1] = Math.min(span[1], -off / rate);
+        }
     }
 
     private static Hit nearest(BlockState state, ConsoleShape shape, PanelLayout layout, Vec3 eye, Vec3 direction,

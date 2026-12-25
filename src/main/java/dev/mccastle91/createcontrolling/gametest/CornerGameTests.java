@@ -597,7 +597,7 @@ public class CornerGameTests {
     }
 
     /** A click from in front of that part's centre, along its side's face normal, through the block's use path. */
-    private static void clickPart(GameTestHelper helper, PanelBlockEntity console,
+    static void clickPart(GameTestHelper helper, PanelBlockEntity console,
                                   dev.mccastle91.createcontrolling.panel.element.PanelElement part) {
         BlockPos abs = console.getBlockPos();
         Vec3 origin = Vec3.atLowerCornerOf(abs);
@@ -608,9 +608,9 @@ public class CornerGameTests {
         player.setPos(eye.x, eye.y - player.getEyeHeight(), eye.z);
         BlockHitResult hit = new BlockHitResult(target, Direction.UP, abs, false);
         //? if >=1.21 {
-        var result = console.getBlockState().useWithoutItem(helper.getLevel(), player, hit);
+        var result = helper.getLevel().getBlockState(abs).useWithoutItem(helper.getLevel(), player, hit);
         //?} else {
-        /*var result = console.getBlockState().use(helper.getLevel(), player, InteractionHand.MAIN_HAND, hit);
+        /*var result = helper.getLevel().getBlockState(abs).use(helper.getLevel(), player, InteractionHand.MAIN_HAND, hit);
         *///?}
         check(result.consumesAction(), "A click on the part on side " + part.side() + " was not taken: " + result);
     }
