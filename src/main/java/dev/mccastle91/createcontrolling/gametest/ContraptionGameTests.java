@@ -542,6 +542,71 @@ public class ContraptionGameTests {
                 .thenSucceed();
     }
 
+    /**
+     * The parts that act on the contraption itself, all on the second console
+     * of a block: an actor switch off at assembly stops its actors, and floor
+     * buttons, readout and selector work as on a console of its own.
+     */
+    @GameTest(template = EMPTY, timeoutTicks = 900)
+    public void aLaterPieceActsOnTheContraption(GameTestHelper helper) {
+        ItemStack contact = AllBlocks.REDSTONE_CONTACT.asStack();
+        PanelBlockEntity placed = build(helper, CCContent.HALF_CONTROL_PANEL.getDefaultState()
+                .setValue(dev.mccastle91.createcontrolling.panel.PanelBlock.HALF,
+                        net.minecraft.world.level.block.state.properties.Half.TOP));
+        PanelBlockEntity second = placed.addPiece(placed.getBlockState()
+                .setValue(dev.mccastle91.createcontrolling.panel.PanelBlock.HALF,
+                        net.minecraft.world.level.block.state.properties.Half.BOTTOM));
+        ActorSwitchElement actors = PanelElements.ACTOR_SWITCH.create(), selector = PanelElements.ACTOR_SWITCH.create();
+        FloorButtonElement ground = PanelElements.FLOOR_BUTTON.create(), upper = PanelElements.FLOOR_BUTTON.create();
+        FloorReadoutElement readout = PanelElements.FLOOR_READOUT.create();
+        actors.setOn(false);
+        ground.setFloor(0);
+        upper.setFloor(1);
+        PanelElement[] parts = { actors, selector, ground, upper, readout };
+        for (int i = 0; i < parts.length; i++) {
+            parts[i].setPos(1 + 3 * i, 1);
+            second.getLayout().addElement(parts[i]);
+        }
+        second.markLayoutChanged();
+        setFilter(helper, second, actors, contact);
+        helper.setBlock(FLOOR_CONTACT.above(), AllBlocks.ELEVATOR_CONTACT.getDefaultState()
+                .setValue(ElevatorContactBlock.FACING, Direction.SOUTH));
+        BlockPos local = CONSOLE.subtract(CABIN);
+        double[] startY = new double[1];
+
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    if (pulley(helper).getSpeed() == 0)
+                        throw new GameTestAssertException("The motor has not reached the elevator pulley yet");
+                })
+                .thenExecute(() -> pulley(helper).clicked())
+                .thenWaitUntil(() -> assertActors(helper, contact, false, "the second console's switch was off at assembly"))
+                .thenExecuteAfter(2, () -> MovingConsole.click(playerBeside(helper), elevator(helper).getId(), local,
+                        actors.id(), 0, 1f, 1f, false))
+                .thenWaitUntil(() -> assertActors(helper, contact, true, "the second console's switch thrown on"))
+                .thenWaitUntil(() -> {
+                    ElevatorContraption cabin = (ElevatorContraption) elevator(helper).getContraption();
+                    if (cabin.namesList.size() != 2)
+                        throw new GameTestAssertException("Expected two floors, found " + cabin.namesList.size());
+                    if (!floorName(cabin, 0).equals(riding(helper, local, readout).displayText()))
+                        throw new GameTestAssertException("The second console's readout shows '" + riding(helper, local, readout).displayText() + "'");
+                    if (!riding(helper, local, ground).isLit() || riding(helper, local, upper).isLit())
+                        throw new GameTestAssertException("Only the lower floor's button should glow");
+                    assertSelector(helper, local, selector, floorName(cabin, 0), true);
+                    startY[0] = elevator(helper).getY();
+                })
+                .thenExecute(() -> MovingConsole.setValue(playerBeside(helper), elevator(helper).getId(), local, selector.id(), 1, true))
+                .thenExecuteAfter(2, () -> MovingConsole.click(playerBeside(helper), elevator(helper).getId(), local,
+                        selector.id(), 0, 1f, 1f, false))
+                .thenWaitUntil(() -> {
+                    if (elevator(helper).getY() < startY[0] + 0.99)
+                        throw new GameTestAssertException("The cabin has not reached the upper floor: " + elevator(helper).getY());
+                    if (riding(helper, local, ground).isLit() || !riding(helper, local, upper).isLit())
+                        throw new GameTestAssertException("Only the upper floor's button should glow");
+                })
+                .thenSucceed();
+    }
+
     private static PanelBlockEntity shared(GameTestHelper helper, BlockPos pos) {
         if (!(helper.getBlockEntity(pos) instanceof PanelBlockEntity panel))
             throw new GameTestAssertException("No console at " + pos + ": " + helper.getBlockState(pos));
@@ -606,7 +671,7 @@ public class ContraptionGameTests {
         MovingConsole moving = MovingConsole.at(elevator(helper), local);
         if (moving == null)
             throw new GameTestAssertException("No running console on the elevator");
-        return (T) moving.console().getLayout().elementById(part.id()).orElseThrow();
+        return (T) moving.console().holding(part.id()).getLayout().elementById(part.id()).orElseThrow();
     }
 
     /** Whether the cabin's Redstone Contact runs, by the contraption's list and by the actor itself. */

@@ -506,7 +506,9 @@ public class DoubleHalfPanelGameTests {
     }
 
     private static void onPlace(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent event) {
-        if (CLAIMED.contains(event.getPos()))
+        if (CLAIMED.contains(event.getPos())
+                || event instanceof net.neoforged.neoforge.event.level.BlockEvent.EntityMultiPlaceEvent several
+                && several.getReplacedBlockSnapshots().stream().anyMatch(one -> CLAIMED.contains(one.getPos())))
             event.setCanceled(true);
     }
     //?} else {
@@ -516,7 +518,9 @@ public class DoubleHalfPanelGameTests {
     }
 
     private static void onPlace(net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent event) {
-        if (CLAIMED.contains(event.getPos()))
+        if (CLAIMED.contains(event.getPos())
+                || event instanceof net.minecraftforge.event.level.BlockEvent.EntityMultiPlaceEvent several
+                && several.getReplacedBlockSnapshots().stream().anyMatch(one -> CLAIMED.contains(one.getPos())))
             event.setCanceled(true);
     }
     *///?}
@@ -600,6 +604,28 @@ public class DoubleHalfPanelGameTests {
         check(alone.consoles().size() == 2, "The neighbour's claim kept the console out");
         check(player.getMainHandItem().getCount() == 1, "The console was added for free");
         check(helper.getBlockState(beside).getValue(PanelBlock.CONNECT_E), "The two did not join: " + helper.getBlockState(beside));
+        helper.succeed();
+    }
+
+    /** The first console wrenched out next to a claim: it is in the player's hands or in the block, never both. */
+    @GameTest(template = EMPTY)
+    public void aNeighboursClaimDoesNotDoubleTheConsoleTaken(GameTestHelper helper) {
+        BlockPos pos = new BlockPos(2, 1, 2), beside = pos.east();
+        placeDouble(helper, CCContent.HALF_CONTROL_PANEL.get(), pos, Half.TOP);
+        placeHalf(helper, CCContent.HALF_CONTROL_PANEL.get(), beside);
+        PanelBlock.refreshConnections(helper.getLevel(), helper.absolutePos(pos));
+        check(PanelBlock.connected(helper.getBlockState(beside), PanelBlock.CONNECT_E)
+                || PanelBlock.connected(helper.getBlockState(beside), PanelBlock.CONNECT_W), "The neighbour is not joined");
+        Player player = player(helper);
+        player.setShiftKeyDown(true);
+        ItemStack wrench = new ItemStack(AllItems.WRENCH.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND, wrench);
+        claim(helper.absolutePos(beside));
+        wrench.useOn(wrenchAt(player, helper.absolutePos(pos), 0.25));
+        CLAIMED.remove(helper.absolutePos(beside));
+        int held = player.getInventory().countItem(CCContent.HALF_CONTROL_PANEL.get().asItem());
+        int standing = console(helper, pos).consoles().size();
+        check(held == (player.isCreative() ? 0 : 1) && standing == 1, held + " in hand and " + standing + " in the block, of two consoles");
         helper.succeed();
     }
 

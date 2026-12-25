@@ -31,16 +31,29 @@ public final class ConsoleGroup {
     private ConsoleGroup() {
     }
 
-    /** The console a computer touches, then the consoles joined to it, nearest first. */
+    /**
+     * The console a computer touches, then the consoles joined to it, nearest
+     * first. Consoles sharing a block belong together, so the group goes on
+     * along whatever any of them is joined to: it is the same group from each
+     * console in it, which is how a change finds the computers to tell.
+     */
     public static List<PanelBlockEntity> of(PanelBlockEntity attached) {
         if (attached.getLevel() == null || attached.isRemoved())
             return List.of();
-        List<PanelBlockEntity> group = new java.util.ArrayList<>();
-        for (PanelBlockEntity console : PanelBlock.joinedConsoles(attached.getLevel(), attached.getBlockPos(), MAX_CONSOLES))
-            for (PanelBlockEntity one : console.consoles())
-                if (group.size() < MAX_CONSOLES && !group.contains(one))
-                    group.add(one);
+        List<PanelBlockEntity> group = new ArrayList<>(List.of(attached));
+        for (int i = 0; i < group.size(); i++) {
+            PanelBlockEntity console = group.get(i);
+            if (attached.getLevel().getBlockEntity(console.getBlockPos()) instanceof PanelBlockEntity first)
+                addTo(group, first.consoles());
+            addTo(group, PanelBlock.joinedTo(attached.getLevel(), console));
+        }
         return group;
+    }
+
+    private static void addTo(List<PanelBlockEntity> group, List<PanelBlockEntity> more) {
+        for (PanelBlockEntity console : more)
+            if (group.size() < MAX_CONSOLES && !group.contains(console))
+                group.add(console);
     }
 
     /** Whether {@code console} is in the group reached through {@code attached}. */

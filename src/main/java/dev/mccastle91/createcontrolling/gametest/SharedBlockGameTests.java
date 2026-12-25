@@ -873,6 +873,48 @@ public class SharedBlockGameTests {
         helper.succeed();
     }
 
+    /** A run that goes on from a block's second console: from either end a computer reaches the same consoles. */
+    @GameTest(template = EMPTY)
+    public void aComputersGroupIsTheSameFromEveryConsole(GameTestHelper helper) {
+        BlockPos pos = new BlockPos(2, 1, 2);
+        PanelBlockEntity west = mixed(helper, pos.west(), half(HALF, Direction.NORTH, Half.TOP));
+        PanelBlockEntity east = mixed(helper, pos.east(), half(HALF, Direction.NORTH, Half.BOTTOM));
+        PanelBlockEntity block = mixed(helper, pos, corner(OUTER, Direction.NORTH, CornerSize.SHORT), half(HALF, Direction.NORTH, Half.BOTTOM));
+        List<PanelBlockEntity> all = List.of(west, east, block, block.piece(2));
+        for (PanelBlockEntity from : all) {
+            List<PanelBlockEntity> group = ConsoleGroup.of(from);
+            check(group.get(0) == from, "The group does not start at the console asked");
+            check(group.size() == all.size() && group.containsAll(all), "From " + ConsoleGroup.describe(from) + " a computer reaches "
+                    + group.stream().map(ConsoleGroup::describe).toList());
+        }
+        helper.succeed();
+    }
+
+    /** Data with several consoles, put by a command or an edited schematic on a console that shares its block with none. */
+    @GameTest(template = EMPTY)
+    public void aWholeConsoleTakesNoPieces(GameTestHelper helper) {
+        PanelBlockEntity block = fourShortCorners(helper, SPOT);
+        CompoundTag data = block.saveConsole(helper.getLevel().registryAccess());
+        PanelBlockEntity whole = fresh(block, CCContent.CONTROL_PANEL.getDefaultState());
+        whole.loadDesign(data, helper.getLevel().registryAccess());
+        check(whole.consoles().size() == 1, "A whole console holds " + whole.consoles().size());
+        whole.saveConsole(helper.getLevel().registryAccess());
+        helper.succeed();
+    }
+
+    /** Nor does a shared block take a whole console as one of its pieces. */
+    @GameTest(template = EMPTY)
+    public void aWholeConsoleIsNoPiece(GameTestHelper helper) {
+        PanelBlockEntity block = fourShortCorners(helper, SPOT);
+        CompoundTag data = block.saveConsole(helper.getLevel().registryAccess());
+        data.getList("Pieces", net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0)
+                .put("State", net.minecraft.nbt.NbtUtils.writeBlockState(CCContent.CONTROL_PANEL.getDefaultState()));
+        PanelBlockEntity read = fresh(block);
+        read.loadDesign(data, helper.getLevel().registryAccess());
+        check(read.consoles().size() == 3, "The block holds " + read.consoles().stream().map(PanelBlockEntity::getBlockState).toList());
+        helper.succeed();
+    }
+
     private static void checkOld(Block block, BlockState state, String from) {
         check(state.is(block) && state.getValue(FaceAttachedHorizontalDirectionalBlock.FACING) == Direction.EAST
                 && state.getValue(PanelBlock.HALF) == Half.BOTTOM && state.getValue(PanelBlock.CONNECT_W),

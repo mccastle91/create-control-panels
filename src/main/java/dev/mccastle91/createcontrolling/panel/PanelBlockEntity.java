@@ -1404,13 +1404,14 @@ public class PanelBlockEntity extends BlockEntity {
 
     /** Takes over the other consoles saved, keeping the ones that were there already: a screen may be open on them. */
     private void readPieces(CompoundTag data, HolderLookup.Provider registries) {
-        ListTag saved = data.getList(TAG_PIECES, Tag.TAG_COMPOUND);
+        // only half consoles and half corners share a block: a command or an edited schematic may say otherwise
+        ListTag saved = getBlockState().hasProperty(PanelBlock.MIRRORED) ? data.getList(TAG_PIECES, Tag.TAG_COMPOUND) : new ListTag();
         List<PanelBlockEntity> before = extras;
         if (saved.isEmpty() && before.isEmpty())
             return;
         BlockState first = getBlockState();
         net.minecraft.core.Direction facing = net.minecraft.core.Direction.byName(data.getString(TAG_PIECES_FACING));
-        BlockState savedUnder = facing == null || facing.getAxis().isVertical() || !first.hasProperty(PanelBlock.MIRRORED) ? null
+        BlockState savedUnder = facing == null || facing.getAxis().isVertical() ? null
                 : first.setValue(PanelBlock.FACING, facing).setValue(PanelBlock.MIRRORED, data.getBoolean(TAG_PIECES_MIRRORED));
         Map<PanelBlockEntity, CompoundTag> read = new java.util.LinkedHashMap<>();
         boolean changed = false;
@@ -1419,7 +1420,7 @@ public class PanelBlockEntity extends BlockEntity {
             int at = tag.getInt(TAG_SLOT);
             BlockState state = net.minecraft.nbt.NbtUtils.readBlockState(
                     net.minecraft.core.registries.BuiltInRegistries.BLOCK.asLookup(), tag.getCompound(TAG_STATE));
-            if (at < 1 || at > MAX_PIECES || at == slot || !(state.getBlock() instanceof PanelBlock)
+            if (at < 1 || at > MAX_PIECES || at == slot || !(state.getBlock() instanceof PanelBlock) || !state.hasProperty(PanelBlock.MIRRORED)
                     || read.keySet().stream().anyMatch(other -> other.slot == at))
                 continue;
             if (savedUnder != null)

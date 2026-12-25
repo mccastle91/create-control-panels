@@ -923,22 +923,29 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         while (!queue.isEmpty() && group.size() < max) {
             PanelBlockEntity console = queue.poll();
             group.add(console);
-            BlockState state = console.getBlockState();
-            if (!(state.getBlock() instanceof PanelBlock))
-                continue;
-            ConsoleOrientation orientation = ConsoleOrientation.of(state);
-            for (int i = 0; i < EDGES.length; i++) {
-                if (!connected(state, EDGES[i]))
-                    continue;
-                BlockPos next = step(console.getBlockPos(), orientation, EDGE_STEPS[i][0], EDGE_STEPS[i][1]);
-                if (!level.isLoaded(next))
-                    continue;
-                Placed joined = partner(level, new Placed(state, console), console.getBlockPos(), EDGE_STEPS[i][0], EDGE_STEPS[i][1]);
-                if (joined != null && joined.console() != null && seen.add(joined.console()))
-                    queue.add(joined.console());
-            }
+            for (PanelBlockEntity joined : joinedTo(level, console))
+                if (seen.add(joined))
+                    queue.add(joined);
         }
         return group;
+    }
+
+    /** The consoles joined to this one at its own edges, in loaded chunks; those sharing its block are not among them. */
+    public static java.util.List<PanelBlockEntity> joinedTo(Level level, PanelBlockEntity console) {
+        java.util.List<PanelBlockEntity> found = new java.util.ArrayList<>(EDGES.length);
+        BlockState state = console.getBlockState();
+        if (!(state.getBlock() instanceof PanelBlock))
+            return found;
+        ConsoleOrientation orientation = ConsoleOrientation.of(state);
+        for (int i = 0; i < EDGES.length; i++) {
+            if (!connected(state, EDGES[i])
+                    || !level.isLoaded(step(console.getBlockPos(), orientation, EDGE_STEPS[i][0], EDGE_STEPS[i][1])))
+                continue;
+            Placed joined = partner(level, new Placed(state, console), console.getBlockPos(), EDGE_STEPS[i][0], EDGE_STEPS[i][1]);
+            if (joined != null && joined.console() != null)
+                found.add(joined.console());
+        }
+        return found;
     }
 
     /** The index in {@link #EDGES} of the edge a step along model x or z crosses. */
@@ -1248,22 +1255,29 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
         if (!(level.getBlockEntity(pos) instanceof PanelBlockEntity panel) || !panel.consoles().contains(taken))
             return ItemStack.EMPTY;
         ItemStack item = itemOf(taken);
-        if (taken.isExtra()) {
-            panel.removePiece(taken);
-        } else if (panel.consoles().size() == 1) {
-            level.removeBlock(pos, false);
-        } else {
-            // the next one takes over the block, and with it the rest
-            CompoundTag rest = panel.saveRest(level.registryAccess());
-            BlockState next = panel.consoles().get(1).getBlockState();
-            panel.clearDrivenSignals();
-            level.setBlock(pos, next, Block.UPDATE_ALL);
-            if (level.getBlockEntity(pos) instanceof PanelBlockEntity now) {
-                now.loadDesign(rest, level.registryAccess());
-                now.markLayoutChanged();
+        // as in addPiece: a wrench is an item in use too, and a no afterwards would put the console back beside the one handed out
+        boolean noting = level.captureBlockSnapshots;
+        level.captureBlockSnapshots = false;
+        try {
+            if (taken.isExtra()) {
+                panel.removePiece(taken);
+            } else if (panel.consoles().size() == 1) {
+                level.removeBlock(pos, false);
+            } else {
+                // the next one takes over the block, and with it the rest
+                CompoundTag rest = panel.saveRest(level.registryAccess());
+                BlockState next = panel.consoles().get(1).getBlockState();
+                panel.clearDrivenSignals();
+                level.setBlock(pos, next, Block.UPDATE_ALL);
+                if (level.getBlockEntity(pos) instanceof PanelBlockEntity now) {
+                    now.loadDesign(rest, level.registryAccess());
+                    now.markLayoutChanged();
+                }
             }
+            refreshConnections(level, pos);
+        } finally {
+            level.captureBlockSnapshots = noting;
         }
-        refreshConnections(level, pos);
         return item;
     }
 
