@@ -23,7 +23,8 @@ import java.util.function.Function;
  * and {@code ColorableElement} relatives), {@link PanelElementType},
  * {@link ComponentCosts.Cost}, {@code PartSound}, and on {@link PanelBlockEntity}
  * the methods this class forwards to plus {@code getLayout()}, {@code casing()},
- * {@code shape()}, {@code name()}, {@code consoles()} and {@code addPiece(BlockState)}.
+ * {@code shape()}, {@code name()}, {@code consoles()}, {@code addPiece(BlockState)} and
+ * {@code setShape} with {@code ConsoleShape.FLAT} or {@code ConsoleShape.of(angle, frontHeight)}.
  * For blocks of your own that hold several consoles, also
  * {@code PanelBlock.piecesShareFace()} and {@code PanelBlock.MIRRORED}.
  * Everything else may change between versions without notice. {@link #VERSION} goes up when something here

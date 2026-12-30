@@ -1,6 +1,7 @@
 package dev.mccastle91.createcontrolling.gametest;
 
 import dev.mccastle91.createcontrolling.CreateControlling;
+import dev.mccastle91.createcontrolling.panel.ConsoleHost;
 import dev.mccastle91.createcontrolling.panel.ConsoleShape;
 import dev.mccastle91.createcontrolling.panel.CornerSize;
 import dev.mccastle91.createcontrolling.panel.PanelBlock;
@@ -897,6 +898,43 @@ public class SharedBlockGameTests {
             expected.remove(slot);
             PanelBlock.takePiece(helper.getLevel(), helper.absolutePos(SPOT), block.piece(slot));
             checkStand("Slot " + slot + " taken", console(helper, SPOT), expected);
+        }
+        helper.succeed();
+    }
+
+    /** The add-on API promises setShape alone, so nothing else may be needed for players to see the slope or the world to keep it. */
+    @GameTest(template = EMPTY)
+    public void aSlopeAnAddOnSetsIsSavedAndSent(GameTestHelper helper) {
+        PanelBlockEntity block = fresh(cockpit(helper));
+        block.setLevel(helper.getLevel());
+        int[] told = new int[2];
+        block.setHost(new ConsoleHost() {
+            @Override
+            public BlockPos position() {
+                return block.getBlockPos();
+            }
+
+            @Override
+            public void sync() {
+                told[0]++;
+            }
+
+            @Override
+            public void changed() {
+                told[1]++;
+            }
+
+            @Override
+            public boolean alive() {
+                return true;
+            }
+        });
+        PanelBlockEntity added = block.addPiece(block.getBlockState().setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.CEILING));
+        for (PanelBlockEntity piece : List.of(block, added)) {
+            told[0] = told[1] = 0;
+            check(piece.setShape(ConsoleShape.FLAT) && piece.shape().isFlat(), "Slot " + piece.slot() + " was not made flat");
+            check(told[0] > 0, "Players are not sent the slope of slot " + piece.slot());
+            check(told[1] > 0, "The slope of slot " + piece.slot() + " is not saved");
         }
         helper.succeed();
     }

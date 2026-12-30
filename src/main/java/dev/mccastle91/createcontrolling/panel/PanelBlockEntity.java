@@ -398,8 +398,9 @@ public class PanelBlockEntity extends BlockEntity {
 
     /**
      * Sets the shape as this console's placement allows it (see
-     * {@link ConsoleShape#forFace}). Returns true if the shape changed (caller syncs).
-     * A corner refuses a shape that would put one of its parts over the crease.
+     * {@link ConsoleShape#forFace}), saves it and sends it to clients. Returns true
+     * if the shape changed. A corner refuses a shape that would put one of its
+     * parts over the crease. (Add-on API, since version 5.)
      */
     public boolean setShape(ConsoleShape newShape) {
         if (cabinet() != null)
@@ -415,6 +416,8 @@ public class PanelBlockEntity extends BlockEntity {
         syncCorner();
         invalidateShapes();
         refreshNeighbourConnections();
+        setChanged();
+        syncToClients();
         return true;
     }
 
