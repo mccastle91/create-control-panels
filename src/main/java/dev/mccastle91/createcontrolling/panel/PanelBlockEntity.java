@@ -170,7 +170,7 @@ public class PanelBlockEntity extends BlockEntity {
         return owner != null;
     }
 
-    /** Every console of the block, this one first and the rest by slot; on one of the rest, only itself. */
+    /** Every console of the block, this one first and the rest by slot; on one of the rest, only itself. (Add-on API, since version 5.) */
     public List<PanelBlockEntity> consoles() {
         List<PanelBlockEntity> others = extras;
         if (others.isEmpty())
@@ -194,6 +194,7 @@ public class PanelBlockEntity extends BlockEntity {
      * Puts another console of {@code state} into the block, in the lowest
      * free slot; null if it holds {@link #MAX_PIECES}. Whether it fits beside
      * the others is the caller's to know (see {@code PanelBlock.addPiece}).
+     * (Add-on API, since version 5.)
      */
     @org.jetbrains.annotations.Nullable
     public PanelBlockEntity addPiece(BlockState state) {

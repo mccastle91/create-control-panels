@@ -23,8 +23,10 @@ import java.util.function.Function;
  * and {@code ColorableElement} relatives), {@link PanelElementType},
  * {@link ComponentCosts.Cost}, {@code PartSound}, and on {@link PanelBlockEntity}
  * the methods this class forwards to plus {@code getLayout()}, {@code casing()},
- * {@code shape()} and {@code name()}. Everything else may change between
- * versions without notice. {@link #VERSION} goes up when something here
+ * {@code shape()}, {@code name()}, {@code consoles()} and {@code addPiece(BlockState)}.
+ * For blocks of your own that hold several consoles, also
+ * {@code PanelBlock.piecesShareFace()} and {@code PanelBlock.MIRRORED}.
+ * Everything else may change between versions without notice. {@link #VERSION} goes up when something here
  * changes in a way an add-on could notice.
  *
  * <b>When to call.</b> Register components during mod construction or common
@@ -38,8 +40,9 @@ public final class ConsoleApi {
      * 1: first release (mod 0.2.8). 2: cabinets, their doors and locks (mod 0.3.0).
      * 3: text, picture and sound options, resizing options, any sound, left clicks that step back,
      * extra links, world and client ticks. 4: choice options.
+     * 5: blocks of an add-on's own that hold several consoles, on different faces too.
      */
-    public static final int VERSION = 4;
+    public static final int VERSION = 5;
 
     private ConsoleApi() {
     }
@@ -95,7 +98,7 @@ public final class ConsoleApi {
 
     // --- Consoles in the world ---------------------------------------------------
 
-    /** The console at a position, if there is one. */
+    /** The console at a position, if there is one; of a block that holds several, the first ({@code consoles()} on it lists them all). */
     public static Optional<PanelBlockEntity> console(BlockGetter level, BlockPos pos) {
         return level.getBlockEntity(pos) instanceof PanelBlockEntity console ? Optional.of(console) : Optional.empty();
     }
