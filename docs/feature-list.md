@@ -10,6 +10,7 @@ Where a request is filed under "Planned" or "Add-on", that follows what the auth
 |---|---|---|
 | Water no longer washes consoles away | mindbound (GH #26) | **Merged into `main`; tried in-game on 1.21.1 by the author ("It all works").** Lava and buckets neither. |
 | Add-ons' blocks can hold consoles on different faces (API version 5) | mindbound (GH #25) | **Merged into `main`; several faces not seen in-game (that needs an add-on).** Slopes, whose saving and syncing changed with it, tried on 1.21.1 by the author. |
+| The designer's part list is in groups | A request passed on by the author (2026-12-29) | **Merged into `main`; seen in-game on 1.21.1 by the author ("Looks good").** French and 1.20.1 not seen. Nine groups the author approved, with titles only (a line saying what each does was turned down); parts of other mods under Add-ons. A title, or a whole word of it, can be searched. The French titles await the contributor's review. |
 
 ## 0.3.2: corner consoles and shared blocks (in preparation, 2026-12-24)
 

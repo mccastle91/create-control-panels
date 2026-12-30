@@ -5,7 +5,8 @@ import net.minecraft.world.item.DyeColor;
 /**
  * The component set. Sizes are footprint width × depth on the 16×16 px face,
  * plus how far the part stands off it. Class-loading this registers all types;
- * registration order is palette order.
+ * the designer's part list takes its groups and order from {@code client.PaletteGroup}:
+ * a new part goes there too.
  */
 public final class PanelElements {
 
@@ -59,7 +60,7 @@ public final class PanelElements {
 
     // Parts that act on the contraption the console rides (see compat/create/contraption):
     // Create's Contraption Controls, taken apart into a switch for actors and an elevator's panel.
-    // Registered last, so they share the palette's second page. The actor switch is Create's top
+    // The actor switch is Create's top
     // plate cut down to 8 x 4 px at Create's own texel size: its 2 x 4 arrows either side of a
     // 4 x 4 button, which alone stands off the face.
     public static final PanelElementType<ActorSwitchElement> ACTOR_SWITCH =
@@ -70,16 +71,15 @@ public final class PanelElements {
             PanelElementType.register("floor_readout", FloorReadoutElement::new,
                     NixieStripElement.rowWidth(FloorReadoutElement.TUBES), 4, 3.5f);
 
-    // 0.3.0: a toggle switch that turns only for whoever holds its key. Registered last, so the
-    // palette keeps its order
+    // 0.3.0: a toggle switch that turns only for whoever holds its key
     public static final PanelElementType<KeySwitchElement> KEY_SWITCH =
             PanelElementType.register("key_switch", KeySwitchElement::new, 2, 2, 2.25f);
 
-    // A latching button on the large button's footprint. Registered last, so the palette keeps its order
+    // A latching button on the large button's footprint
     public static final PanelElementType<LatchingButtonElement> LARGE_LATCHING_BUTTON =
             PanelElementType.register("large_latching_button", LatchingButtonElement::new, 5, 5, 1.5f);
 
-    // More controls, for variety (2026-12). Registered last, so the palette keeps its order.
+    // More controls, for variety (2026-12).
     // The first four are the toggle switch in another body; the renderer tells them apart by type.
     public static final PanelElementType<SwitchElement> SELECTOR_SWITCH =
             PanelElementType.register("selector_switch", type -> new SwitchElement(type, DyeColor.BLACK), 3, 3, 2f);
