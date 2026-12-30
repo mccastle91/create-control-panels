@@ -294,6 +294,8 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
             beacon(p, w, d, h, beacon, color(beacon), clock(partialTick));
         else if (type == PanelElements.SELECTOR_SWITCH && element instanceof SwitchElement sw)
             selector(p, w, d, sw.isOn(), color(sw));
+        else if (type == PanelElements.PISTOL_GRIP && element instanceof SwitchElement sw)
+            pistolGrip(p, w, d, h, sw.isOn(), color(sw));
         else if (type == PanelElements.ROCKER_SWITCH && element instanceof SwitchElement sw)
             rocker(p, w, d, sw.isOn(), color(sw));
         else if (element instanceof dev.mccastle91.createcontrolling.panel.element.KnifeSwitchElement knife)
@@ -444,6 +446,22 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
         tick(p, w / 2, d / 2, 1.75f, -45, 0.25f, StyleColor.MARKING.argb());
         tick(p, w / 2, d / 2, 1.75f, 45, 0.25f, StyleColor.MARKING.argb());
         pointerHandle(p, w / 2, d / 2, 0.7f, on ? 45 : -45, 1.2f, color);
+    }
+
+    /**
+     * Pistol-grip switch, as on a control room's desk: the selector's plate and
+     * collar, and on a short stem a grip that narrows towards its end. It hangs
+     * down (off) or is turned to the right (on).
+     */
+    private void pistolGrip(ComponentPainter p, float w, float d, float h, boolean on, int color) {
+        p.box(0, 0, 0, w, d, 0.25f, iron, WHITE, light);
+        p.box(0.6f, 0.6f, 0.25f, w - 0.6f, d - 0.6f, 0.7f, brass, WHITE, light);
+        p.push();
+        p.translate(w / 2, d / 2, 0);
+        p.rotateZ(on ? -90 : 0);
+        p.box(-0.4f, -0.4f, 0.7f, 0.4f, 0.4f, 1.3f, component, color, light);
+        p.taper(-0.6f, 0.5f, 1.3f, h, 1.9f, 0.28f, 1.5f, h - 0.35f, component, color, light);
+        p.pop();
     }
 
     /**

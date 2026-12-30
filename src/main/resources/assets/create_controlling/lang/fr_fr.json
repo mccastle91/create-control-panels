@@ -305,6 +305,8 @@
   "create_controlling.ponder.cabinet.text_6": "Accroupissez-vous et cliquez avec une vitre pour vitrer les portes : les voyants et indicateurs restent visibles porte fermée",
   "gui.create_controlling.add.selector_switch": "Sélecteur",
   "gui.create_controlling.element.selector_switch": "Commutateur sélecteur",
+  "gui.create_controlling.add.pistol_grip": "Poignée pist.",
+  "gui.create_controlling.element.pistol_grip": "Interrupteur à poignée pistolet",
   "gui.create_controlling.add.rotary_selector": "Rotatif",
   "gui.create_controlling.element.rotary_selector": "Commutateur rotatif",
   "gui.create_controlling.add.start_stop": "Marche/Arrêt",

@@ -104,6 +104,7 @@ public final class ComponentCosts {
         cost(PanelElements.FLOOR_READOUT, "create:nixie_tube", 2);
         cost(PanelElements.LABEL, ANY_DYE, 1);
         cost(PanelElements.SELECTOR_SWITCH, "minecraft:lever", 1);
+        cost(PanelElements.PISTOL_GRIP, "minecraft:lever", 1);
         cost(PanelElements.ROCKER_SWITCH, "minecraft:lever", 1);
         cost(PanelElements.KNIFE_SWITCH, "minecraft:lever", 1, "create:copper_sheet", 1);
         cost(PanelElements.PULL_HANDLE, "minecraft:lever", 1);

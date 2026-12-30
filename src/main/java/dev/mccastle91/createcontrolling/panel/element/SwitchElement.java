@@ -6,7 +6,7 @@ import net.minecraft.world.item.DyeColor;
 
 /**
  * Toggle switch: a lever rod that flips between 0 and 15. The state persists.
- * The selector, rocker, knife switch and pull handle are this part in another
+ * The selector, pistol grip, rocker, knife switch and pull handle are this part in another
  * body (see {@link PanelElements}): the renderer tells them apart by type.
  */
 public class SwitchElement extends PanelElement implements ColorableElement {

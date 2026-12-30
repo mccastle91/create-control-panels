@@ -130,6 +130,9 @@ public final class PanelElements {
             PanelElementType.register("floor_gauge", FloorGaugeElement::new, 8, 5, 0.5f);
     public static final PanelElementType<PlacardElement> PLACARD =
             PanelElementType.register("placard", PlacardElement::new, 3, 3, 0.75f);
+    // a control room's turning handle: a toggle switch in one more body
+    public static final PanelElementType<SwitchElement> PISTOL_GRIP =
+            PanelElementType.register("pistol_grip", type -> new SwitchElement(type, DyeColor.BLACK), 4, 4, 2.5f);
 
     private PanelElements() {
     }
