@@ -61,7 +61,8 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
      * Turns over each time a half console or half corner is mirrored. Nothing
      * else about the block says so (a mirror can leave it facing the same way),
      * and the other consoles in it, which only its block entity knows, have to
-     * follow (see {@link #carried}).
+     * follow (see {@link #carried}). An add-on's block that holds several
+     * consoles has to have it too. (Add-on API, since version 5.)
      */
     public static final BooleanProperty MIRRORED = BooleanProperty.create("mirrored");
 
@@ -449,6 +450,17 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     }
 
     /**
+     * Whether the other consoles of this block always lie on the first one's
+     * face, as the mod's own do. An add-on's block that says no keeps each on
+     * the face it was given; if a contraption tips the block onto another
+     * face, turning them with it is up to that block. (Add-on API, since
+     * version 5.)
+     */
+    protected boolean piecesShareFace() {
+        return true;
+    }
+
+    /**
      * {@code piece}, another console of a block, turned and mirrored as the
      * block's first console was between {@code before} and {@code after}. Any
      * mirror is one along z and a turn, so which way it faces and whether it
@@ -466,7 +478,7 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
             }
         // a contraption can tip a block onto another face: on a wall a second half console hangs over or under the first
         AttachFace face = after.getValue(FACE);
-        if (piece.getValue(FACE) == face)
+        if (piece.getValue(FACE) == face || after.getBlock() instanceof PanelBlock block && !block.piecesShareFace())
             return piece;
         piece = piece.setValue(FACE, face);
         if (face == AttachFace.WALL && piece.hasProperty(HALF) && after.hasProperty(HALF))

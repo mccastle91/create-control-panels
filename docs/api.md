@@ -1,11 +1,12 @@
 # Add-on API
 
-For mods that add their own components to consoles, or that read and work the consoles in a world. API version 4. Version 1 first shipped in Create Controlling 0.2.8, version 2 (cabinets) in 0.3.0; add-ons written for an earlier one work unchanged.
+For mods that add their own components to consoles, or that read and work the consoles in a world. API version 5. Version 1 first shipped in Create Controlling 0.2.8, version 2 (cabinets) in 0.3.0, version 4 in 0.3.2, and version 5 in the release after it; add-ons written for an earlier one work unchanged.
 
 ## What is stable
 
 - The packages `dev.mccastle91.createcontrolling.api` and `api.client`.
 - The classes they hand out, to the extent listed in the `ConsoleApi` class comment: `PanelElement` and its `ReceiverElement`, `AnalogElement` and `ColorableElement` relatives, `PanelElementType`, `ComponentCosts.Cost`, `PartSound`, `ComponentPainter`, and a handful of methods on `PanelBlockEntity`.
+- For blocks that hold several consoles (version 5): `PanelBlock.piecesShareFace()`, `PanelBlock.MIRRORED`, and `consoles()`, `addPiece(BlockState)` and `setShape(ConsoleShape)` on `PanelBlockEntity`, the last with `ConsoleShape.FLAT` and `ConsoleShape.of(angle, frontHeight)`. See [Several consoles in one block](#several-consoles-in-one-block-version-5).
 
 Anything else can change between versions. `ConsoleApi.VERSION` goes up when something here changes in a way an add-on could notice.
 
@@ -174,6 +175,50 @@ ConsoleApi.addSignalListener((console, part, strength) -> { /* server only */ })
 ```
 
 `setSignal` works a control the way a hand would; on a lamp or meter it makes the console send on that part's frequency, or show the value directly if the part has none. `ConsoleApi.release(console)` ends that.
+
+## Several consoles in one block (version 5)
+
+A block can hold up to four consoles. The one the game knows, and `ConsoleApi.console` returns, is the first; `consoles()` on it lists them all, itself included:
+
+```java
+ConsoleApi.console(level, pos).ifPresent(first -> {
+    for (PanelBlockEntity console : first.consoles())
+        for (PanelElement part : ConsoleApi.components(console))
+            ConsoleApi.setSignal(console, part, 0);    // on the console that has the part
+});
+```
+
+The mod's own half consoles and half corners share a block only on the same face. A console block of your own, extending the mod's, can put its consoles on different ones, such as the floor and two walls of a cockpit:
+
+```java
+public MyConsoleBlock(Properties properties) {
+    super(properties);
+    registerDefaultState(defaultBlockState().setValue(MIRRORED, false));
+}
+
+@Override
+protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+    super.createBlockStateDefinition(builder);
+    builder.add(MIRRORED);
+}
+
+@Override
+protected boolean piecesShareFace() {
+    return false;
+}
+```
+
+- **`MIRRORED`** is required on every block whose consoles share a block: they are saved with it, and can't be saved or loaded without. Set it to false in the default state, as above.
+- **`piecesShareFace()`** says whether the other consoles always lie on the first one's face. The default, true, moves them there whenever they are loaded or turned. With false each keeps the face it was given, also when the block is turned or mirrored, or its first console is taken out. If a contraption tips the block onto another face, the others are not tipped with it: that is up to your block.
+- **`addPiece(state)`**, called on the first console on the server, adds a blank one that stands as `state` says (its `FACE` and `FACING`) and returns it, or null if the block is full. It does not check whether the new console runs into the others: flat ones on different faces only meet at their edges, sloped ones don't fit. When a player places a block it is made to hold one console, so in `setPlacedBy` add the others after calling `super`.
+- **`setShape(shape)`**, called on any of the consoles on the server, sets its slope, saves it and sends it to players. A new console on a floor or ceiling starts at 15 degrees and one on a wall flat, so a cockpit's need `ConsoleShape.FLAT` (2 px thick). `ConsoleShape.of(angle, frontHeight)` makes any other: 0 to 45 degrees, and the height of the front edge in px, both held to what fits in the block. It returns false if nothing changed: the console has that shape already, is a cabinet, or is a corner with a part that would end up over the crease.
+
+```java
+first.addPiece(state.setValue(FACE, AttachFace.WALL));    // flat from the start
+first.setShape(ConsoleShape.FLAT);
+```
+
+Only these are promised. The rest of the block classes can change between versions, as before.
 
 ## Cabinets and locks (version 2, mod 0.3.0)
 

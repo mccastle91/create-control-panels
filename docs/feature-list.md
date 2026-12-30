@@ -4,6 +4,13 @@ Updated 2026-12-24 (0.3.2 in preparation); before that 2026-12-20 (0.3.1 tagged)
 
 Where a request is filed under "Planned" or "Add-on", that follows what the author already answered in public. Everything under "Requested, not decided" is waiting for a decision.
 
+## After 0.3.2 (not released)
+
+| Feature | Source | Notes |
+|---|---|---|
+| Water no longer washes consoles away | mindbound (GH #26) | **Merged into `main`; not seen in-game.** Lava and buckets neither. |
+| Add-ons' blocks can hold consoles on different faces (API version 5) | mindbound (GH #25) | **Merged into `main`; not seen in-game.** |
+
 ## 0.3.2: corner consoles and shared blocks (in preparation, 2026-12-24)
 
 | Feature | Source | Notes |

@@ -1,6 +1,7 @@
 package dev.mccastle91.createcontrolling.gametest;
 
 import dev.mccastle91.createcontrolling.CreateControlling;
+import dev.mccastle91.createcontrolling.panel.ConsoleHost;
 import dev.mccastle91.createcontrolling.panel.ConsoleShape;
 import dev.mccastle91.createcontrolling.panel.CornerSize;
 import dev.mccastle91.createcontrolling.panel.PanelBlock;
@@ -839,6 +840,101 @@ public class SharedBlockGameTests {
             check(on.getValue(FaceAttachedHorizontalDirectionalBlock.FACE) == AttachFace.WALL
                     && on.getValue(FaceAttachedHorizontalDirectionalBlock.FACING) == Direction.EAST
                     && (Quarters.of(on) & Quarters.of(copy.getBlockState())) == 0, "The second console hangs as " + on);
+        }
+        helper.succeed();
+    }
+
+    /** An add-on's block (GitHub issue #25): consoles on the floor, two walls and the ceiling of one block. */
+    private static PanelBlockEntity cockpit(GameTestHelper helper) {
+        BlockState floor = at(CockpitTestBlock.block, Direction.EAST);
+        BlockState wall = floor.setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.WALL);
+        PanelBlockEntity block = mixed(helper, SPOT, floor, wall, wall.setValue(FaceAttachedHorizontalDirectionalBlock.FACING, Direction.SOUTH),
+                floor.setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.CEILING));
+        for (PanelBlockEntity piece : block.consoles())
+            piece.setShape(ConsoleShape.FLAT);
+        return block;
+    }
+
+    /** Clients read a block's pieces from its data the same way. */
+    @GameTest(template = EMPTY)
+    public void anAddOnsPiecesKeepTheirFacesWhenLoaded(GameTestHelper helper) {
+        var registries = helper.getLevel().registryAccess();
+        PanelBlockEntity block = cockpit(helper), copy = fresh(block);
+        copy.loadDesign(block.saveConsole(registries), registries);
+        checkStand("Loaded", copy, states(block, state -> state));
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void anAddOnsPiecesKeepTheirFacesInATurnedOrMirroredCopy(GameTestHelper helper) {
+        var registries = helper.getLevel().registryAccess();
+        PanelBlockEntity block = cockpit(helper);
+        CompoundTag saved = block.saveConsole(registries);
+        for (Mirror mirror : Mirror.values())
+            for (Rotation rotation : Rotation.values()) {
+                PanelBlockEntity copy = fresh(block, block.getBlockState().mirror(mirror).rotate(rotation));
+                copy.loadDesign(saved, registries);
+                checkStand(mirror + ", " + rotation, copy, states(block, state -> state.mirror(mirror).rotate(rotation)));
+            }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void anAddOnsPiecesKeepTheirFacesWhenTurnedInPlace(GameTestHelper helper) {
+        PanelBlockEntity block = cockpit(helper);
+        Map<Integer, BlockState> expected = states(block, state -> state.rotate(Rotation.CLOCKWISE_90));
+        helper.setBlock(SPOT, block.getBlockState().rotate(Rotation.CLOCKWISE_90));
+        check(console(helper, SPOT) == block, "The block was replaced, not turned");
+        checkStand("Turned in place", block, expected);
+        helper.succeed();
+    }
+
+    /** With the floor console gone, a wall console is the block's first. */
+    @GameTest(template = EMPTY)
+    public void takingAnAddOnsPieceKeepsTheOthersOnTheirFaces(GameTestHelper helper) {
+        for (int slot = 1; slot <= 4; slot++) {
+            PanelBlockEntity block = cockpit(helper);
+            Map<Integer, BlockState> expected = states(block, state -> state);
+            expected.remove(slot);
+            PanelBlock.takePiece(helper.getLevel(), helper.absolutePos(SPOT), block.piece(slot));
+            checkStand("Slot " + slot + " taken", console(helper, SPOT), expected);
+        }
+        helper.succeed();
+    }
+
+    /** The add-on API promises setShape alone, so nothing else may be needed for players to see the slope or the world to keep it. */
+    @GameTest(template = EMPTY)
+    public void aSlopeAnAddOnSetsIsSavedAndSent(GameTestHelper helper) {
+        PanelBlockEntity block = fresh(cockpit(helper));
+        block.setLevel(helper.getLevel());
+        int[] told = new int[2];
+        block.setHost(new ConsoleHost() {
+            @Override
+            public BlockPos position() {
+                return block.getBlockPos();
+            }
+
+            @Override
+            public void sync() {
+                told[0]++;
+            }
+
+            @Override
+            public void changed() {
+                told[1]++;
+            }
+
+            @Override
+            public boolean alive() {
+                return true;
+            }
+        });
+        PanelBlockEntity added = block.addPiece(block.getBlockState().setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.CEILING));
+        for (PanelBlockEntity piece : List.of(block, added)) {
+            told[0] = told[1] = 0;
+            check(piece.setShape(ConsoleShape.FLAT) && piece.shape().isFlat(), "Slot " + piece.slot() + " was not made flat");
+            check(told[0] > 0, "Players are not sent the slope of slot " + piece.slot());
+            check(told[1] > 0, "The slope of slot " + piece.slot() + " is not saved");
         }
         helper.succeed();
     }
