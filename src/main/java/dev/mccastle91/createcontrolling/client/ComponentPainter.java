@@ -125,6 +125,31 @@ public final class ComponentPainter {
         face(new Vector3f(x1, y0, z0), ey, ez, new Vector3f(1, 0, 0), sprite, argb, light);
     }
 
+    /**
+     * A bar along y that changes size on its way: {@code half} px to either side
+     * of x = 0 and from {@code low} to {@code high} off the face, at each end.
+     */
+    void taper(float y0, float half0, float low0, float high0, float y1, float half1, float low1, float high1,
+               TextureAtlasSprite sprite, int argb, int light) {
+        // each end's corners in order round it, so that corner i of one end faces corner i of the other
+        float[][] far = { { -half0, y0, low0 }, { half0, y0, low0 }, { half0, y0, high0 }, { -half0, y0, high0 } };
+        float[][] near = { { -half1, y1, low1 }, { half1, y1, low1 }, { half1, y1, high1 }, { -half1, y1, high1 } };
+        flat(far[0], far[1], far[2], far[3], sprite, argb, light);
+        flat(near[1], near[0], near[3], near[2], sprite, argb, light);
+        for (int i = 0; i < 4; i++) {
+            int next = (i + 1) % 4;
+            flat(far[next], far[i], near[i], near[next], sprite, argb, light);
+        }
+    }
+
+    /** A quad through four points {x, y, z}, counter-clockwise as seen from the side it faces. */
+    private void flat(float[] a, float[] b, float[] c, float[] d, TextureAtlasSprite sprite, int argb, int light) {
+        Vector3f[] corners = { new Vector3f(a), new Vector3f(b), new Vector3f(c), new Vector3f(d) };
+        Vector3f along = new Vector3f(corners[1]).sub(corners[0]), across = new Vector3f(corners[3]).sub(corners[0]);
+        float u = Math.min(along.length(), 16f), v = Math.min(across.length(), 16f);
+        quad(corners, along.cross(across, new Vector3f()), new float[] { 0, u, u, 0 }, new float[] { 0, 0, v, v }, sprite, argb, light);
+    }
+
     /** A flat rectangle at height {@code z}, facing out of the face. */
     public void plate(float x0, float y0, float x1, float y1, float z, TextureAtlasSprite sprite, int argb, int light) {
         face(new Vector3f(x0, y0, z), new Vector3f(x1 - x0, 0, 0), new Vector3f(0, y1 - y0, 0),

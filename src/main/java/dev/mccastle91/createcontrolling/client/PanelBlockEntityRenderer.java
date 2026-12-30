@@ -449,24 +449,18 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
     }
 
     /**
-     * Pistol-grip switch, as on a control room's desk: a grip on a dark collar, wider
-     * towards its end, that hangs down (off) or is turned to the right (on).
+     * Pistol-grip switch, as on a control room's desk: the selector's plate and
+     * collar, and on a short stem a grip that narrows towards its end. It hangs
+     * down (off) or is turned to the right (on).
      */
     private void pistolGrip(ComponentPainter p, float w, float d, float h, boolean on, int color) {
-        int dark = StyleColor.MARKING.argb();
         p.box(0, 0, 0, w, d, 0.25f, iron, WHITE, light);
-        for (float x : new float[] { 0.2f, w - 0.5f })
-            for (float y : new float[] { 0.2f, d - 0.5f })
-                p.box(x, y, 0.25f, x + 0.3f, y + 0.3f, 0.35f, component, dark, light);
+        p.box(0.6f, 0.6f, 0.25f, w - 0.6f, d - 0.6f, 0.7f, brass, WHITE, light);
         p.push();
         p.translate(w / 2, d / 2, 0);
-        // two crossed boxes for a round collar, their tops apart so they don't flicker
-        p.box(-1.1f, -0.7f, 0.25f, 1.1f, 0.7f, 0.65f, component, dark, light);
-        p.box(-0.7f, -1.1f, 0.25f, 0.7f, 1.1f, 0.7f, component, dark, light);
         p.rotateZ(on ? -90 : 0);
-        p.box(-0.55f, -0.6f, 0.7f, 0.55f, 0.55f, h, component, color, light);
-        p.box(-0.35f, 0.55f, 1.2f, 0.35f, 1.25f, h - 0.2f, component, color, light);
-        p.box(-0.5f, 1.25f, 1.05f, 0.5f, 1.95f, h - 0.1f, component, color, light);
+        p.box(-0.4f, -0.4f, 0.7f, 0.4f, 0.4f, 1.3f, component, color, light);
+        p.taper(-0.6f, 0.5f, 1.3f, h, 1.9f, 0.28f, 1.5f, h - 0.35f, component, color, light);
         p.pop();
     }
 

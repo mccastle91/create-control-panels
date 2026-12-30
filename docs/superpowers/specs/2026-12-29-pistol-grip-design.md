@@ -10,7 +10,7 @@ A player asked for the turning handles on a nuclear control room's desk (a scree
 
 - An on/off switch: a click turns the handle, it stays there, and it sends 0 or 15. Invert, a name, a dye, cables and computers work as on the Toggle Switch.
 - The handle points down when off and to the right when on, as in the screenshot.
-- 4 × 4 px, 2.5 px high **(call)**: a flat iron plate with a screw in each corner, a round-looking dark collar, and a grip that widens towards its end. The handle starts black **(call)**.
+- 4 × 4 px, 2.5 px high **(call)**: the Selector Switch's iron plate and collar in the casing's trim metal, and on a short stem a slim grip that narrows towards its end. The handle starts black **(call)**. The first version had a black collar, a screw in each corner and a thicker, flared grip; after seeing it in-game the user asked for this one.
 - Costs one lever, like the other plain switches **(call)**.
 - "Pistol Grip" on its tile, "Pistol-Grip Switch" elsewhere **(call)**, id `pistol_grip`. In the group Switches, after the Selector Switch.
 
