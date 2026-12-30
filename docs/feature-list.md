@@ -8,8 +8,8 @@ Where a request is filed under "Planned" or "Add-on", that follows what the auth
 
 | Feature | Source | Notes |
 |---|---|---|
-| Water no longer washes consoles away | mindbound (GH #26) | **Merged into `main`; not seen in-game.** Lava and buckets neither. |
-| Add-ons' blocks can hold consoles on different faces (API version 5) | mindbound (GH #25) | **Merged into `main`; not seen in-game.** |
+| Water no longer washes consoles away | mindbound (GH #26) | **Merged into `main`; tried in-game on 1.21.1 by the author ("It all works").** Lava and buckets neither. |
+| Add-ons' blocks can hold consoles on different faces (API version 5) | mindbound (GH #25) | **Merged into `main`; several faces not seen in-game (that needs an add-on).** Slopes, whose saving and syncing changed with it, tried on 1.21.1 by the author. |
 
 ## 0.3.2: corner consoles and shared blocks (in preparation, 2026-12-24)
 
