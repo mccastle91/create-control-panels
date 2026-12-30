@@ -156,7 +156,8 @@ public class PanelBlock extends FaceAttachedHorizontalDirectionalBlock implement
     }
 
     public PanelBlock(Properties properties) {
-        super(properties);
+        // the game takes a console for its 2 px slab, too thin to be solid, and lets fluids wash it away
+        super(properties.forceSolidOn());
         cabinetKind = BUILDING.get();
         BUILDING.remove();
         cornerKind = BUILDING_CORNER.get();
