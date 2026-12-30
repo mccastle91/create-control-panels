@@ -157,13 +157,10 @@ public class PanelDesignerScreen extends Screen {
     private boolean dragMoved;
     private boolean dragOffFace;
 
-    private static final int TILE_WIDTH = 54;
-    private static final int TILE_HEIGHT = 36;
-    private static final int TILE_PITCH = TILE_HEIGHT + 2;
     private static final int BAR_WIDTH = 6;
     private EditBox searchBox;
     private String searchText = "";
-    private final List<PanelElementType<?>> shownTypes = new ArrayList<>();
+    private final PaletteList palette = new PaletteList();
     private final java.util.Map<PanelElementType<?>, PanelElement> samples = new java.util.HashMap<>();
     private final java.util.Map<PanelElementType<?>, PanelBlockEntity> showcases = new java.util.HashMap<>();
     private final java.util.Set<PanelElementType<?>> flatOnly = new java.util.HashSet<>();
@@ -698,39 +695,16 @@ public class PanelDesignerScreen extends Screen {
     }
 
     private void filterPalette() {
-        shownTypes.clear();
-        String query = searchText.trim().toLowerCase(java.util.Locale.ROOT);
-        for (PanelElementType<?> type : PanelElementType.all())
-            if (query.isEmpty() || matches(type, query))
-                shownTypes.add(type);
-        int rows = (shownTypes.size() + 1) / 2;
-        paletteBar.size(rows * TILE_PITCH - 2, listHeight);
+        palette.fill(PanelElementType.all(), searchText, key -> Component.translatable(key).getString());
+        paletteBar.size(palette.height(), listHeight);
     }
 
-    private static boolean matches(PanelElementType<?> type, String query) {
-        return Component.translatable("gui.create_controlling.add." + type.langId()).getString()
-                .toLowerCase(java.util.Locale.ROOT).contains(query)
-                || Component.translatable("gui.create_controlling.element." + type.langId()).getString()
-                .toLowerCase(java.util.Locale.ROOT).contains(query);
-    }
-
-    private int tileX(int index) {
-        return paletteX + (index % 2) * (TILE_WIDTH + 2);
-    }
-
-    private int tileY(int index) {
-        return listY + (index / 2) * TILE_PITCH - Math.round(paletteBar.offset);
-    }
-
-    private int tileAt(double mouseX, double mouseY) {
+    /** The part whose tile in the list is under the pointer, if any. */
+    @org.jetbrains.annotations.Nullable
+    private PanelElementType<?> partAt(double mouseX, double mouseY) {
         if (mouseY < listY || mouseY >= listY + listHeight)
-            return -1;
-        for (int i = 0; i < shownTypes.size(); i++) {
-            int x = tileX(i), y = tileY(i);
-            if (mouseX >= x && mouseX < x + TILE_WIDTH && mouseY >= y && mouseY < y + TILE_HEIGHT)
-                return i;
-        }
-        return -1;
+            return null;
+        return palette.typeAt(mouseX - paletteX, mouseY - listY + Math.round(paletteBar.offset));
     }
 
     private void addFromPalette(PanelElementType<?> type) {
@@ -780,8 +754,8 @@ public class PanelDesignerScreen extends Screen {
             graphics.pose().popPose();
             return;
         }
-        int x0 = mouseX - TILE_WIDTH / 2, y0 = mouseY - 11;
-        if (flatOnly.contains(carriedType) || !drawShowcase(graphics, panel, carriedType, x0, y0, x0 + TILE_WIDTH, y0 + 22))
+        int x0 = mouseX - PaletteList.TILE_WIDTH / 2, y0 = mouseY - 11;
+        if (flatOnly.contains(carriedType) || !drawShowcase(graphics, panel, carriedType, x0, y0, x0 + PaletteList.TILE_WIDTH, y0 + 22))
             if (sample != null)
                 drawFlatPart(graphics, sample, mouseX - 8, mouseY - 8, mouseX + 8, mouseY + 8);
     }
@@ -818,20 +792,30 @@ public class PanelDesignerScreen extends Screen {
     }
 
     private void renderPalette(GuiGraphics graphics, PanelBlockEntity panel, CasingTheme theme, int mouseX, int mouseY) {
-        int hovered = colorTarget == null && draggingId == null ? tileAt(mouseX, mouseY) : -1;
-        graphics.enableScissor(paletteX, listY, paletteX + COLUMN - 2, listY + listHeight);
-        for (int i = 0; i < shownTypes.size(); i++) {
-            int x = tileX(i), y = tileY(i);
-            if (y + TILE_HEIGHT <= listY || y >= listY + listHeight)
+        PanelElementType<?> hovered = colorTarget == null && draggingId == null ? partAt(mouseX, mouseY) : null;
+        int top = listY - Math.round(paletteBar.offset), bottom = listY + listHeight;
+        graphics.enableScissor(paletteX, listY, paletteX + COLUMN - 2, bottom);
+        for (PaletteList.Title title : palette.titles()) {
+            int y = top + title.y();
+            if (y + PaletteList.TITLE_HEIGHT <= listY || y >= bottom)
                 continue;
-            PanelElementType<?> type = shownTypes.get(i);
-            ConsoleGui.button(graphics, theme, x, y, TILE_WIDTH, TILE_HEIGHT, i == hovered, false, true);
-            drawSample(graphics, panel, type, x + 3, y + 3, x + TILE_WIDTH - 3, y + 24);
+            String text = Component.translatable(title.group().titleKey()).getString();
+            int room = COLUMN - 2 - BAR_WIDTH;
+            graphics.drawString(font, font.width(text) <= room ? text : ConsoleGui.cutToFit(font, text, room),
+                    paletteX, y + 2, theme == null ? StyleColor.TEXT.argb() : theme.accent);
+        }
+        for (PaletteList.Tile tile : palette.tiles()) {
+            int x = paletteX + tile.x(), y = top + tile.y();
+            if (y + PaletteList.TILE_HEIGHT <= listY || y >= bottom)
+                continue;
+            PanelElementType<?> type = tile.type();
+            ConsoleGui.button(graphics, theme, x, y, PaletteList.TILE_WIDTH, PaletteList.TILE_HEIGHT, type == hovered, false, true);
+            drawSample(graphics, panel, type, x + 3, y + 3, x + PaletteList.TILE_WIDTH - 3, y + 24);
             ConsoleGui.centeredFitted(graphics, font, Component.translatable("gui.create_controlling.add." + type.langId()),
-                    x + TILE_WIDTH / 2, y + 26, TILE_WIDTH - 4, StyleColor.BUTTON_TEXT.argb());
+                    x + PaletteList.TILE_WIDTH / 2, y + 26, PaletteList.TILE_WIDTH - 4, StyleColor.BUTTON_TEXT.argb());
         }
         graphics.disableScissor();
-        if (shownTypes.isEmpty())
+        if (palette.tiles().isEmpty())
             ConsoleGui.centeredFitted(graphics, font, Component.translatable("gui.create_controlling.search_none"),
                     paletteX + (COLUMN - 2) / 2, listY + 6, COLUMN - 4, StyleColor.TEXT_DIM.argb());
         paletteBar.draw(graphics, theme, mouseX, mouseY);
@@ -1849,10 +1833,10 @@ public class PanelDesignerScreen extends Screen {
 
         if (button == 0 && (paletteBar.press(mouseX, mouseY) || optionBar.press(mouseX, mouseY)))
             return true;
-        int tile = tileAt(mouseX, mouseY);
-        if (tile >= 0) {
+        PanelElementType<?> part = partAt(mouseX, mouseY);
+        if (part != null) {
             if (button == 0) {
-                carriedType = shownTypes.get(tile);
+                carriedType = part;
                 carriedMoved = false;
                 carriedFromX = mouseX;
                 carriedFromY = mouseY;
@@ -2002,7 +1986,7 @@ public class PanelDesignerScreen extends Screen {
             return true;
         }
         if (mouseX >= paletteX && mouseX < paletteX + COLUMN - 2 && mouseY >= listY && mouseY < listY + listHeight) {
-            paletteBar.scrollTo(paletteBar.offset - (float) amount * TILE_PITCH / 2);
+            paletteBar.scrollTo(paletteBar.offset - (float) amount * PaletteList.TILE_PITCH / 2);
             return true;
         }
         if (optionBar.max > 0 && mouseX >= sideX && mouseX < sideX + COLUMN - 2
@@ -2244,9 +2228,9 @@ public class PanelDesignerScreen extends Screen {
             graphics.renderTooltip(font, font.split(Component.translatable("gui.create_controlling.limits.tooltip"), 170),
                     mouseX, mouseY);
         } else if (!paletteBar.dragging && carriedType == null && draggingId == null) {
-            int tile = tileAt(mouseX, mouseY);
-            if (tile >= 0)
-                graphics.renderTooltip(font, font.split(costTooltip(shownTypes.get(tile)), 170), mouseX, mouseY);
+            PanelElementType<?> part = partAt(mouseX, mouseY);
+            if (part != null)
+                graphics.renderTooltip(font, font.split(costTooltip(part), 170), mouseX, mouseY);
         }
     }
 

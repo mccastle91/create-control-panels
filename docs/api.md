@@ -120,7 +120,7 @@ The first is the name on the palette tile (54 px wide, so keep it short); the se
 
 ## What you get without doing anything
 
-- A palette tile showing the part as your renderer draws it, with the cost in its tooltip. The search field above the palette finds it by either name.
+- A palette tile showing the part as your renderer draws it, with the cost in its tooltip, under the "Add-ons" title at the end of the list, in the order parts were registered. A part can't choose another group. The search field above the palette finds it by either name.
 - Placing, dragging, selecting and removing in the designer; the cost charged and refunded; blueprints.
 - Frequency slots, the click ray, the outline under the crosshair (`pickBoxes()` if the part has more than one click zone).
 - Saving, syncing to clients, the dropped console keeping its design.
