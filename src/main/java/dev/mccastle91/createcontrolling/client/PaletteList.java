@@ -33,13 +33,20 @@ final class PaletteList {
     private int height;
 
     void fill(Collection<PanelElementType<?>> types, String query, UnaryOperator<String> translate) {
+        String wanted = query.trim().toLowerCase(Locale.ROOT);
+        fill(types, wanted, translate, false);
+        // a title still being typed: only when nothing else matches, so "lever" doesn't bring the sliders along
+        if (tiles.isEmpty() && wanted.length() >= SHORTEST_WORD)
+            fill(types, wanted, translate, true);
+    }
+
+    private void fill(Collection<PanelElementType<?>> types, String wanted, UnaryOperator<String> translate, boolean unfinished) {
         titles.clear();
         tiles.clear();
         height = 0;
-        String wanted = query.trim().toLowerCase(Locale.ROOT);
         int y = 0;
         for (PaletteGroup group : PaletteGroup.values()) {
-            boolean whole = wanted.isEmpty() || names(group, wanted, translate);
+            boolean whole = wanted.isEmpty() || names(group, wanted, translate, unfinished);
             List<PanelElementType<?>> shown = new ArrayList<>();
             for (PanelElementType<?> type : group == PaletteGroup.ADD_ONS ? types : group.parts())
                 if (types.contains(type) && PaletteGroup.of(type) == group && (whole || matches(type, wanted, translate)))
@@ -61,12 +68,17 @@ final class PaletteList {
                 || translate.apply("gui.create_controlling.element." + type.langId()).toLowerCase(Locale.ROOT).contains(wanted);
     }
 
-    /** Whether the search is the group's title or a word of it: a whole one, so "lever" doesn't bring the sliders along. */
-    private static boolean names(PaletteGroup group, String wanted, UnaryOperator<String> translate) {
+    /** Whether the search is the group's title or a whole word of it, or, if {@code unfinished}, the start of either. */
+    private static boolean names(PaletteGroup group, String wanted, UnaryOperator<String> translate, boolean unfinished) {
+        String title = translate.apply(group.titleKey()).toLowerCase(Locale.ROOT);
+        if (title.equals(wanted) || unfinished && title.startsWith(wanted))
+            return true;
         if (wanted.length() < SHORTEST_WORD)
             return false;
-        String title = translate.apply(group.titleKey()).toLowerCase(Locale.ROOT);
-        return title.equals(wanted) || List.of(title.split("[^\\p{L}]+")).contains(wanted);
+        for (String word : title.split("[^\\p{L}]+"))
+            if (word.equals(wanted) || unfinished && word.startsWith(wanted))
+                return true;
+        return false;
     }
 
     List<Title> titles() {

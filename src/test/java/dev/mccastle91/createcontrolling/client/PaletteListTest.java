@@ -28,6 +28,7 @@ import static dev.mccastle91.createcontrolling.client.PaletteGroup.LEVERS;
 import static dev.mccastle91.createcontrolling.client.PaletteGroup.SWITCHES;
 import static dev.mccastle91.createcontrolling.panel.element.PanelElements.ANALOG_LEVER;
 import static dev.mccastle91.createcontrolling.panel.element.PanelElements.BUTTON;
+import static dev.mccastle91.createcontrolling.panel.element.PanelElements.FLOOR_BUTTON;
 import static dev.mccastle91.createcontrolling.panel.element.PanelElements.HANDWHEEL;
 import static dev.mccastle91.createcontrolling.panel.element.PanelElements.KNIFE_SWITCH;
 import static dev.mccastle91.createcontrolling.panel.element.PanelElements.KNOB;
@@ -120,5 +121,20 @@ class PaletteListTest {
     void aFullTitleBringsItsGroup() {
         assertEquals(List.of(ANALOG_LEVER, SLIDER_H), shown(fill("Levers & Sliders", ANALOG_LEVER, SLIDER_H, KNOB)));
         assertEquals(List.of(NIXIE_STRIP), shown(fill("text displays", NIXIE_STRIP, KNOB)));
+    }
+
+    @Test
+    void aTitleHalfTypedBringsItsGroupWhenNoPartMatches() {
+        assertEquals(List.of(FLOOR_BUTTON), shown(fill("contraption", FLOOR_BUTTON, KNOB)));
+        assertEquals(List.of(NIXIE_STRIP), shown(fill("text d", NIXIE_STRIP, KNOB)));
+        assertEquals(List.of(), shown(fill("zz", NIXIE_STRIP, KNOB)));
+        assertEquals(List.of(), shown(fill("& s", ANALOG_LEVER, KNOB)), "not from the middle of a title");
+    }
+
+    @Test
+    void aTitleOfTwoCharactersIsFound() {
+        PaletteList chinese = new PaletteList();
+        chinese.fill(List.of(BUTTON, KNOB), "\u6309\u94ae", key -> key.equals(BUTTONS.titleKey()) ? "\u6309\u94ae" : "x");
+        assertEquals(List.of(BUTTON), shown(chinese));
     }
 }
