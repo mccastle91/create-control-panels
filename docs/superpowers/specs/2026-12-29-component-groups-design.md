@@ -48,7 +48,7 @@ Parts from other mods come last, under **Add-ons**, in the order they were regis
 
 - The title is one line of text at the left, in the casing's accent colour, like "Materials" on a blueprint **(call)**. It scrolls with the list and does nothing when clicked.
 - A group with an odd number of parts leaves its last place empty; the next group starts on a new row.
-- **Search** finds parts by name as today, and shows only the titles that have a part left. Typing a whole word of a title ("dials", "meters") shows that whole group as well **(call)**. Only whole words of three letters or more count, so "lever" still finds the levers alone, not the sliders beside them.
+- **Search** finds parts by name as today, and shows only the titles that have a part left. Typing a title, or a whole word of one ("text displays", "dials"), shows that whole group as well **(call)**. Only whole words of three letters or more count, so "lever" still finds the levers alone, not the sliders beside them.
 - The list gets about a quarter longer to scroll.
 
 Clicking, dragging, tooltips, costs, saved consoles, blueprints and computers stay as they are.

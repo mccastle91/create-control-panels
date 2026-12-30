@@ -106,7 +106,7 @@ void everyTitleIsTranslated() throws IOException {
 
 Layout: each group with a part left puts its title at `y`, its tiles from `y + TITLE_HEIGHT` in two columns (`x` 0 and 56), rows `TILE_PITCH` apart. The next title is `GROUP_GAP` below the last row's pitch. `height()` ends at the last tile's bottom edge, 0 when empty.
 
-Search, on the trimmed query in lower case (`Locale.ROOT`): a part is shown if the query is empty, or its `add.` or `element.` name (keys with `type.langId()`) contains it, or the query equals a word of its group's title. Words are the title split on `[^\p{L}]+`, of three letters or more. Within a group the order is `parts()`; under `ADD_ONS` it is the order of `types`.
+Search, on the trimmed query in lower case (`Locale.ROOT`): a part is shown if the query is empty, or its `add.` or `element.` name (keys with `type.langId()`) contains it, or the query equals its group's title or a word of it. Words are the title split on `[^\p{L}]+`, of three letters or more. Within a group the order is `parts()`; under `ADD_ONS` it is the order of `types`.
 
 - [ ] **Step 1: Write the failing tests.** Same `@BeforeAll` as Task 1, with the id `listtest:part`. `ENGLISH` reads `en_us.json` into a map and returns the key itself when there is no entry. `fill(query, types...)` makes a list filled with those types.
 
