@@ -294,6 +294,8 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
             beacon(p, w, d, h, beacon, color(beacon), clock(partialTick));
         else if (type == PanelElements.SELECTOR_SWITCH && element instanceof SwitchElement sw)
             selector(p, w, d, sw.isOn(), color(sw));
+        else if (type == PanelElements.PISTOL_GRIP && element instanceof SwitchElement sw)
+            pistolGrip(p, w, d, h, sw.isOn(), color(sw));
         else if (type == PanelElements.ROCKER_SWITCH && element instanceof SwitchElement sw)
             rocker(p, w, d, sw.isOn(), color(sw));
         else if (element instanceof dev.mccastle91.createcontrolling.panel.element.KnifeSwitchElement knife)
@@ -444,6 +446,28 @@ public class PanelBlockEntityRenderer<T extends PanelBlockEntity> implements Blo
         tick(p, w / 2, d / 2, 1.75f, -45, 0.25f, StyleColor.MARKING.argb());
         tick(p, w / 2, d / 2, 1.75f, 45, 0.25f, StyleColor.MARKING.argb());
         pointerHandle(p, w / 2, d / 2, 0.7f, on ? 45 : -45, 1.2f, color);
+    }
+
+    /**
+     * Pistol-grip switch, as on a control room's desk: a grip on a dark collar, wider
+     * towards its end, that hangs down (off) or is turned to the right (on).
+     */
+    private void pistolGrip(ComponentPainter p, float w, float d, float h, boolean on, int color) {
+        int dark = StyleColor.MARKING.argb();
+        p.box(0, 0, 0, w, d, 0.25f, iron, WHITE, light);
+        for (float x : new float[] { 0.2f, w - 0.5f })
+            for (float y : new float[] { 0.2f, d - 0.5f })
+                p.box(x, y, 0.25f, x + 0.3f, y + 0.3f, 0.35f, component, dark, light);
+        p.push();
+        p.translate(w / 2, d / 2, 0);
+        // two crossed boxes for a round collar, their tops apart so they don't flicker
+        p.box(-1.1f, -0.7f, 0.25f, 1.1f, 0.7f, 0.65f, component, dark, light);
+        p.box(-0.7f, -1.1f, 0.25f, 0.7f, 1.1f, 0.7f, component, dark, light);
+        p.rotateZ(on ? -90 : 0);
+        p.box(-0.55f, -0.6f, 0.7f, 0.55f, 0.55f, h, component, color, light);
+        p.box(-0.35f, 0.55f, 1.2f, 0.35f, 1.25f, h - 0.2f, component, color, light);
+        p.box(-0.5f, 1.25f, 1.05f, 0.5f, 1.95f, h - 0.1f, component, color, light);
+        p.pop();
     }
 
     /**

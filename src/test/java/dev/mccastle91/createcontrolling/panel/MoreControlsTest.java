@@ -34,7 +34,7 @@ class MoreControlsTest {
             PanelElements.EMERGENCY_STOP, PanelElements.START_STOP, PanelElements.MOMENTARY_TOGGLE,
             PanelElements.ROTARY_SELECTOR, PanelElements.HANDWHEEL, PanelElements.THUMBWHEEL,
             PanelElements.T_LEVER, PanelElements.BAR_LEVER, PanelElements.T_SLIDER, PanelElements.BAR_SLIDER,
-            PanelElements.BEACON, PanelElements.T_SWITCH, PanelElements.BAR_SWITCH);
+            PanelElements.BEACON, PanelElements.T_SWITCH, PanelElements.BAR_SWITCH, PanelElements.PISTOL_GRIP);
 
     @BeforeAll
     static void bootstrap() {
@@ -66,7 +66,7 @@ class MoreControlsTest {
     void theSwitchBodiesSwitchAndKeepTheirOwnDefaultColour() {
         for (PanelElementType<? extends SwitchElement> type : List.of(PanelElements.SELECTOR_SWITCH,
                 PanelElements.ROCKER_SWITCH, PanelElements.KNIFE_SWITCH, PanelElements.PULL_HANDLE, PanelElements.T_SWITCH,
-                PanelElements.BAR_SWITCH)) {
+                PanelElements.BAR_SWITCH, PanelElements.PISTOL_GRIP)) {
             SwitchElement part = type.create();
             assertEquals(0, part.outputStrength(), type.id());
             assertTrue(part.click(1, 1, false), type.id());
@@ -79,6 +79,7 @@ class MoreControlsTest {
         assertEquals(DyeColor.BLUE, ((SwitchElement) reloaded(selector)).color());
         selector.setColor(null);
         assertEquals(DyeColor.BLACK, selector.color(), "no colour falls back to the part's own");
+        assertEquals(DyeColor.BLACK, PanelElements.PISTOL_GRIP.create().color());
         assertEquals(DyeColor.RED, PanelElements.TOGGLE_SWITCH.create().color(), "the toggle switch keeps its red");
     }
 

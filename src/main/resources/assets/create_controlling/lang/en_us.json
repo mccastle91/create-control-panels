@@ -307,6 +307,8 @@
   "create_controlling.ponder.control_panel_display.text_4": "Each readout picks its line in the Console Designer; two can share one",
   "gui.create_controlling.add.selector_switch": "Selector",
   "gui.create_controlling.element.selector_switch": "Selector Switch",
+  "gui.create_controlling.add.pistol_grip": "Pistol Grip",
+  "gui.create_controlling.element.pistol_grip": "Pistol-Grip Switch",
   "gui.create_controlling.add.rotary_selector": "Rotary",
   "gui.create_controlling.element.rotary_selector": "Rotary Switch",
   "gui.create_controlling.add.start_stop": "Start/Stop",
