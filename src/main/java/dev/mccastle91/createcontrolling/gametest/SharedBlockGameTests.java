@@ -843,6 +843,64 @@ public class SharedBlockGameTests {
         helper.succeed();
     }
 
+    /** An add-on's block (GitHub issue #25): consoles on the floor, two walls and the ceiling of one block. */
+    private static PanelBlockEntity cockpit(GameTestHelper helper) {
+        BlockState floor = at(CockpitTestBlock.block, Direction.EAST);
+        BlockState wall = floor.setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.WALL);
+        PanelBlockEntity block = mixed(helper, SPOT, floor, wall, wall.setValue(FaceAttachedHorizontalDirectionalBlock.FACING, Direction.SOUTH),
+                floor.setValue(FaceAttachedHorizontalDirectionalBlock.FACE, AttachFace.CEILING));
+        for (PanelBlockEntity piece : block.consoles())
+            piece.setShape(ConsoleShape.FLAT);
+        return block;
+    }
+
+    /** Clients read a block's pieces from its data the same way. */
+    @GameTest(template = EMPTY)
+    public void anAddOnsPiecesKeepTheirFacesWhenLoaded(GameTestHelper helper) {
+        var registries = helper.getLevel().registryAccess();
+        PanelBlockEntity block = cockpit(helper), copy = fresh(block);
+        copy.loadDesign(block.saveConsole(registries), registries);
+        checkStand("Loaded", copy, states(block, state -> state));
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void anAddOnsPiecesKeepTheirFacesInATurnedOrMirroredCopy(GameTestHelper helper) {
+        var registries = helper.getLevel().registryAccess();
+        PanelBlockEntity block = cockpit(helper);
+        CompoundTag saved = block.saveConsole(registries);
+        for (Mirror mirror : Mirror.values())
+            for (Rotation rotation : Rotation.values()) {
+                PanelBlockEntity copy = fresh(block, block.getBlockState().mirror(mirror).rotate(rotation));
+                copy.loadDesign(saved, registries);
+                checkStand(mirror + ", " + rotation, copy, states(block, state -> state.mirror(mirror).rotate(rotation)));
+            }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public void anAddOnsPiecesKeepTheirFacesWhenTurnedInPlace(GameTestHelper helper) {
+        PanelBlockEntity block = cockpit(helper);
+        Map<Integer, BlockState> expected = states(block, state -> state.rotate(Rotation.CLOCKWISE_90));
+        helper.setBlock(SPOT, block.getBlockState().rotate(Rotation.CLOCKWISE_90));
+        check(console(helper, SPOT) == block, "The block was replaced, not turned");
+        checkStand("Turned in place", block, expected);
+        helper.succeed();
+    }
+
+    /** With the floor console gone, a wall console is the block's first. */
+    @GameTest(template = EMPTY)
+    public void takingAnAddOnsPieceKeepsTheOthersOnTheirFaces(GameTestHelper helper) {
+        for (int slot = 1; slot <= 4; slot++) {
+            PanelBlockEntity block = cockpit(helper);
+            Map<Integer, BlockState> expected = states(block, state -> state);
+            expected.remove(slot);
+            PanelBlock.takePiece(helper.getLevel(), helper.absolutePos(SPOT), block.piece(slot));
+            checkStand("Slot " + slot + " taken", console(helper, SPOT), expected);
+        }
+        helper.succeed();
+    }
+
     /** The next corner takes over a block of its own kind: nothing is made anew, and nothing may turn with it. */
     @GameTest(template = EMPTY)
     public void takingOneOfFourAlikeKeepsTheOthers(GameTestHelper helper) {
