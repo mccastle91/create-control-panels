@@ -1,10 +1,10 @@
 # Feature list
 
-Updated 2026-12-24 (0.3.2 in preparation); before that 2026-12-20 (0.3.1 tagged); before that 2026-12-08 (0.3.0 tagged; the author tested all of it in-game); before that 2026-12-06 (GitHub issues #1–#14 triaged; see "From the GitHub issues" below); before that 2026-11-22, after 0.2.7. Sources: the earlier planned/parked list in CLAUDE.md, GitHub issues, and all 52 CurseForge comments. `GH #n` is an issue on mccastle91/create-control-panels; `CF` is a CurseForge comment.
+Updated 2026-12-30 (0.3.3 in preparation); before that 2026-12-24 (0.3.2 in preparation; out since, going by the author's replies on GitHub); before that 2026-12-20 (0.3.1 tagged); before that 2026-12-08 (0.3.0 tagged; the author tested all of it in-game); before that 2026-12-06 (GitHub issues #1–#14 triaged; see "From the GitHub issues" below); before that 2026-11-22, after 0.2.7. Sources: the earlier planned/parked list in CLAUDE.md, GitHub issues, and all 52 CurseForge comments. `GH #n` is an issue on mccastle91/create-control-panels; `CF` is a CurseForge comment.
 
 Where a request is filed under "Planned" or "Add-on", that follows what the author already answered in public. Everything under "Requested, not decided" is waiting for a decision.
 
-## After 0.3.2 (not released)
+## 0.3.3: water, part groups and the Pistol-Grip Switch (in preparation, 2026-12-30)
 
 | Feature | Source | Notes |
 |---|---|---|
@@ -13,7 +13,7 @@ Where a request is filed under "Planned" or "Add-on", that follows what the auth
 | The designer's part list is in groups | A request passed on by the author (2026-12-29) | **Merged into `main`; seen in-game on 1.21.1 by the author ("Looks good").** French and 1.20.1 not seen. Nine groups the author approved, with titles only (a line saying what each does was turned down); parts of other mods under Add-ons. A title, or a whole word of it, can be searched. The French titles await the contributor's review. |
 | Pistol-Grip Switch: a control room's turning handle | A player's request with a screenshot, passed on by the author (2026-12-29) | **Merged into `main`; seen in-game on 1.21.1 by the author ("Looks good"), redrawn once after their first look.** 1.20.1 not seen. An on/off switch, down when off and right when on. The handle only: the author chose to keep the name strip and lamps of the original as separate parts. |
 
-## 0.3.2: corner consoles and shared blocks (in preparation, 2026-12-24)
+## 0.3.2: corner consoles and shared blocks (released)
 
 | Feature | Source | Notes |
 |---|---|---|

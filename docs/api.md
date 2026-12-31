@@ -1,6 +1,6 @@
 # Add-on API
 
-For mods that add their own components to consoles, or that read and work the consoles in a world. API version 5. Version 1 first shipped in Create Controlling 0.2.8, version 2 (cabinets) in 0.3.0, version 4 in 0.3.2, and version 5 in the release after it; add-ons written for an earlier one work unchanged.
+For mods that add their own components to consoles, or that read and work the consoles in a world. API version 5. Version 1 first shipped in Create Controlling 0.2.8, version 2 (cabinets) in 0.3.0, version 4 in 0.3.2, and version 5 in 0.3.3; add-ons written for an earlier one work unchanged.
 
 ## What is stable
 
